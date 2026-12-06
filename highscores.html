@@ -106,9 +106,9 @@
             setNavOrigin('/highscores');
             if (openTechHs) {
                 sessionStorage.setItem('pinplay_detail_tab', 'highscore');
-                window.location.href = `/flipper/${id}/technik`;
+                window.location.href = getFlipperUrl(id, true);
             } else {
-                window.location.href = `/flipper/${id}`;
+                window.location.href = getFlipperUrl(id, false);
             }
         }
 

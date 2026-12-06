@@ -10,18 +10,29 @@
     <header id="main-header"></header>
 
     <div class="container">
+        <div id="tech-closed-banner"></div>
+
         <div class="detail-header">
             <div class="detail-header-left">
                 <button class="btn-back" onclick="navigateBackTo('/')" title="Zurück zur Übersicht">←</button>
                 <h2 style="margin: 0;">Technik-Center</h2>
             </div>
             <div class="detail-header-actions">
+                <button id="toggle-closed-btn" class="btn-switch hidden" onclick="handleToggleClosed()">🔒 Pin&amp;Play schließen</button>
                 <button id="bulk-on-btn" class="btn-green hidden" onclick="setAllPower(true)">Alle Aktiven AN</button>
                 <button id="bulk-off-btn" class="btn-report hidden" onclick="setAllPower(false)">Alle Flipper AUS</button>
             </div>
         </div>
 
-        <div id="tech-subnav" class="report-mode-tabs"></div>
+        <div id="tech-subnav" class="tech-subnav-bar"></div>
+
+        <div class="search-bar-row">
+            <div class="search-input-wrap">
+                <input type="text" id="tech-search" placeholder="Suche nach Name, Kürzel, Baujahr, Hersteller oder Designer..." oninput="onTechSearchInput()" autocomplete="off">
+                <button type="button" id="tech-search-clear" class="search-clear-btn hidden" onclick="clearTechSearch()" title="Suche leeren">×</button>
+            </div>
+            <button type="button" class="btn-random-icon" onclick="pickRandomTechPin()" title="Zufälligen Flipper auswählen" aria-label="Zufälligen Flipper auswählen">🎲</button>
+        </div>
 
         <table class="tech-table">
             <thead>
@@ -43,14 +54,68 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/app.js"></script>
     <script>
+        const TECH_SEARCH_KEY = 'pinplay_search_technik';
         let sortCol = 'name';
         let sortAsc = true;
+        let visibleTechPins = [];
 
         function openFlipperTech(pinId, tab = 'offen') {
             saveCurrentScrollPos();
             setNavOrigin('/technik');
             sessionStorage.setItem('pinplay_detail_tab', tab);
-            window.location.href = hasPinballTechViewAccess() ? `/flipper/${pinId}/technik` : `/flipper/${pinId}`;
+            window.location.href = getFlipperUrl(pinId, hasPinballTechViewAccess());
+        }
+
+        function onTechSearchInput() {
+            const val = document.getElementById('tech-search').value;
+            try { sessionStorage.setItem(TECH_SEARCH_KEY, val); } catch (e) {}
+            document.getElementById('tech-search-clear').classList.toggle('hidden', !val);
+            renderDashboard();
+        }
+
+        function clearTechSearch() {
+            document.getElementById('tech-search').value = '';
+            try { sessionStorage.removeItem(TECH_SEARCH_KEY); } catch (e) {}
+            document.getElementById('tech-search-clear').classList.add('hidden');
+            renderDashboard();
+        }
+
+        function pickRandomTechPin() {
+            if (!visibleTechPins.length) { showActionToast('Keine Flipper in der aktuellen Ansicht.', 'info'); return; }
+            const chosen = visibleTechPins[Math.floor(Math.random() * visibleTechPins.length)];
+            const row = document.getElementById(`tech-row-${chosen.id}`);
+            document.querySelectorAll('.random-highlight-pulse').forEach((el) => el.classList.remove('random-highlight-pulse'));
+            if (row) {
+                row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                row.classList.add('random-highlight-pulse');
+                setTimeout(() => row.classList.remove('random-highlight-pulse'), 4000);
+            }
+            showActionToast(`🎲 Zufalls-Flipper: ${chosen.name}`, 'info', 3800);
+        }
+
+        async function handleToggleClosed() {
+            const nextClosed = !isPinPlayClosed;
+            const msg = nextClosed
+                ? 'Pin&Play für heute schließen? Besucher (auch mit gescanntem QR-Code) können Flipper dann bis 05:00 Uhr morgens nicht mehr einschalten.'
+                : 'Pin&Play jetzt wieder für Besucher öffnen?';
+            if (!confirm(msg)) return;
+            const ok = await togglePinPlayClosed(nextClosed);
+            if (ok) renderDashboard();
+        }
+
+        async function promptSetRowManual(pinId) {
+            const pin = pinballs.find((p) => p.id === pinId);
+            if (!pin || !hasPerm('power_off')) return;
+            const val = prompt(`Manual für „${pin.name}“ (Dateiname aus /var/www/pinplay-manuals/ oder https://-Link):`, pin.manual || '');
+            if (val === null) return;
+            const trimmed = val.trim();
+            const { error } = await db.from('flipper').update({ manual: trimmed }).eq('id', pin.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            pin.manual = trimmed;
+            pin.manualUrl = getManualUrl(trimmed);
+            saveStateToCache();
+            renderDashboard();
+            showActionToast(trimmed ? '✓ Manual hinterlegt!' : 'Manual entfernt.', 'success');
         }
 
         function getCountsHtml(pinId) {
@@ -84,42 +149,70 @@
 
         function renderDashboard() {
             renderTechSubnav('tech-subnav', 'dashboard');
+            document.getElementById('tech-closed-banner').innerHTML = getClosedBannerHtml();
 
             const canPwr = hasPerm('power_off');
             const canRep = hasPerm('view_reports');
             document.getElementById('bulk-on-btn').classList.toggle('hidden', !canPwr);
             document.getElementById('bulk-off-btn').classList.toggle('hidden', !canPwr);
 
+            const closedBtn = document.getElementById('toggle-closed-btn');
+            closedBtn.classList.toggle('hidden', !canPwr);
+            if (canPwr) {
+                closedBtn.innerText = isPinPlayClosed ? '🔓 Pin&Play öffnen' : '🔒 Pin&Play schließen';
+                closedBtn.style.borderColor = isPinPlayClosed ? 'var(--green)' : 'var(--red)';
+                closedBtn.style.color = isPinPlayClosed ? '#7ee787' : '#ff7b72';
+            }
+
             ['short', 'name', 'status', 'reports', 'power'].forEach((c) => {
                 const el = document.getElementById(`si-${c}`);
                 if (el) el.innerText = sortCol === c ? (sortAsc ? '▲' : '▼') : '';
             });
 
-            const sorted = [...pinballs].sort((a, b) => {
-                let cmp = 0;
-                if (sortCol === 'short') cmp = a.short.localeCompare(b.short, 'de');
-                else if (sortCol === 'name') cmp = a.name.localeCompare(b.name, 'de');
-                else if (sortCol === 'status') cmp = (a.isAktiv === b.isAktiv) ? 0 : (a.isAktiv ? -1 : 1);
-                else if (sortCol === 'reports') cmp = getReportWeight(b.id) - getReportWeight(a.id);
-                else if (sortCol === 'power') cmp = (a.power === b.power) ? 0 : (a.power === 'ON' ? -1 : 1);
-                return sortAsc ? cmp : -cmp;
-            });
+            const query = (document.getElementById('tech-search').value || '').trim();
+            document.getElementById('tech-search-clear').classList.toggle('hidden', !query);
+
+            const sorted = pinballs
+                .filter((p) => matchesPinballSearch(p, query))
+                .sort((a, b) => {
+                    let cmp = 0;
+                    if (sortCol === 'short') cmp = a.short.localeCompare(b.short, 'de');
+                    else if (sortCol === 'name') cmp = a.name.localeCompare(b.name, 'de');
+                    else if (sortCol === 'status') cmp = (a.isAktiv === b.isAktiv) ? 0 : (a.isAktiv ? -1 : 1);
+                    else if (sortCol === 'reports') cmp = getReportWeight(b.id) - getReportWeight(a.id);
+                    else if (sortCol === 'power') cmp = (a.power === b.power) ? 0 : (a.power === 'ON' ? -1 : 1);
+                    return sortAsc ? cmp : -cmp;
+                });
+
+            visibleTechPins = sorted;
+            const tbody = document.getElementById('tech-table-body');
+            if (!sorted.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);"><i>Kein Flipper passt zur Suche.</i></td></tr>';
+                return;
+            }
 
             const defTab = canRep ? 'offen' : 'highscore';
-            document.getElementById('tech-table-body').innerHTML = sorted.map((p) => {
+            tbody.innerHTML = sorted.map((p) => {
                 const pCol = p.power === 'ON' ? '#3fb950' : '#ff7b72';
                 const pDis = !canPwr && (p.power === 'ON' || !p.isAktiv);
                 const pAttr = pDis
                     ? `disabled style="opacity:0.5; cursor:not-allowed; color:${pCol};"`
                     : `style="color:${pCol};"`;
+                const loanerTag = p.isLoaner ? ' <span class="badge-loaner" style="margin-left:5px;">Leihgabe</span>' : '';
+                const manualCell = p.manualUrl
+                    ? `<a href="${escHtml(p.manualUrl)}" target="_blank" rel="noopener noreferrer" class="btn-yellow" style="text-decoration:none; display:inline-block; padding:6px 11px;">PDF</a>`
+                    : (canPwr
+                        ? `<button class="btn-switch" style="padding:6px 10px; font-size:12px;" onclick="promptSetRowManual(${p.id})" title="Manual verknüpfen">+ PDF</button>`
+                        : '<span style="color:var(--muted);">-</span>');
+
                 return `
-                    <tr>
+                    <tr id="tech-row-${p.id}">
                         <td><strong style="color:var(--gold-l);">${escHtml(p.short)}</strong></td>
-                        <td><span class="clickable-name" onclick="openFlipperTech(${p.id}, '${defTab}')">${escHtml(p.name)}</span></td>
+                        <td><span class="clickable-name" onclick="openFlipperTech(${p.id}, '${defTab}')">${escHtml(p.name)}</span>${loanerTag}</td>
                         <td><span class="status-color-box ${p.isAktiv ? 'status-box-green' : 'status-box-orange'}" title="${p.status}"></span></td>
                         <td>${canRep ? getCountsHtml(p.id) : '<span style="color:var(--muted);">-</span>'}</td>
                         <td><button id="pwr-${p.id}" class="btn-switch" onclick="handleRowPower(${p.id})" ${pAttr}>${p.power}</button></td>
-                        <td><button class="btn-yellow" onclick="showActionToast('Handbuch-Link folgt', 'info')">PDF</button></td>
+                        <td>${manualCell}</td>
                     </tr>`;
             }).join('');
         }
@@ -155,6 +248,12 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
+            if (wasBackNavigation) {
+                document.getElementById('tech-search').value = sessionStorage.getItem(TECH_SEARCH_KEY) || '';
+            } else {
+                sessionStorage.removeItem(TECH_SEARCH_KEY);
+            }
+
             await initSharedApp(() => {
                 if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
                 if (!hasAnyTechCenterAccess()) { window.location.href = '/'; return; }

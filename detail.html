@@ -9,17 +9,23 @@
 <body>
     <header id="main-header"></header>
 
-    <!-- HAUPTANSICHT (INFO + UMSCHALTBARE TECHNIK-SEKTION) -->
+    <!-- HAUPTANSICHT -->
     <div id="view-detail" class="container">
+        <div id="detail-closed-banner"></div>
+
         <div class="detail-header">
             <div class="detail-header-left">
                 <button class="btn-back" onclick="goBackFromDetail()" title="Zurück">←</button>
-                <h2 id="detail-title" style="margin: 0;">Lade Flipper...</h2>
+                <div>
+                    <h2 id="detail-title" style="margin: 0;">Lade Flipper...</h2>
+                    <span id="detail-loaner-badge" class="badge-loaner hidden" style="margin-top: 4px;">Leihgabe (Fremdeigentum)</span>
+                </div>
             </div>
             <div class="detail-header-actions">
                 <span id="detail-inactive-badge" class="badge-inactive-warn hidden">Derzeit außer Betrieb</span>
                 <button class="btn-power" id="detail-power" onclick="handlePowerClick()">ON</button>
                 <button class="btn-status-tech hidden" id="detail-status-btn" onclick="toggleMachineStatus()" title="Zwischen Spielbereit und Wartung umschalten">Status: Spielbereit</button>
+                <a id="detail-manual-btn" class="btn-yellow hidden" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Manual (PDF)</a>
                 <button class="btn-yellow hidden" id="detail-tech-toggle" onclick="toggleTechSubview()">Technik-Ansicht</button>
                 <button class="btn-report" id="detail-report-btn" onclick="openReportForm()">Defekt melden</button>
             </div>
@@ -41,19 +47,25 @@
             </div>
         </div>
 
-        <!-- UNTERER BEREICH A: GEORGS TEXT -->
+        <!-- UNTERER BEREICH A: USER-ANSICHT (GEORGS TEXT) -->
         <div id="detail-desc" class="georg-text-container"></div>
 
-        <!-- UNTERER BEREICH B: TECHNIK-VERWALTUNG (ERSETZT GEORGS TEXT BEIM UMSCHALTEN) -->
+        <!-- UNTERER BEREICH B: TECHNIK-ANSICHT -->
         <div id="detail-tech-section" class="hidden" style="margin-top: 26px;">
-            <h3 style="margin: 0 0 14px 0; border-bottom: 1px solid var(--border); padding-bottom: 10px;">
-                Technik: Meldungen, Archiv &amp; Highscores
-            </h3>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px;">
+                <h3 style="margin: 0;">Technik: Meldungen, Archiv, Highscores &amp; Ausgaben</h3>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="btn-switch" style="padding:6px 10px; font-size:12px;" onclick="copyFlipperQrUrl()" title="Kurze QR-Code-URL kopieren">📱 QR-Link</button>
+                    <button id="btn-edit-manual" class="btn-switch hidden" style="padding:6px 10px; font-size:12px;" onclick="promptEditManual()">📄 Manual setzen</button>
+                    <button id="btn-toggle-loaner" class="btn-switch hidden" style="padding:6px 10px; font-size:12px;" onclick="toggleLoanerStatus()">Leihgabe: Nein</button>
+                </div>
+            </div>
 
             <div class="report-mode-tabs">
                 <button id="tab-open" class="report-tab-btn" onclick="switchTechTab('offen')">Offen (<span id="cnt-open">0</span>)</button>
                 <button id="tab-resolved" class="report-tab-btn" onclick="switchTechTab('behoben')">Archiv (<span id="cnt-resolved">0</span>)</button>
                 <button id="tab-hs" class="report-tab-btn" onclick="switchTechTab('highscore')">Highscores (<span id="cnt-hs">0</span>)</button>
+                <button id="tab-exp" class="report-tab-btn" onclick="switchTechTab('ausgaben')">Ausgaben (<span id="cnt-exp">0 €</span>)</button>
             </div>
 
             <div id="tech-controls-box" class="report-controls">
@@ -75,6 +87,7 @@
                     </div>
 
                     <div class="sort-and-action-group">
+                        <button type="button" id="detail-rand-rep-btn" class="btn-random-icon hidden" onclick="pickRandomDetailReport()" title="Zufällige Meldung auswählen" aria-label="Zufällige Meldung auswählen">🎲</button>
                         <select id="tech-sort-select" class="bold-sort-select" onchange="renderTechTab()"></select>
                         <button id="tech-add-btn" class="btn-green" onclick="handleTechAddClick()">+ Neue Meldung</button>
                     </div>
@@ -85,7 +98,7 @@
         </div>
     </div>
 
-    <!-- DEFEKT MELDEN FORMULAR (/flipper/<ID>/melden) -->
+    <!-- DEFEKT MELDEN FORMULAR (/F/<ID>/melden) -->
     <div id="view-report" class="container hidden">
         <div class="detail-header">
             <div class="detail-header-left">
@@ -199,6 +212,7 @@
         let techTab = 'offen';
         let repFilters = { u: true, 1: true, 2: true, 3: true };
         let hsFilters = { unverif: true, verif: true };
+        let visibleDetailReportIds = [];
 
         let editRepId = null;
         let resolveRepId = null;
@@ -239,9 +253,43 @@
         function toggleTechSubview() {
             if (!hasPinballTechViewAccess() || !currentPinball) return;
             showTechView = !showTechView;
-            const targetPath = showTechView ? `/flipper/${currentPinball.id}/technik` : `/flipper/${currentPinball.id}`;
-            window.history.replaceState({}, '', targetPath);
+            window.history.replaceState({}, '', getFlipperUrl(currentPinball.id, showTechView));
             renderPage();
+        }
+
+        function copyFlipperQrUrl() {
+            if (!currentPinball) return;
+            const url = `${window.location.origin.toUpperCase()}/F/${currentPinball.id}`;
+            navigator.clipboard.writeText(url);
+            showActionToast(`✓ Kurze QR-URL kopiert: ${url}`, 'success', 4000);
+        }
+
+        async function promptEditManual() {
+            if (!currentPinball || !hasPerm('power_off')) return;
+            const val = prompt(
+                `Manual für „${currentPinball.name}“ eingeben (Dateiname aus /var/www/pinplay-manuals/, z. B. t2.pdf, oder https://-Link; leer zum Entfernen):`,
+                currentPinball.manual || ''
+            );
+            if (val === null) return;
+            const trimmed = val.trim();
+            const { error } = await db.from('flipper').update({ manual: trimmed }).eq('id', currentPinball.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            currentPinball.manual = trimmed;
+            currentPinball.manualUrl = getManualUrl(trimmed);
+            saveStateToCache();
+            renderPage();
+            showActionToast(trimmed ? '✓ Manual verknüpft!' : 'Manual-Verknüpfung entfernt.', 'success');
+        }
+
+        async function toggleLoanerStatus() {
+            if (!currentPinball || (!hasPerm('power_off') && !hasPerm('manage_parts'))) return;
+            const next = !currentPinball.isLoaner;
+            const { error } = await db.from('flipper').update({ is_loaner: next }).eq('id', currentPinball.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            currentPinball.isLoaner = next;
+            saveStateToCache();
+            renderPage();
+            showActionToast(next ? '✓ Als Leihgabe markiert.' : 'Als Pin&Play-Eigentum markiert.', 'info');
         }
 
         function renderPage() {
@@ -249,22 +297,36 @@
             const canTechView = hasPinballTechViewAccess();
             if (!canTechView) showTechView = false;
 
+            document.getElementById('detail-closed-banner').innerHTML = getClosedBannerHtml();
             document.title = `Pin&Play - ${currentPinball.name}`;
             populatePinballInfoBox(currentPinball, 'detail');
             document.getElementById('report-pin-name').innerText = currentPinball.name;
             document.getElementById('detail-desc').innerText = currentPinball.desc || 'Keine Beschreibung hinterlegt.';
 
             const canPwr = hasPerm('power_off');
+            const canLoanerEdit = canPwr || hasPerm('manage_parts');
             const pwrBtn = document.getElementById('detail-power');
             const statusBtn = document.getElementById('detail-status-btn');
+            const manualBtn = document.getElementById('detail-manual-btn');
             const techToggle = document.getElementById('detail-tech-toggle');
             const repBtn = document.getElementById('detail-report-btn');
             const addHsBtn = document.getElementById('detail-add-score-btn');
             const inactBadge = document.getElementById('detail-inactive-badge');
+            const loanerBadge = document.getElementById('detail-loaner-badge');
 
             inactBadge.classList.toggle('hidden', currentPinball.isAktiv || canPwr);
 
-            // Power AN/AUS & Status auf BEIDEN Ansichten bei Berechtigung verfügbar
+            // Leihgabe-Badge ausschließlich für Techniker sichtbar
+            loanerBadge.classList.toggle('hidden', !(currentPinball.isLoaner && hasAnyTechCenterAccess()));
+
+            // Manual-Button anzeigen, wenn ein Manual hinterlegt ist (bei Technikern immer)
+            if (currentPinball.manualUrl) {
+                manualBtn.href = currentPinball.manualUrl;
+                manualBtn.classList.remove('hidden');
+            } else {
+                manualBtn.classList.add('hidden');
+            }
+
             if (canPwr) {
                 stylePowerButton(pwrBtn, currentPinball.power);
                 statusBtn.classList.remove('hidden');
@@ -272,7 +334,7 @@
                 statusBtn.className = 'btn-status-tech ' + getStatusColorClass(currentPinball.status);
             } else {
                 statusBtn.classList.add('hidden');
-                if (currentPinball.isAktiv && currentPinball.power === 'OFF') {
+                if (currentPinball.isAktiv && currentPinball.power === 'OFF' && (!isPinPlayClosed || isLoggedIn)) {
                     pwrBtn.disabled = false;
                     pwrBtn.style.display = 'inline-block';
                     pwrBtn.innerText = 'Gerät anschalten';
@@ -286,15 +348,24 @@
 
             if (canTechView) {
                 techToggle.classList.remove('hidden');
-                techToggle.innerText = showTechView ? 'Info-Ansicht (Georgs Text)' : 'Technik-Ansicht';
+                techToggle.innerText = showTechView ? 'User-Ansicht' : 'Technik-Ansicht';
             } else {
                 techToggle.classList.add('hidden');
             }
 
+            const editManualBtn = document.getElementById('btn-edit-manual');
+            editManualBtn.classList.toggle('hidden', !canPwr);
+            editManualBtn.innerText = currentPinball.manual ? '📄 Manual ändern' : '📄 Manual setzen';
+
+            const loanerBtn = document.getElementById('btn-toggle-loaner');
+            loanerBtn.classList.toggle('hidden', !canLoanerEdit);
+            loanerBtn.innerText = currentPinball.isLoaner ? 'Leihgabe: JA' : 'Leihgabe: Nein';
+            loanerBtn.style.borderColor = currentPinball.isLoaner ? '#a855f7' : 'var(--border-l)';
+            loanerBtn.style.color = currentPinball.isLoaner ? '#d8b4fe' : 'var(--text)';
+
             repBtn.style.display = (currentPinball.isAktiv || hasPerm('manage_reports')) ? 'inline-block' : 'none';
             addHsBtn.style.display = (currentPinball.isAktiv || hasPerm('verify_highscores')) ? 'inline-flex' : 'none';
 
-            // Einziger Unterschied zwischen Info- und Technik-Ansicht: unterer Bereich
             document.getElementById('detail-desc').classList.toggle('hidden', showTechView);
             document.getElementById('detail-tech-section').classList.toggle('hidden', !showTechView);
 
@@ -334,14 +405,14 @@
             }
             document.getElementById('view-detail').classList.add('hidden');
             document.getElementById('view-report').classList.remove('hidden');
-            window.history.replaceState({}, '', `/flipper/${currentPinball.id}/melden`);
+            window.history.replaceState({}, '', `/F/${currentPinball.id}/melden`);
             window.scrollTo({ top: 0, behavior: 'instant' });
         }
 
         function closeReportForm() {
             document.getElementById('view-report').classList.add('hidden');
             document.getElementById('view-detail').classList.remove('hidden');
-            window.history.replaceState({}, '', showTechView ? `/flipper/${currentPinball.id}/technik` : `/flipper/${currentPinball.id}`);
+            window.history.replaceState({}, '', getFlipperUrl(currentPinball.id, showTechView));
         }
 
         async function submitUserDefect() {
@@ -398,6 +469,7 @@
         // --- TECHNIK-SUBTABS ---
 
         function populateSort(tab) {
+            if (tab === 'ausgaben') return;
             const sel = document.getElementById('tech-sort-select');
             const prev = sel.value;
             const opts = SORT_OPTS[tab] || SORT_OPTS.offen;
@@ -406,8 +478,9 @@
         }
 
         function switchTechTab(tab) {
-            if ((tab === 'offen' || tab === 'behoben') && !hasPerm('view_reports')) tab = 'highscore';
+            if ((tab === 'offen' || tab === 'behoben') && !hasPerm('view_reports')) tab = hasPerm('verify_highscores') ? 'highscore' : 'ausgaben';
             if (tab === 'highscore' && !hasPerm('verify_highscores') && hasPerm('view_reports')) tab = 'offen';
+            if (tab === 'ausgaben' && !hasPerm('view_expenses')) tab = hasPerm('view_reports') ? 'offen' : 'highscore';
             techTab = tab;
             populateSort(tab);
             renderTechTab();
@@ -435,26 +508,48 @@
             else openReportModal(null);
         }
 
+        function pickRandomDetailReport() {
+            if (!visibleDetailReportIds.length) { showActionToast('Keine Meldungen zum Auswählen sichtbar.', 'info'); return; }
+            const chosenId = visibleDetailReportIds[Math.floor(Math.random() * visibleDetailReportIds.length)];
+            const el = document.getElementById(`det-rep-${chosenId}`);
+            document.querySelectorAll('.random-highlight-pulse').forEach((x) => x.classList.remove('random-highlight-pulse'));
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('random-highlight-pulse');
+                setTimeout(() => el.classList.remove('random-highlight-pulse'), 4000);
+            }
+            const rep = reportsDB.find((r) => r.id === chosenId);
+            showActionToast(`🎲 Zufalls-Meldung #${chosenId}${rep ? ': ' + rep.text.substring(0, 55) : ''}`, 'info', 3800);
+        }
+
         function renderTechTab() {
             if (!currentPinball) return;
             const canRep = hasPerm('view_reports');
             const canManageRep = hasPerm('manage_reports');
             const canVerifyHs = hasPerm('verify_highscores');
+            const canExp = hasPerm('view_expenses');
 
             const pinReps = reportsDB.filter((r) => r.pinballId === currentPinball.id);
+            const accData = canExp ? computePinballAccounting() : null;
+            const pinBucket = accData ? (accData.perPin.get(String(currentPinball.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [] }) : null;
+
             document.getElementById('cnt-open').innerText = pinReps.filter((r) => r.status === 'offen').length;
             document.getElementById('cnt-resolved').innerText = pinReps.filter((r) => r.status === 'behoben').length;
             document.getElementById('cnt-hs').innerText = highscoresDB.filter((h) => h.pinballId === currentPinball.id).length;
+            document.getElementById('cnt-exp').innerText = pinBucket ? formatEuro(pinBucket.total) : '0 €';
 
             document.getElementById('tab-open').className = 'report-tab-btn' + (techTab === 'offen' ? ' active-open' : '') + (!canRep ? ' hidden' : '');
             document.getElementById('tab-resolved').className = 'report-tab-btn' + (techTab === 'behoben' ? ' active-resolved' : '') + (!canRep ? ' hidden' : '');
-            document.getElementById('tab-hs').className = 'report-tab-btn' + (techTab === 'highscore' ? ' active-highscore' : '');
+            document.getElementById('tab-hs').className = 'report-tab-btn' + (techTab === 'highscore' ? ' active-highscore' : '') + (!canVerifyHs ? ' hidden' : '');
+            document.getElementById('tab-exp').className = 'report-tab-btn' + (techTab === 'ausgaben' ? ' active-open' : '') + (!canExp ? ' hidden' : '');
 
             const ctrl = document.getElementById('tech-controls-box');
-            ctrl.className = 'report-controls' + (techTab === 'behoben' ? ' resolved-mode-controls' : (techTab === 'highscore' ? ' highscore-mode-controls' : ''));
+            ctrl.classList.toggle('hidden', techTab === 'ausgaben');
+            ctrl.className = 'report-controls' + (techTab === 'behoben' ? ' resolved-mode-controls' : (techTab === 'highscore' ? ' highscore-mode-controls' : '')) + (techTab === 'ausgaben' ? ' hidden' : '');
 
             document.getElementById('pills-reports').classList.toggle('hidden', techTab === 'highscore');
             document.getElementById('pills-hs').classList.toggle('hidden', techTab !== 'highscore');
+            document.getElementById('detail-rand-rep-btn').classList.toggle('hidden', techTab === 'highscore' || techTab === 'ausgaben');
 
             const addBtn = document.getElementById('tech-add-btn');
             if (techTab === 'highscore') {
@@ -465,10 +560,49 @@
                 addBtn.innerText = '+ Neue Meldung';
             }
 
-            const sortVal = document.getElementById('tech-sort-select').value;
             const box = document.getElementById('tech-tab-list');
 
+            if (techTab === 'ausgaben' && pinBucket) {
+                visibleDetailReportIds = [];
+                const ownerNote = currentPinball.isLoaner
+                    ? '<span class="badge-loaner">Leihgabe</span> — Ausgaben separat für Eigentümer-Abrechnung ausweisbar.'
+                    : 'Pin&amp;Play Eigentum';
+                const rowsHtml = pinBucket.orders.length
+                    ? pinBucket.orders.map((o) => `
+                        <div class="report-comment" style="border-left:4px solid #14b8a6; padding:11px 14px; margin-bottom:9px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                                <div>
+                                    <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
+                                    <span class="badge-part-status part-status-${o.status}" style="margin-left:6px;">${o.status}</span>
+                                    ${o.shopName ? `<span class="perm-tag-pill">🏪 ${escHtml(o.shopName)}</span>` : ''}
+                                </div>
+                                <strong style="color:var(--gold-l); font-size:15px;">${formatEuro(o.effectiveTotal)}</strong>
+                            </div>
+                            <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+                                ${formatDateTime(o.orderedAt || o.date)}
+                                ${Math.abs(o.extra) >= 0.01 ? ` • Teile: ${formatEuro(o.lineSub)} (${o.extra >= 0 ? '+' : ''}${formatEuro(o.extra)} Versand/Rabatt)` : ''}
+                                ${o.notes ? ` • ${escHtml(o.notes)}` : ''}
+                            </div>
+                        </div>`).join('')
+                    : '<p style="color:var(--muted);"><i>Für diesen Flipper wurden bisher keine bestellten oder gelieferten Ersatzteile verbucht.</i></p>';
+
+                box.innerHTML = `
+                    <div class="prev-score-banner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-left-color:#14b8a6;">
+                        <div>
+                            Gesamtausgaben für <strong>${escHtml(currentPinball.name)}</strong>:
+                            <strong style="font-size:19px; color:var(--gold-l); margin-left:6px;">${formatEuro(pinBucket.total)}</strong><br>
+                            <span style="font-size:12px; color:var(--muted);">${ownerNote}</span>
+                        </div>
+                        <a href="/technik/ausgaben" class="btn-yellow" style="text-decoration:none;">Alle Flipper-Ausgaben ↗</a>
+                    </div>
+                    ${rowsHtml}`;
+                return;
+            }
+
+            const sortVal = document.getElementById('tech-sort-select').value;
+
             if (techTab === 'highscore') {
+                visibleDetailReportIds = [];
                 const list = highscoresDB
                     .filter((h) => h.pinballId === currentPinball.id && (h.verifiziert ? hsFilters.verif : hsFilters.unverif))
                     .sort((a, b) => {
@@ -521,6 +655,8 @@
                 return dB - dA;
             });
 
+            visibleDetailReportIds = list.map((r) => r.id);
+
             if (list.length === 0) {
                 box.innerHTML = '<p style="color:var(--muted);"><i>Keine Meldungen für diese Filter vorhanden.</i></p>';
                 return;
@@ -549,7 +685,7 @@
                 if (canManageRep) acts += `<button class="btn-report" onclick="deleteReport(${r.id}, '${safeF1}', '${safeF2}')">Löschen</button>`;
 
                 return `
-                    <div class="report-comment ${r.status === 'behoben' ? 'resolved-card' : (!r.verifiziert ? 'unverified-card' : '')}" style="border-left:5px solid ${r.status === 'behoben' ? 'var(--green)' : pCol};">
+                    <div id="det-rep-${r.id}" class="report-comment ${r.status === 'behoben' ? 'resolved-card' : (!r.verifiziert ? 'unverified-card' : '')}" style="border-left:5px solid ${r.status === 'behoben' ? 'var(--green)' : pCol};">
                         <div class="report-header-bar">
                             <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                                 <span class="badge-prio badge-prio-${r.prio}">${pLabel}</span>
@@ -573,7 +709,7 @@
             }).join('');
         }
 
-        // --- MODALS (REPORT, RESOLVE, MERGE, VERIFY HS) ---
+        // --- MODALS ---
 
         function openReportModal(id) {
             editRepId = id;
@@ -787,9 +923,9 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
-            const segs = getPathSegments(); // ['flipper', '<id>', 'technik'|'melden']
+            const segs = getPathSegments(); // ['F'|'flipper', '<id>', 'technik'|'melden']
             const pinId = Number(segs[1] || new URLSearchParams(window.location.search).get('id'));
-            const subMode = segs[2] || '';
+            const subMode = (segs[2] || '').toLowerCase();
 
             await initSharedApp(() => {
                 currentPinball = pinballs.find((p) => p.id === pinId);
@@ -804,9 +940,9 @@
             }
             const preferredTab = sessionStorage.getItem('pinplay_detail_tab') || '';
             sessionStorage.removeItem('pinplay_detail_tab');
-            const initialTab = ['offen', 'behoben', 'highscore'].includes(preferredTab)
+            const initialTab = ['offen', 'behoben', 'highscore', 'ausgaben'].includes(preferredTab)
                 ? preferredTab
-                : (hasPerm('view_reports') ? 'offen' : 'highscore');
+                : (hasPerm('view_reports') ? 'offen' : (hasPerm('verify_highscores') ? 'highscore' : 'ausgaben'));
 
             populateSort(initialTab);
             techTab = initialTab;

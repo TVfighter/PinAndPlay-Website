@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pin&amp;Play - Technik Ausgaben &amp; Buchhaltung</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header id="main-header"></header>
+
+    <div class="container">
+        <div class="detail-header">
+            <div class="detail-header-left">
+                <button class="btn-back" onclick="navigateBackTo('/')" title="Zurück zur Übersicht">←</button>
+                <h2 style="margin: 0;">Technik-Center: Ausgaben &amp; Buchhaltung</h2>
+            </div>
+            <div class="detail-header-actions">
+                <button class="btn-yellow" onclick="exportAccountingCsv()" title="Übersicht als CSV für Buchhaltung herunterladen">⬇ CSV-Export</button>
+            </div>
+        </div>
+
+        <div id="tech-subnav" class="tech-subnav-bar"></div>
+
+        <!-- SUMMEN-KARTEN -->
+        <div id="exp-kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:18px;"></div>
+
+        <!-- FILTER -->
+        <div class="report-controls" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="exp-search" placeholder="Suche nach Flipper, Kürzel, Teil oder Shop..." oninput="renderExpenses()" style="flex:1; min-width:200px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
+            <select id="exp-owner-filter" class="bold-sort-select" style="min-width:190px; margin:0;" onchange="renderExpenses()">
+                <option value="all">Alle (Eigentum &amp; Leihgaben)</option>
+                <option value="own">Nur Pin&amp;Play-Eigentum</option>
+                <option value="loaner">Nur Leihgaben</option>
+                <option value="lager">Nur Allgemein / Lager</option>
+            </select>
+            <label style="display:inline-flex; align-items:center; gap:7px; font-size:13px; color:var(--text); cursor:pointer; user-select:none;">
+                <input type="checkbox" id="exp-only-nonzero" onchange="renderExpenses()" style="width:16px; height:16px; margin:0; accent-color:var(--gold);">
+                Nur mit Ausgaben
+            </label>
+        </div>
+
+        <div id="exp-list"><p style="padding:15px;">Berechne Ausgaben...</p></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/app.js"></script>
+    <script>
+        const expandedRows = new Set();
+
+        function openFlipperExpenses(pinId) {
+            saveCurrentScrollPos();
+            setNavOrigin('/technik/ausgaben');
+            sessionStorage.setItem('pinplay_detail_tab', 'ausgaben');
+            window.location.href = getFlipperUrl(pinId, true);
+        }
+
+        function toggleExpand(key) {
+            if (expandedRows.has(key)) expandedRows.delete(key);
+            else expandedRows.add(key);
+            renderExpenses();
+        }
+
+        async function toggleLoanerFromExpenses(pinId) {
+            if (!hasPerm('power_off') && !hasPerm('manage_parts')) return;
+            const pin = pinballs.find((p) => p.id === pinId);
+            if (!pin) return;
+            const next = !pin.isLoaner;
+            const { error } = await db.from('flipper').update({ is_loaner: next }).eq('id', pin.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            pin.isLoaner = next;
+            saveStateToCache();
+            renderExpenses();
+            showActionToast(next ? `„${pin.name}“ als Leihgabe markiert.` : `„${pin.name}“ als Pin&Play-Eigentum markiert.`, 'info');
+        }
+
+        function renderExpenses() {
+            renderTechSubnav('tech-subnav', 'ausgaben');
+            const acc = computePinballAccounting();
+            const loanerCount = pinballs.filter((p) => p.isLoaner).length;
+
+            document.getElementById('exp-kpi-grid').innerHTML = `
+                <div class="report-comment" style="margin:0; border-left:4px solid var(--gold);">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Gesamtausgaben</div>
+                    <div style="font-size:22px; font-weight:900; color:var(--gold-l); margin-top:4px;">${formatEuro(acc.grandTotal)}</div>
+                </div>
+                <div class="report-comment" style="margin:0; border-left:4px solid var(--green);">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Pin&amp;Play Eigentum</div>
+                    <div style="font-size:22px; font-weight:900; color:#7ee787; margin-top:4px;">${formatEuro(acc.ownTotal)}</div>
+                </div>
+                <div class="report-comment" style="margin:0; border-left:4px solid #a855f7;">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Leihgaben (${loanerCount})</div>
+                    <div style="font-size:22px; font-weight:900; color:#d8b4fe; margin-top:4px;">${formatEuro(acc.loanerTotal)}</div>
+                </div>
+                <div class="report-comment" style="margin:0; border-left:4px solid var(--blue);">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Allgemein / Lager</div>
+                    <div style="font-size:22px; font-weight:900; color:#79c0ff; margin-top:4px;">${formatEuro(acc.lagerTotal)}</div>
+                </div>
+            `;
+
+            const q = (document.getElementById('exp-search').value || '').trim().toLowerCase();
+            const ownerFilter = document.getElementById('exp-owner-filter').value;
+            const onlyNonZero = document.getElementById('exp-only-nonzero').checked;
+            const canEditLoaner = hasPerm('power_off') || hasPerm('manage_parts');
+
+            const entries = [];
+
+            if (ownerFilter !== 'lager') {
+                pinballs.forEach((p) => {
+                    if (ownerFilter === 'own' && p.isLoaner) return;
+                    if (ownerFilter === 'loaner' && !p.isLoaner) return;
+                    const bucket = acc.perPin.get(String(p.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
+                    if (onlyNonZero && bucket.total <= 0 && bucket.orders.length === 0) return;
+
+                    if (q) {
+                        const orderText = bucket.orders.map((o) => `${o.partName} ${o.shopName} ${o.notes}`).join(' ');
+                        const hay = `${p.name} ${p.short} ${p.maker} ${p.year} ${orderText}`.toLowerCase();
+                        if (!hay.includes(q)) return;
+                    }
+                    entries.push({ key: String(p.id), isLager: false, pin: p, bucket });
+                });
+            }
+
+            if (ownerFilter === 'all' || ownerFilter === 'lager') {
+                const lagerBucket = acc.perPin.get('lager') || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
+                if (!onlyNonZero || lagerBucket.total > 0 || lagerBucket.orders.length > 0) {
+                    const orderText = lagerBucket.orders.map((o) => `${o.partName} ${o.shopName} ${o.notes}`).join(' ');
+                    if (!q || `allgemein lager ${orderText}`.toLowerCase().includes(q)) {
+                        entries.push({ key: 'lager', isLager: true, pin: null, bucket: lagerBucket });
+                    }
+                }
+            }
+
+            entries.sort((a, b) => {
+                if (b.bucket.total !== a.bucket.total) return b.bucket.total - a.bucket.total;
+                const nameA = a.isLager ? 'ZZZZ_Lager' : a.pin.name;
+                const nameB = b.isLager ? 'ZZZZ_Lager' : b.pin.name;
+                return nameA.localeCompare(nameB, 'de');
+            });
+
+            const box = document.getElementById('exp-list');
+            if (!entries.length) {
+                box.innerHTML = '<p style="color:var(--muted); padding:15px;"><i>Keine Einträge für diese Filter gefunden.</i></p>';
+                return;
+            }
+
+            box.innerHTML = entries.map((e) => {
+                const open = expandedRows.has(e.key);
+                const b = e.bucket;
+                const borderCol = e.isLager ? 'var(--blue)' : (e.pin.isLoaner ? '#a855f7' : '#14b8a6');
+
+                const titleHtml = e.isLager
+                    ? '<strong style="font-size:16px; color:#79c0ff;">📦 Allgemein / Lager (ohne Flipper-Zuordnung)</strong>'
+                    : `<span class="clickable-name" style="font-size:16px;" onclick="openFlipperExpenses(${e.pin.id})">${escHtml(e.pin.name)}</span>
+                       <span class="perm-tag-pill">${escHtml(e.pin.short)}</span>
+                       ${e.pin.isLoaner ? '<span class="badge-loaner">Leihgabe</span>' : ''}`;
+
+                const loanerBtn = (!e.isLager && canEditLoaner)
+                    ? `<button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="toggleLoanerFromExpenses(${e.pin.id})">${e.pin.isLoaner ? 'Als Eigentum setzen' : 'Als Leihgabe markieren'}</button>`
+                    : '';
+
+                const detailsHtml = open ? `
+                    <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);">
+                        ${b.orders.length ? b.orders.map((o) => `
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 10px; background:var(--card); border:1px solid var(--border); border-radius:5px; margin-bottom:6px; font-size:13px;">
+                                <div>
+                                    <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
+                                    <span class="badge-part-status part-status-${o.status}" style="margin-left:6px;">${o.status}</span>
+                                    ${o.shopName ? `<span style="color:var(--muted); margin-left:6px;">🏪 ${escHtml(o.shopName)}</span>` : ''}
+                                    <div style="font-size:11px; color:var(--muted); margin-top:2px;">
+                                        ${formatDateTime(o.orderedAt || o.date)}
+                                        ${Math.abs(o.extra) >= 0.01 ? ` • Teile: ${formatEuro(o.lineSub)} (${o.extra >= 0 ? '+' : ''}${formatEuro(o.extra)} Versand/Rabatt)` : ''}
+                                        ${o.notes ? ` • ${escHtml(o.notes)}` : ''}
+                                    </div>
+                                </div>
+                                <strong style="color:var(--gold-l);">${formatEuro(o.effectiveTotal)}</strong>
+                            </div>`).join('')
+                            : '<i style="font-size:13px; color:var(--muted);">Noch keine bestellten oder gelieferten Teile verbucht.</i>'}
+                    </div>` : '';
+
+                return `
+                    <div class="report-comment" style="border-left:5px solid ${borderCol}; padding:13px 15px; margin-bottom:10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                ${titleHtml}
+                                <span style="font-size:12px; color:var(--muted);">(${b.orders.length} Position${b.orders.length === 1 ? '' : 'en'})</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <strong style="font-size:17px; color:var(--gold-l);">${formatEuro(b.total)}</strong>
+                                ${loanerBtn}
+                                <button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="toggleExpand('${e.key}')">${open ? 'Details ▲' : 'Details ▼'}</button>
+                            </div>
+                        </div>
+                        ${detailsHtml}
+                    </div>`;
+            }).join('');
+        }
+
+        function exportAccountingCsv() {
+            const acc = computePinballAccounting();
+            const fmtNum = (n) => Number(n || 0).toFixed(2).replace('.', ',');
+            const lines = ['Flipper;Kuerzel;Eigentum;Positionen;Teile_EUR;Versand_Rabatt_EUR;Gesamt_EUR'];
+
+            [...pinballs].sort((a, b) => a.name.localeCompare(b.name, 'de')).forEach((p) => {
+                const b = acc.perPin.get(String(p.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
+                const cleanName = p.name.replace(/;/g, ',');
+                lines.push(`${cleanName};${p.short};${p.isLoaner ? 'Leihgabe' : 'Pin&Play'};${b.orders.length};${fmtNum(b.subtotal)};${fmtNum(b.adjustment)};${fmtNum(b.total)}`);
+            });
+
+            const lb = acc.perPin.get('lager') || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
+            lines.push(`Allgemein / Lager;-;Lager;${lb.orders.length};${fmtNum(lb.subtotal)};${fmtNum(lb.adjustment)};${fmtNum(lb.total)}`);
+
+            const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `pinplay-ausgaben-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showActionToast('✓ CSV-Datei heruntergeladen!', 'success');
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            await initSharedApp(() => {
+                if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
+                if (!hasPerm('view_expenses')) { window.location.href = '/'; return; }
+                renderExpenses();
+            });
+            if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
+            if (!hasPerm('view_expenses')) { showActionToast('Keine Berechtigung für Ausgaben.', 'error'); window.location.href = '/'; return; }
+            renderExpenses();
+        });
+    </script>
+</body>
+</html>

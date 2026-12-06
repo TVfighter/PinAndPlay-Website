@@ -10,14 +10,29 @@
     <header id="main-header"></header>
 
     <div id="view-overview" class="container">
-        <div class="detail-header">
+        <div id="index-closed-banner"></div>
+
+        <div class="detail-header" style="margin-bottom: 14px;">
             <h2 style="margin: 0;">Aktuelle Flipper</h2>
             <button class="btn-green" onclick="openFeedbackView()">+ Feedback geben</button>
         </div>
+
+        <div class="search-bar-row">
+            <div class="search-input-wrap">
+                <input type="text" id="index-search" placeholder="Suche nach Name, Baujahr, Designer, Hersteller oder Kürzel..." oninput="onIndexSearchInput()" autocomplete="off">
+                <button type="button" id="index-search-clear" class="search-clear-btn hidden" onclick="clearIndexSearch()" title="Suche leeren">×</button>
+            </div>
+            <button type="button" class="btn-random-icon" onclick="pickRandomFlipper()" title="Zufälligen Flipper auswählen" aria-label="Zufälligen Flipper auswählen">🎲</button>
+        </div>
+
         <div class="grid-overview" id="user-grid">
             <p style="padding: 20px;">Lade Flipper...</p>
         </div>
     </div>
+
+    <!-- MITSCROLLENDE ALPHABET-DRAG-LEISTE -->
+    <div id="alpha-scrubber" class="alpha-scrubber hidden" aria-label="Alphabet-Schnellauswahl"></div>
+    <div id="alpha-bubble" class="alpha-bubble hidden">A</div>
 
     <div id="view-feedback" class="container hidden">
         <div class="detail-header">
@@ -44,33 +59,214 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/app.js"></script>
     <script>
+        const INDEX_SEARCH_KEY = 'pinplay_search_index';
+        const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
+
+        let renderedPins = [];
+        let isScrubbing = false;
+        let currentScrubLetter = null;
+        let scrubPointerDownTime = 0;
+        let quickTapTimer = null;
+
+        function getPinLetter(name) {
+            const first = String(name || '').trim().charAt(0).toUpperCase();
+            if (first === 'Ä') return 'A';
+            if (first === 'Ö') return 'O';
+            if (first === 'Ü') return 'U';
+            return /^[A-Z]$/.test(first) ? first : '#';
+        }
+
         function openPinball(id) {
             saveCurrentScrollPos();
             setNavOrigin('/');
-            window.location.href = `/flipper/${id}`;
+            window.location.href = getFlipperUrl(id, false);
+        }
+
+        function onIndexSearchInput() {
+            const val = document.getElementById('index-search').value;
+            try { sessionStorage.setItem(INDEX_SEARCH_KEY, val); } catch (e) {}
+            document.getElementById('index-search-clear').classList.toggle('hidden', !val);
+            renderUserGrid();
+        }
+
+        function clearIndexSearch() {
+            document.getElementById('index-search').value = '';
+            try { sessionStorage.removeItem(INDEX_SEARCH_KEY); } catch (e) {}
+            document.getElementById('index-search-clear').classList.add('hidden');
+            renderUserGrid();
         }
 
         function renderUserGrid() {
+            document.getElementById('index-closed-banner').innerHTML = getClosedBannerHtml();
             const grid = document.getElementById('user-grid');
-            const sorted = [...pinballs].sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
+            const query = (document.getElementById('index-search').value || '').trim();
+            document.getElementById('index-search-clear').classList.toggle('hidden', !query);
+
+            if (!pinballs.length) {
+                grid.innerHTML = `<div style="grid-column:1/-1; padding:20px; text-align:center;">
+                    <p style="color:var(--muted);">Flipper konnten noch nicht geladen werden.</p>
+                    <button class="btn-yellow" onclick="retryInitialLoad()">↻ Erneut laden</button>
+                </div>`;
+                document.getElementById('alpha-scrubber').classList.add('hidden');
+                return;
+            }
+
+            const sorted = pinballs
+                .filter((p) => matchesPinballSearch(p, query))
+                .sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
+
+            renderedPins = sorted;
+
+            if (!sorted.length) {
+                grid.innerHTML = '<p style="grid-column:1/-1; padding:16px; color:var(--muted);"><i>Kein Flipper passt zur Suche.</i></p>';
+                document.getElementById('alpha-scrubber').classList.add('hidden');
+                return;
+            }
 
             grid.innerHTML = sorted.map((p) => {
+                const letter = getPinLetter(p.name);
                 const label = p.isAktiv ? '' : '<br><span style="color:var(--gold); font-size:13px; font-weight:normal;">(Derzeit nicht in Aufstellung)</span>';
                 const style = p.isAktiv ? '' : 'opacity:0.45; filter:grayscale(65%);';
                 const img = p.imgUrl ? `<img src="${p.imgUrl}" alt="${escHtml(p.name)}" loading="lazy">` : '';
                 return `
-                    <div class="flipper-card" onclick="openPinball(${p.id})" style="${style}">
+                    <div class="flipper-card" id="pin-card-${p.id}" data-letter="${letter}" data-active="${p.isAktiv ? '1' : '0'}" onclick="openPinball(${p.id})" style="${style}">
                         <div class="placeholder-img">${img}</div>
                         <h3>${escHtml(p.name)}${label}</h3>
                     </div>
                 `;
             }).join('');
+
+            renderAlphaScrubber(sorted);
         }
+
+        async function retryInitialLoad() {
+            await loadAllDatabaseData();
+            renderSharedHeader();
+            renderUserGrid();
+        }
+
+        // --- ZUFÄLLIGEN FLIPPER AUSWÄHLEN ---
+
+        function pickRandomFlipper() {
+            const activeVisible = renderedPins.filter((p) => p.isAktiv);
+            const pool = activeVisible.length ? activeVisible : renderedPins;
+            if (!pool.length) { showActionToast('Keine Flipper zum Auswählen sichtbar.', 'info'); return; }
+
+            const chosen = pool[Math.floor(Math.random() * pool.length)];
+            const card = document.getElementById(`pin-card-${chosen.id}`);
+            document.querySelectorAll('.random-highlight-pulse').forEach((el) => el.classList.remove('random-highlight-pulse'));
+
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                card.classList.add('random-highlight-pulse');
+                setTimeout(() => card.classList.remove('random-highlight-pulse'), 4000);
+            }
+            showActionToast(`🎲 Zufalls-Flipper: ${chosen.name}`, 'info', 3800);
+        }
+
+        // --- ALPHABET-DRAG-LEISTE (SCROLLT MIT & HIGHLIGHTED WÄHREND HALTEN) ---
+
+        function renderAlphaScrubber(list) {
+            const bar = document.getElementById('alpha-scrubber');
+            const feedbackOpen = !document.getElementById('view-feedback').classList.contains('hidden');
+            if (feedbackOpen || list.length < 4) {
+                bar.classList.add('hidden');
+                return;
+            }
+
+            const existingLetters = new Set(list.map((p) => getPinLetter(p.name)));
+            bar.classList.remove('hidden');
+            bar.innerHTML = ALPHABET.map((l) =>
+                `<div class="alpha-scrubber-item ${existingLetters.has(l) ? 'has-items' : 'no-items'}" data-alpha="${l}">${l}</div>`
+            ).join('');
+        }
+
+        function highlightAndScrollLetter(letter) {
+            if (!letter || letter === currentScrubLetter) return;
+            currentScrubLetter = letter;
+
+            const bubble = document.getElementById('alpha-bubble');
+            bubble.innerText = letter;
+            bubble.classList.remove('hidden');
+
+            document.querySelectorAll('.alpha-scrubber-item').forEach((item) => {
+                item.classList.toggle('alpha-active', item.dataset.alpha === letter);
+            });
+
+            const cards = Array.from(document.querySelectorAll('#user-grid .flipper-card'));
+            const matching = cards.filter((c) => c.dataset.letter === letter);
+
+            cards.forEach((c) => {
+                const isMatch = c.dataset.letter === letter;
+                c.classList.toggle('alpha-letter-highlight', isMatch);
+                c.classList.toggle('alpha-letter-dim', matching.length > 0 && !isMatch);
+            });
+
+            if (matching.length > 0) {
+                const target = matching.find((c) => c.dataset.active === '1') || matching[0];
+                const headerH = (document.getElementById('main-header')?.offsetHeight || 64) + 14;
+                const targetY = Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerH);
+                window.scrollTo({ top: targetY, behavior: 'instant' });
+            }
+        }
+
+        function clearAlphaHighlight() {
+            currentScrubLetter = null;
+            document.getElementById('alpha-bubble').classList.add('hidden');
+            document.querySelectorAll('.alpha-scrubber-item.alpha-active').forEach((el) => el.classList.remove('alpha-active'));
+            document.querySelectorAll('#user-grid .flipper-card').forEach((c) => {
+                c.classList.remove('alpha-letter-highlight', 'alpha-letter-dim');
+            });
+        }
+
+        function getLetterFromClientY(clientY) {
+            const bar = document.getElementById('alpha-scrubber');
+            const rect = bar.getBoundingClientRect();
+            const ratio = Math.min(0.999, Math.max(0, (clientY - rect.top) / rect.height));
+            const idx = Math.floor(ratio * ALPHABET.length);
+            return ALPHABET[idx];
+        }
+
+        (function initAlphaScrubberEvents() {
+            const bar = document.getElementById('alpha-scrubber');
+
+            bar.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                if (quickTapTimer) { clearTimeout(quickTapTimer); quickTapTimer = null; }
+                isScrubbing = true;
+                scrubPointerDownTime = Date.now();
+                try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+                highlightAndScrollLetter(getLetterFromClientY(e.clientY));
+            });
+
+            bar.addEventListener('pointermove', (e) => {
+                if (!isScrubbing) return;
+                e.preventDefault();
+                highlightAndScrollLetter(getLetterFromClientY(e.clientY));
+            });
+
+            const finishScrub = () => {
+                if (!isScrubbing) return;
+                isScrubbing = false;
+                const heldMs = Date.now() - scrubPointerDownTime;
+                if (heldMs < 180) {
+                    quickTapTimer = setTimeout(clearAlphaHighlight, 550);
+                } else {
+                    clearAlphaHighlight();
+                }
+            };
+
+            bar.addEventListener('pointerup', finishScrub);
+            bar.addEventListener('pointercancel', finishScrub);
+        })();
+
+        // --- FEEDBACK ANSICHT ---
 
         function openFeedbackView() {
             if (!ensureWritePermission()) return;
             saveCurrentScrollPos();
             document.getElementById('view-overview').classList.add('hidden');
+            document.getElementById('alpha-scrubber').classList.add('hidden');
             document.getElementById('view-feedback').classList.remove('hidden');
             window.history.replaceState({}, '', '/feedback');
             window.scrollTo({ top: 0, behavior: 'instant' });
@@ -80,6 +276,7 @@
             document.getElementById('view-feedback').classList.add('hidden');
             document.getElementById('view-overview').classList.remove('hidden');
             window.history.replaceState({}, '', '/');
+            renderAlphaScrubber(renderedPins);
             const y = parseInt(sessionStorage.getItem('pinplay_scroll_/') || '0', 10);
             window.scrollTo({ top: y, behavior: 'instant' });
         }
@@ -133,6 +330,13 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
+            if (wasBackNavigation) {
+                const savedSearch = sessionStorage.getItem(INDEX_SEARCH_KEY) || '';
+                document.getElementById('index-search').value = savedSearch;
+            } else {
+                sessionStorage.removeItem(INDEX_SEARCH_KEY);
+            }
+
             await initSharedApp(() => renderUserGrid());
             renderUserGrid();
             if (window.location.pathname.replace(/\/$/, '') === '/feedback') openFeedbackView();

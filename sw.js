@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pinplay-static-v22';
+const CACHE_NAME = 'pinplay-static-v23';
 const PRECACHE = [
     '/logo.png',
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',

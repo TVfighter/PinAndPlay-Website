@@ -16,22 +16,27 @@
                 <h2 style="margin: 0;">Technik-Center: Änderungs-Logs</h2>
             </div>
             <div class="detail-header-actions">
+                <span id="log-count-label" style="font-size:13px; color:var(--muted);"></span>
                 <button class="btn-switch" onclick="loadLogs()">↻ Aktualisieren</button>
             </div>
         </div>
 
-        <div id="tech-subnav" class="report-mode-tabs"></div>
+        <div id="tech-subnav" class="tech-subnav-bar"></div>
 
         <div class="report-controls" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-            <input type="text" id="log-search" placeholder="Suche nach Aktion, Flipper, Teil oder Person..." oninput="renderLogs()" style="flex:1; min-width:210px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
-            <select id="log-cat" class="bold-sort-select" style="min-width:190px; margin:0;" onchange="renderLogs()">
+            <input type="text" id="log-search" placeholder="Suche nach Text, Flipper, Teil oder Aktion..." oninput="renderLogs()" style="flex:1; min-width:200px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
+            <select id="log-cat" class="bold-sort-select" style="min-width:175px; margin:0;" onchange="renderLogs()">
                 <option value="all">Alle Kategorien</option>
                 <option value="meldung">Meldungen</option>
                 <option value="highscore">Highscores</option>
                 <option value="flipper">Flipper (Power/Status)</option>
+                <option value="betrieb">Betrieb (Geöffnet/Geschlossen)</option>
                 <option value="ersatzteil">Ersatzteile &amp; Bestand</option>
                 <option value="account">Accounts &amp; Initialen</option>
                 <option value="feedback">Feedback</option>
+            </select>
+            <select id="log-user" class="bold-sort-select" style="min-width:175px; margin:0;" onchange="renderLogs()">
+                <option value="all">Alle Benutzer</option>
             </select>
         </div>
 
@@ -44,25 +49,37 @@
         let logsDB = [];
 
         const CAT_META = {
-            meldung: { label: 'Meldung', color: 'var(--orange)' },
-            highscore: { label: 'Highscore', color: 'var(--gold)' },
-            flipper: { label: 'Flipper', color: 'var(--green)' },
-            ersatzteil: { label: 'Ersatzteil', color: 'var(--blue)' },
-            account: { label: 'Account', color: '#a371f7' },
-            feedback: { label: 'Feedback', color: '#79c0ff' }
+            meldung: { label: 'Meldung', color: '#ef4444' },
+            highscore: { label: 'Highscore', color: '#f97316' },
+            flipper: { label: 'Flipper', color: '#22c55e' },
+            betrieb: { label: 'Betrieb', color: '#facc15' },
+            ersatzteil: { label: 'Ersatzteil', color: '#14b8a6' },
+            account: { label: 'Account', color: '#a855f7' },
+            feedback: { label: 'Feedback', color: '#38bdf8' }
         };
+
+        function populateUserFilter() {
+            const sel = document.getElementById('log-user');
+            const prev = sel.value || 'all';
+            const users = Array.from(new Set(logsDB.map((l) => (l.actor_name || 'Besucher').trim()).filter(Boolean)))
+                .sort((a, b) => a.localeCompare(b, 'de'));
+            sel.innerHTML = '<option value="all">Alle Benutzer</option>'
+                + users.map((u) => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('');
+            sel.value = users.includes(prev) ? prev : 'all';
+        }
 
         async function loadLogs() {
             const { data, error } = await db
                 .from('activity_logs')
                 .select('*')
                 .order('created_at', { ascending: false })
-                .limit(250);
+                .limit(300);
             if (error) {
                 document.getElementById('logs-list').innerHTML = `<p style="color:#ff7b72;">Fehler beim Laden der Logs: ${escHtml(error.message)}</p>`;
                 return;
             }
             logsDB = data || [];
+            populateUserFilter();
             renderLogs();
         }
 
@@ -70,13 +87,17 @@
             renderTechSubnav('tech-subnav', 'logs');
             const q = (document.getElementById('log-search').value || '').trim().toLowerCase();
             const cat = document.getElementById('log-cat').value;
+            const usr = document.getElementById('log-user').value;
             const box = document.getElementById('logs-list');
 
             const filtered = logsDB.filter((l) => {
                 if (cat !== 'all' && l.category !== cat) return false;
+                if (usr !== 'all' && (l.actor_name || 'Besucher').trim() !== usr) return false;
                 if (!q) return true;
                 return `${l.summary} ${l.actor_name} ${l.category} ${l.action}`.toLowerCase().includes(q);
             });
+
+            document.getElementById('log-count-label').innerText = `${filtered.length} von ${logsDB.length} Einträgen`;
 
             if (!filtered.length) {
                 box.innerHTML = '<p style="color:var(--muted); padding:10px;"><i>Keine passenden Log-Einträge vorhanden.</i></p>';

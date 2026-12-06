@@ -20,7 +20,7 @@
             </div>
         </div>
 
-        <div id="tech-subnav" class="report-mode-tabs"></div>
+        <div id="tech-subnav" class="tech-subnav-bar"></div>
 
         <div id="feed-controls" class="report-controls">
             <div class="filter-Toolbar">
@@ -45,6 +45,7 @@
                     </div>
                 </div>
                 <div class="sort-and-action-group">
+                    <button type="button" id="feed-rand-btn" class="btn-random-icon hidden" onclick="pickRandomFeedReport()" title="Zufällige Meldung auswählen" aria-label="Zufällige Meldung auswählen">🎲</button>
                     <select id="feed-sort" class="bold-sort-select" onchange="renderFeed()"></select>
                 </div>
             </div>
@@ -137,8 +138,16 @@
         let uvFilter = { reports: true, hs: true };
         let repFilter = { u: true, 1: true, 2: true, 3: true };
         let hsFilter = { unverif: true, verif: true };
+        let visibleFeedReportIds = [];
 
         let editId = null, resolveId = null, mergeId = null, vhsId = null;
+
+        const HEADINGS = {
+            eingang: 'Technik-Center: Prüf-Eingang',
+            defekte: 'Technik-Center: Offene Defekte',
+            archiv: 'Technik-Center: Behobenes Archiv',
+            highscores: 'Technik-Center: Highscores'
+        };
 
         const SORTS = {
             eingang: [
@@ -171,12 +180,26 @@
             saveCurrentScrollPos();
             setNavOrigin(window.location.pathname);
             sessionStorage.setItem('pinplay_detail_tab', tab);
-            window.location.href = `/flipper/${pinId}/technik`;
+            window.location.href = getFlipperUrl(pinId, true);
         }
 
         function toggleUv(k) { uvFilter[k] = !uvFilter[k]; document.getElementById(`puv-${k}`).classList.toggle('inactive', !uvFilter[k]); renderFeed(); }
         function toggleRep(k) { repFilter[k] = !repFilter[k]; document.getElementById(`pr-${k}`).classList.toggle('inactive', !repFilter[k]); renderFeed(); }
         function toggleHs(k) { hsFilter[k] = !hsFilter[k]; document.getElementById(`phs-${k}`).classList.toggle('inactive', !hsFilter[k]); renderFeed(); }
+
+        function pickRandomFeedReport() {
+            if (!visibleFeedReportIds.length) { showActionToast('Keine Meldungen zum Auswählen sichtbar.', 'info'); return; }
+            const chosenId = visibleFeedReportIds[Math.floor(Math.random() * visibleFeedReportIds.length)];
+            const el = document.getElementById(`feed-rep-${chosenId}`);
+            document.querySelectorAll('.random-highlight-pulse').forEach((x) => x.classList.remove('random-highlight-pulse'));
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('random-highlight-pulse');
+                setTimeout(() => el.classList.remove('random-highlight-pulse'), 4000);
+            }
+            const r = reportsDB.find((x) => x.id === chosenId);
+            showActionToast(`🎲 Zufalls-Meldung (${r ? pinName(r.pinballId) : '#' + chosenId})`, 'info', 3800);
+        }
 
         function initFilters() {
             const pf = document.getElementById('pin-filter');
@@ -215,7 +238,7 @@
             if (canM) acts += `<button class="btn-report" onclick="deleteRep(${r.id}, '${f1}', '${f2}')">Löschen</button>`;
 
             return `
-                <div class="report-comment ${r.status === 'behoben' ? 'resolved-card' : (!r.verifiziert ? 'unverified-card' : '')}" style="border-left:5px solid ${r.status === 'behoben' ? 'var(--green)' : pCol};">
+                <div id="feed-rep-${r.id}" class="report-comment ${r.status === 'behoben' ? 'resolved-card' : (!r.verifiziert ? 'unverified-card' : '')}" style="border-left:5px solid ${r.status === 'behoben' ? 'var(--green)' : pCol};">
                     <div class="report-header-bar">
                         <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                             <span class="flipper-origin-badge" onclick="openFlipper(${r.pinballId}, '${r.status}')">📍 ${escHtml(pinName(r.pinballId))}</span>
@@ -263,6 +286,7 @@
 
         function renderFeed() {
             renderTechSubnav('tech-subnav', feedMode);
+            document.getElementById('feed-heading').innerText = HEADINGS[feedMode] || 'Technik-Center';
             document.getElementById('feed-add-btn').classList.toggle('hidden', !hasPerm('manage_reports'));
 
             const ctrl = document.getElementById('feed-controls');
@@ -275,6 +299,7 @@
             const sort = document.getElementById('feed-sort').value;
             const matchPin = (id) => pf === 'all' || String(id) === String(pf);
             const box = document.getElementById('feed-list');
+            const randBtn = document.getElementById('feed-rand-btn');
 
             if (feedMode === 'eingang') {
                 const items = [];
@@ -287,12 +312,17 @@
                         .forEach((h) => items.push({ k: 'h', t: new Date(h.date).getTime() || 0, p: pinName(h.pinballId), d: h }));
                 }
                 items.sort((a, b) => sort === 'date-asc' ? a.t - b.t : (sort === 'pin-asc' ? a.p.localeCompare(b.p, 'de') : b.t - a.t));
+                visibleFeedReportIds = items.filter((x) => x.k === 'r').map((x) => x.d.id);
+                randBtn.classList.toggle('hidden', visibleFeedReportIds.length === 0);
+
                 box.innerHTML = items.length ? items.map((x) => x.k === 'r' ? buildReportCard(x.d) : buildHsCard(x.d)).join('')
                     : '<p style="color:#7ee787; font-weight:bold; padding:14px;">✓ Prüf-Eingang ist leer — alles verifiziert!</p>';
                 return;
             }
 
             if (feedMode === 'highscores') {
+                visibleFeedReportIds = [];
+                randBtn.classList.add('hidden');
                 const list = highscoresDB.filter((h) => matchPin(h.pinballId) && (h.verifiziert ? hsFilter.verif : hsFilter.unverif)).sort((a, b) => {
                     if (sort === 'hs-score') return b.score - a.score;
                     if (sort === 'hs-date') return new Date(b.date) - new Date(a.date);
@@ -319,6 +349,8 @@
                 }
                 return dB - dA;
             });
+            visibleFeedReportIds = list.map((r) => r.id);
+            randBtn.classList.toggle('hidden', visibleFeedReportIds.length === 0);
             box.innerHTML = list.length ? list.map(buildReportCard).join('') : '<p style="color:var(--muted);"><i>Keine Meldungen für diese Auswahl vorhanden.</i></p>';
         }
 
@@ -486,7 +518,7 @@
         async function reloadFeed() { await loadAllDatabaseData(); renderSharedHeader(); renderFeed(); }
 
         window.addEventListener('DOMContentLoaded', async () => {
-            const seg = getPathSegments()[1] || 'eingang';
+            const seg = (getPathSegments()[1] || 'eingang').toLowerCase();
             feedMode = ['eingang', 'defekte', 'archiv', 'highscores'].includes(seg) ? seg : 'eingang';
 
             await initSharedApp(() => {

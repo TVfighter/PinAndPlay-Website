@@ -632,3 +632,368 @@ body.tv-display-mode { overflow: hidden; background: radial-gradient(circle at 5
     table.hs-champions-table tbody td:nth-child(3) { grid-column: 1; grid-row: 3; font-size: 14px; }
     table.hs-champions-table tbody td:nth-child(4) { grid-column: 2; grid-row: 2 / 4; justify-self: end; display: flex; align-items: center; gap: 5px; }
 }
+}/* ==========================================================================
+STICKY HEADER MIT AUTO-COLLAPSE (BESONDERS FÜR MOBILE)
+========================================================================== */
+header#main-header {
+    position: sticky;
+    top: 0;
+    z-index: 950;
+    transition: padding 0.18s ease, box-shadow 0.18s ease;
+}
+.header-brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.btn-header-collapse {
+    background: var(--elev);
+    color: var(--gold-l);
+    border: 1px solid var(--gold-b);
+    border-radius: 5px;
+    padding: 6px 10px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.btn-header-collapse:hover {
+    background: var(--yellow);
+    color: #111;
+}
+header#main-header.header-collapsed {
+    padding: 7px 14px;
+    flex-wrap: nowrap;
+    cursor: pointer;
+}
+header#main-header.header-collapsed .logo-img {
+    height: 30px;
+}
+header#main-header.header-collapsed .quick-actions {
+    display: none !important;
+}
+header#main-header.header-collapsed .header-brand-row {
+    width: 100%;
+}
+
+/* ==========================================================================
+ *  PIN&PLAY GESCHLOSSEN BANNER
+ *  ========================================================================== */
+.closed-notice-banner {
+    background: rgba(207, 52, 50, 0.16);
+    border: 1px solid var(--red);
+    border-left: 4px solid var(--red);
+    color: #ffb3ae;
+    padding: 10px 14px;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+/* ==========================================================================
+ *  FARBCODIERTE TECHNIK-CENTER-TABS & SUBMENÜ
+ *  ========================================================================== */
+.tech-subnav-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+    align-items: stretch;
+}
+.tech-tab-link {
+    flex: 1 1 115px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border-l);
+    background: var(--elev);
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    text-decoration: none;
+    text-align: center;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 0.15s;
+}
+.tech-tab-link:hover { color: var(--text); border-color: var(--tab-color, var(--gold)); }
+.tech-tab-link.tab-active {
+    color: #fff;
+    border-color: var(--tab-color, var(--gold));
+    background: color-mix(in srgb, var(--tab-color, var(--gold)) 24%, #15181f);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--tab-color, var(--gold)) 35%, transparent);
+}
+.tech-tab-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--tab-color, var(--gold));
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+/* Eindeutige Farbe pro Technik-Bereich */
+.tcolor-dashboard { --tab-color: #d4af37; }
+.tcolor-eingang   { --tab-color: #facc15; }
+.tcolor-defekte   { --tab-color: #ef4444; }
+.tcolor-archiv    { --tab-color: #22c55e; }
+.tcolor-highscores{ --tab-color: #f97316; }
+.tcolor-feedback  { --tab-color: #38bdf8; }
+.tcolor-ausgaben  { --tab-color: #14b8a6; }
+.tcolor-logs      { --tab-color: #a855f7; }
+
+.tech-subnav-dropdown {
+    position: relative;
+    flex: 1.2 1 160px;
+    display: flex;
+}
+.tech-subnav-dropdown > button {
+    width: 100%;
+}
+.tech-subnav-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    min-width: 190px;
+    background: var(--card);
+    border: 1px solid var(--gold);
+    border-radius: 6px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.85);
+    padding: 5px;
+    z-index: 1400;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.tech-subnav-menu a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 4px;
+    text-decoration: none;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    border: 1px solid transparent;
+}
+.tech-subnav-menu a:hover,
+.tech-subnav-menu a.sub-active {
+    background: color-mix(in srgb, var(--tab-color, var(--gold)) 20%, #161922);
+    border-color: var(--tab-color, var(--gold));
+    color: #fff;
+}
+
+/* Farbige Seiten-Akzentlinie für schnellen Überblick */
+.container.page-accent {
+    border-top: 4px solid var(--tab-color, var(--gold));
+}
+
+/* ==========================================================================
+ *  SUCHZEILE + DEZENTER ZUFALLS-KNOPF (FLIPPER & MELDUNGEN)
+ *  ========================================================================== */
+.search-bar-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 16px;
+}
+.search-input-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+.search-input-wrap input {
+    width: 100%;
+    padding: 9px 32px 9px 12px;
+    background: var(--input);
+    color: var(--text);
+    border: 1px solid var(--border-l);
+    border-radius: 6px;
+    font-size: 14px;
+}
+.search-input-wrap input:focus {
+    outline: none;
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px var(--gold-g);
+}
+.search-clear-btn {
+    position: absolute;
+    right: 7px;
+    background: transparent;
+    border: none;
+    color: var(--muted);
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 2px 6px;
+}
+.search-clear-btn:hover { color: var(--text); }
+
+.btn-random-icon {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 6px;
+    border: 1px solid var(--border-l);
+    background: var(--elev);
+    color: var(--muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    transition: all 0.15s;
+}
+.btn-random-icon:hover {
+    border-color: var(--gold);
+    color: var(--gold-l);
+    background: rgba(212, 175, 55, 0.12);
+}
+
+.random-highlight-pulse {
+    border-color: var(--yellow-h) !important;
+    box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.45), 0 0 24px rgba(250, 204, 21, 0.35) !important;
+    transition: box-shadow 0.25s ease;
+}
+
+/* ==========================================================================
+ *  ALPHABET-DRAG-BALKEN (USER-ÜBERSICHT, SCROLLT MIT)
+ *  ========================================================================== */
+.alpha-scrubber {
+    position: fixed;
+    right: 6px;
+    top: 52%;
+    transform: translateY(-50%);
+    z-index: 880;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 5px 2px;
+    border-radius: 14px;
+    background: rgba(22, 24, 29, 0.78);
+    border: 1px solid var(--gold-b);
+    backdrop-filter: blur(4px);
+    user-select: none;
+    touch-action: none;
+}
+.alpha-scrubber-item {
+    width: 22px;
+    height: 17px;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: color 0.1s, background 0.1s, transform 0.1s;
+}
+.alpha-scrubber-item.has-items { color: var(--text); }
+.alpha-scrubber-item.no-items { opacity: 0.25; }
+.alpha-scrubber-item.alpha-active {
+    background: var(--gold);
+    color: #111;
+    transform: scale(1.25);
+}
+.alpha-bubble {
+    position: fixed;
+    right: 46px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: var(--gold);
+    color: #111;
+    font-size: 28px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.75);
+    z-index: 890;
+    pointer-events: none;
+}
+.flipper-card.alpha-letter-highlight {
+    border-color: var(--gold-l) !important;
+    box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(212, 175, 55, 0.55) !important;
+    transform: translateY(-2px);
+}
+.flipper-card.alpha-letter-dim {
+    opacity: 0.35;
+}
+
+/* ==========================================================================
+ *  BACK-TO-TOP-BUTTON (UNTEN RECHTS, AB SCROLLSCHWELLE)
+ *  ========================================================================== */
+#pinplay-back-to-top {
+position: fixed;
+right: 18px;
+bottom: 20px;
+width: 44px;
+height: 44px;
+border-radius: 50%;
+border: 1px solid var(--gold);
+background: rgba(22, 24, 29, 0.92);
+color: var(--gold-l);
+font-size: 20px;
+font-weight: 900;
+cursor: pointer;
+box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+z-index: 870;
+display: flex;
+align-items: center;
+justify-content: center;
+opacity: 0;
+pointer-events: none;
+transform: translateY(10px);
+transition: opacity 0.2s ease, transform 0.2s ease, background 0.15s;
+}
+#pinplay-back-to-top.visible {
+opacity: 1;
+pointer-events: auto;
+transform: translateY(0);
+}
+#pinplay-back-to-top:hover {
+background: var(--gold);
+color: #111;
+}
+
+/* Leihgabe-Badge (nur im Techniker-Kontext) */
+.badge-loaner {
+    display: inline-block;
+    background: rgba(168, 85, 247, 0.18);
+    color: #d8b4fe;
+    border: 1px solid #a855f7;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+@media (max-width: 680px) {
+    .header-brand-row { width: 100%; }
+    .alpha-scrubber { right: 2px; padding: 3px 1px; }
+    .alpha-scrubber-item { width: 19px; height: 15px; font-size: 9px; }
+    #view-overview { padding-right: 26px; }
+    #pinplay-back-to-top { right: 12px; bottom: 14px; width: 40px; height: 40px; }
+}
