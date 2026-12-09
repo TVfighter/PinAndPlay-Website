@@ -25,13 +25,14 @@
 
         <div class="report-controls" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
             <input type="text" id="log-search" placeholder="Suche nach Text, Flipper, Teil oder Aktion..." oninput="renderLogs()" style="flex:1; min-width:200px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
-            <select id="log-cat" class="bold-sort-select" style="min-width:175px; margin:0;" onchange="renderLogs()">
+           <select id="log-cat" class="bold-sort-select" style="min-width:175px; margin:0;" onchange="renderLogs()">
                 <option value="all">Alle Kategorien</option>
                 <option value="meldung">Meldungen</option>
                 <option value="highscore">Highscores</option>
-                <option value="flipper">Flipper (Power/Status)</option>
+                <option value="flipper">Flipper (Power/Status/Edit)</option>
                 <option value="betrieb">Betrieb (Geöffnet/Geschlossen)</option>
-                <option value="ersatzteil">Ersatzteile &amp; Bestand</option>
+                <option value="ersatzteil">Lager &amp; Bestand</option>
+                <option value="turnier">Turniere</option>
                 <option value="account">Accounts &amp; Initialen</option>
                 <option value="feedback">Feedback</option>
             </select>
@@ -53,7 +54,8 @@
             highscore: { label: 'Highscore', color: '#f97316' },
             flipper: { label: 'Flipper', color: '#22c55e' },
             betrieb: { label: 'Betrieb', color: '#facc15' },
-            ersatzteil: { label: 'Ersatzteil', color: '#14b8a6' },
+            ersatzteil: { label: 'Lager', color: '#14b8a6' },
+            turnier: { label: 'Turnier', color: '#ec4899' },
             account: { label: 'Account', color: '#a855f7' },
             feedback: { label: 'Feedback', color: '#38bdf8' }
         };

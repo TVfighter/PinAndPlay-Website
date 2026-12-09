@@ -2,7 +2,7 @@ const DAILY_TOKEN_KEY = 'pinplay_daily_token';
 const BACK_NAV_FLAG_KEY = 'pinplay_is_back_nav';
 const POST_LOGIN_REDIRECT_KEY = 'pinplay_post_login_redirect';
 const NAV_ORIGIN_KEY = 'pinplay_nav_origin';
-const CACHE_KEY_STATE = 'pinplay_state_cache_v11';
+const CACHE_KEY_STATE = 'pinplay_state_cache_v12';
 const CACHE_TTL_MS = 15 * 1000;
 const LIVE_SYNC_INTERVAL_MS = 15 * 1000;
 const ROOT_ACCOUNT_EMAIL = 'technik@pinandplay.de';
@@ -42,6 +42,7 @@ const db = window.supabase.createClient(supabaseUrl, supabaseKey, supabaseOption
 
 // Globale Datenspeicher
 let pinballs = [];
+let designersDB = [];
 let reportsDB = [];
 let highscoresDB = [];
 let feedbackDB = [];
@@ -51,6 +52,7 @@ let partsBatchesDB = [];
 let partsCatalogDB = [];
 let partsTagsDB = [];
 let accountsDB = [];
+let activeTournamentsDB = [];
 let currentUserAccount = null;
 let isLoggedIn = false;
 let hasValidDailyToken = false;
@@ -58,10 +60,6 @@ let isPinPlayClosed = false;
 let currentPageUpdateCallback = null;
 let liveSyncTimer = null;
 let isRestoringScroll = true;
-
-// Sticky Header Zustand
-let headerManualState = null; // null = auto, 'collapsed', 'expanded'
-let headerMeasuredMultiLine = false;
 
 // --- HILFSFUNKTIONEN FÜR FORMATIERUNG & ROUTING ---
 
@@ -89,14 +87,24 @@ function getFlipperUrl(id, techView = false) {
 }
 
 function getPartQrUrl(id) {
-    return `${window.location.origin}/T/${id}`;
+    return `${window.location.origin.toUpperCase()}/T/${id}`;
+}
+
+// Alle Bilder & Manuals kommen direkt von der VPS (/media/flipper/ & /media/manuals/)
+function getFlipperImageUrl(rawValue) {
+    const trimmed = String(rawValue || '').trim();
+    if (!trimmed) return null;
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) return trimmed;
+    const clean = trimmed.replace(/^flipper\//i, '');
+    return '/media/flipper/' + encodeURIComponent(clean);
 }
 
 function getManualUrl(rawValue) {
     const trimmed = String(rawValue || '').trim();
     if (!trimmed) return null;
     if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) return trimmed;
-    return '/manuals/' + encodeURIComponent(trimmed);
+    const clean = trimmed.replace(/^manuals\//i, '');
+    return '/media/manuals/' + encodeURIComponent(clean);
 }
 
 function setNavOrigin(url) {
@@ -121,14 +129,6 @@ function formatDateTime(isoStr) {
     const d = new Date(isoStr);
     if (isNaN(d.getTime())) return '-';
     return d.toLocaleDateString('de-DE') + ' um ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
-}
-
-function getFlipperImageUrl(rawValue) {
-    if (!rawValue || rawValue.trim() === '') return null;
-    const trimmed = rawValue.trim();
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
-    const { data } = db.storage.from('flipper-fotos').getPublicUrl(trimmed);
-    return data ? data.publicUrl : null;
 }
 
 function normalizeReportStatus(raw) {
@@ -199,6 +199,10 @@ function hasPerm(permKey) {
         case 'manage_qr':
         case 'manage_players_qr':
             return currentUserAccount.perm_manage_players_qr === true;
+        case 'manage_flippers':
+            return currentUserAccount.perm_manage_flippers === true;
+        case 'manage_tournaments':
+            return currentUserAccount.perm_manage_tournaments === true;
         case 'view_expenses':
             return currentUserAccount.perm_request_parts === true
                 || currentUserAccount.perm_manage_parts === true
@@ -212,7 +216,9 @@ function hasPerm(permKey) {
                 currentUserAccount.perm_verify_highscores ||
                 currentUserAccount.perm_request_parts ||
                 currentUserAccount.perm_manage_parts ||
-                currentUserAccount.perm_view_feedback
+                currentUserAccount.perm_view_feedback ||
+                currentUserAccount.perm_manage_flippers ||
+                currentUserAccount.perm_manage_tournaments
             );
         default:
             return false;
@@ -220,18 +226,17 @@ function hasPerm(permKey) {
 }
 
 function hasAnyTechCenterAccess() {
-    return hasPerm('power_off') || hasPerm('view_reports') || hasPerm('verify_highscores')
-        || hasPerm('view_feedback') || hasPerm('view_expenses') || hasPerm('view_logs');
+    return hasPerm('power_off') || hasPerm('manage_flippers') || hasPerm('view_reports')
+        || hasPerm('verify_highscores') || hasPerm('view_feedback') || hasPerm('view_logs');
 }
 
 function hasPinballTechViewAccess() {
-    return hasPerm('view_reports') || hasPerm('verify_highscores') || hasPerm('view_expenses');
+    return hasPerm('view_reports') || hasPerm('verify_highscores') || hasPerm('view_expenses') || hasPerm('manage_flippers');
 }
 
 function getDefaultTechUrl() {
-    if (hasPerm('power_off') || hasPerm('view_reports') || hasPerm('verify_highscores')) return '/technik';
+    if (hasPerm('power_off') || hasPerm('manage_flippers') || hasPerm('view_reports') || hasPerm('verify_highscores')) return '/technik';
     if (hasPerm('view_feedback')) return '/technik/feedback';
-    if (hasPerm('view_expenses')) return '/technik/ausgaben';
     return '/technik/logs';
 }
 
@@ -241,7 +246,7 @@ function ensureWritePermission() {
     return false;
 }
 
-// --- BUCHHALTUNG: AUSGABEN PRO FLIPPER (INKL. VERSAND & RABATT) ---
+// --- BUCHHALTUNG: AUSGABEN PRO FLIPPER ---
 
 function getOrderRawLineTotal(o) {
     if (o.finalLineTotal !== null && o.finalLineTotal !== undefined && !isNaN(o.finalLineTotal)) {
@@ -266,7 +271,7 @@ function computePinballAccounting() {
         }
     });
 
-    const perPin = new Map(); // pinId (oder 'lager') -> { total, subtotal, adjustment, orders: [] }
+    const perPin = new Map();
     const ensureBucket = (key) => {
         if (!perPin.has(key)) perPin.set(key, { total: 0, subtotal: 0, adjustment: 0, orders: [] });
         return perPin.get(key);
@@ -378,7 +383,6 @@ function saveCurrentScrollPos() {
 
 window.addEventListener('scroll', () => {
     if (!isRestoringScroll) saveCurrentScrollPos();
-    updateStickyHeaderOnScroll();
     updateBackToTopVisibility();
 }, { passive: true });
 
@@ -411,7 +415,7 @@ function ensureBackToTopButton() {
     btn.type = 'button';
     btn.title = 'Nach oben scrollen';
     btn.setAttribute('aria-label', 'Nach oben scrollen');
-    btn.innerText = '↑';
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>`;
     btn.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
     document.body.appendChild(btn);
 }
@@ -419,7 +423,7 @@ function ensureBackToTopButton() {
 function updateBackToTopVisibility() {
     const btn = document.getElementById('pinplay-back-to-top');
     if (!btn) return;
-    btn.classList.toggle('visible', (window.scrollY || 0) > 360);
+    btn.classList.toggle('visible', (window.scrollY || 0) > 320);
 }
 
 function showActionToast(message, type = 'success', durationMs = 3500) {
@@ -440,7 +444,7 @@ function showActionToast(message, type = 'success', durationMs = 3500) {
     }, durationMs);
 }
 
-// --- DESKTOP (KLICK / ESC) VS. MOBILE (DOPPELTIPP) FÜR ALLE POPUPS ---
+// --- DESKTOP (KLICK / ESC) VS. MOBILE (DOPPELTIPP) FÜR POPUPS ---
 
 (function initGlobalModalBackdropClose() {
     let downOverlay = null;
@@ -474,7 +478,6 @@ function showActionToast(message, type = 'success', durationMs = 3500) {
             return;
         }
 
-        // Touchscreen / Handy: Doppeltes Tippen neben das Fenster schließt sicher ohne Fehlklicks
         const now = Date.now();
         if (lastTouchOverlay === overlay && (now - lastTouchTapTime) < 420) {
             lastTouchTapTime = 0;
@@ -495,13 +498,14 @@ function showActionToast(message, type = 'success', durationMs = 3500) {
     });
 })();
 
-// --- HEADER MIT AUTO-COLLAPSE & MANUELLEM KNOPF ---
+// --- HEADER (NICHT STICKY, OHNE EINKLAPP-FUNKTION, LAGER + TURNIER) ---
 
 function getActiveTopSection() {
     const seg = (getPathSegments()[0] || '').toLowerCase();
     if (seg === 'highscores') return 'highscores';
+    if (seg === 'turnier') return 'turnier';
     if (seg === 'technik') return 'technik';
-    if (seg === 'ersatzteile' || seg === 't') return 'ersatzteile';
+    if (seg === 'lager' || seg === 'ersatzteile' || seg === 't') return 'lager';
     if (seg === 'qr' || seg === 'accounts') return 'verwaltung';
     if (seg === 'konto') return 'konto';
     return 'overview';
@@ -522,76 +526,21 @@ function toggleHeaderDropdown(menuId, event) {
 
 document.addEventListener('click', () => closeAllHeaderDropdowns());
 
-function measureHeaderMultiLine() {
-    const header = document.getElementById('main-header');
-    if (!header || header.classList.contains('header-collapsed')) return;
-    const actions = header.querySelector('.quick-actions');
-    const brand = header.querySelector('.header-brand-row');
-    if (!actions || !brand) return;
-    const wrapsBelow = actions.getBoundingClientRect().top >= brand.getBoundingClientRect().bottom - 4;
-    headerMeasuredMultiLine = wrapsBelow || header.offsetHeight > 84;
-}
-
-function applyHeaderCollapseVisual(collapsed) {
-    const header = document.getElementById('main-header');
-    const btn = document.getElementById('header-collapse-btn');
-    if (!header) return;
-    header.classList.toggle('header-collapsed', collapsed);
-    if (btn) {
-        btn.innerHTML = collapsed ? 'Menü ▼' : '▲';
-        btn.title = collapsed ? 'Banner ausklappen' : 'Banner einklappen';
-    }
-}
-
-function toggleHeaderCollapse(event) {
-    if (event) event.stopPropagation();
-    const header = document.getElementById('main-header');
-    if (!header) return;
-    const nextCollapsed = !header.classList.contains('header-collapsed');
-    headerManualState = nextCollapsed ? 'collapsed' : 'expanded';
-    applyHeaderCollapseVisual(nextCollapsed);
-}
-
-function onCollapsedHeaderClick() {
-    const header = document.getElementById('main-header');
-    if (!header || !header.classList.contains('header-collapsed')) return;
-    headerManualState = 'expanded';
-    applyHeaderCollapseVisual(false);
-}
-
-function updateStickyHeaderOnScroll() {
-    const header = document.getElementById('main-header');
-    if (!header) return;
-    const y = window.scrollY || 0;
-
-    if (y <= 15) {
-        if (headerManualState === null || header.classList.contains('header-collapsed')) {
-            headerManualState = null;
-            applyHeaderCollapseVisual(false);
-        }
-        return;
-    }
-
-    if (headerManualState === null && headerMeasuredMultiLine && y > 60) {
-        applyHeaderCollapseVisual(true);
-    }
-}
-
-window.addEventListener('resize', () => {
-    measureHeaderMultiLine();
-    updateStickyHeaderOnScroll();
-});
-
 function renderSharedHeader() {
     const header = document.getElementById('main-header');
     if (!header) return;
 
-    const isStaff = isLoggedIn && (hasAnyTechCenterAccess() || hasPerm('request_parts') || hasPerm('manage_qr') || hasPerm('manage_accounts'));
+    const isStaff = isLoggedIn && (hasAnyTechCenterAccess() || hasPerm('request_parts') || hasPerm('manage_qr') || hasPerm('manage_accounts') || hasPerm('manage_tournaments'));
     header.classList.toggle('staff-header', isStaff);
-    header.onclick = onCollapsedHeaderClick;
 
     const active = getActiveTopSection();
     const cls = (key) => (active === key ? 'btn-nav-page btn-nav-active' : 'btn-nav-page');
+
+    const hasActiveTourney = activeTournamentsDB.some((t) => t.status === 'active');
+    const showTourneyTab = hasActiveTourney || hasPerm('manage_tournaments');
+    const tourneyHtml = showTourneyTab
+        ? `<button class="${cls('turnier')}" onclick="window.location.href='/turnier'">Turnier${hasActiveTourney ? '<span class="badge-live-dot" title="Turnier aktiv"></span>' : ''}</button>`
+        : '';
 
     let navHtml = '';
     if (isLoggedIn) {
@@ -599,13 +548,13 @@ function renderSharedHeader() {
             const unverifReps = hasPerm('view_reports') ? reportsDB.filter((r) => r.status === 'offen' && !r.verifiziert).length : 0;
             const unverifHs = hasPerm('verify_highscores') ? highscoresDB.filter((h) => !h.verifiziert).length : 0;
             const badge = (unverifReps + unverifHs) > 0 ? `<span class="badge-nav-count">${unverifReps + unverifHs}</span>` : '';
-            navHtml += `<button class="${cls('technik')}" onclick="event.stopPropagation(); window.location.href='${getDefaultTechUrl()}'">Technik${badge}</button>`;
+            navHtml += `<button class="${cls('technik')}" onclick="window.location.href='${getDefaultTechUrl()}'">Technik${badge}</button>`;
         }
 
         if (hasPerm('request_parts') || hasPerm('manage_parts') || hasPerm('view_reports')) {
             const openParts = partsOrdersDB.filter((p) => p.status === 'benoetigt').length;
             const badge = openParts > 0 ? `<span class="badge-nav-count count-gold">${openParts}</span>` : '';
-            navHtml += `<button class="${cls('ersatzteile')}" onclick="event.stopPropagation(); window.location.href='/ersatzteile'">Ersatzteile${badge}</button>`;
+            navHtml += `<button class="${cls('lager')}" onclick="window.location.href='/lager'">Lager${badge}</button>`;
         }
 
         const manageItems = [];
@@ -645,35 +594,25 @@ function renderSharedHeader() {
         `;
     }
 
-    const wasCollapsed = header.classList.contains('header-collapsed');
-
     header.innerHTML = `
-        <div class="header-brand-row">
-            <a href="/" class="logo" title="Pin&Play Übersicht" onclick="event.stopPropagation()">
-                <img src="/logo.png" alt="Pin & Play Retro Gaming" class="logo-img">
-            </a>
-            <button type="button" id="header-collapse-btn" class="btn-header-collapse" onclick="toggleHeaderCollapse(event)" title="Banner einklappen">${wasCollapsed ? 'Menü ▼' : '▲'}</button>
-        </div>
-        <div class="quick-actions" onclick="event.stopPropagation()">
+        <a href="/" class="logo" title="Pin&Play Übersicht">
+            <img src="/logo.png" alt="Pin & Play Retro Gaming" class="logo-img">
+        </a>
+        <div class="quick-actions">
             <button class="${cls('overview')}" onclick="window.location.href='/'">Übersicht</button>
             <button class="${cls('highscores')}" onclick="window.location.href='/highscores'">Highscores</button>
+            ${tourneyHtml}
             ${navHtml}
         </div>
     `;
-
-    requestAnimationFrame(() => {
-        if (!wasCollapsed) measureHeaderMultiLine();
-        applyHeaderCollapseVisual(wasCollapsed);
-    });
 }
 
-// --- FARBCODIERTE TECHNIK-CENTER-NAVIGATION MIT SUBMENÜ ---
+// --- VOLLFARBIGE TECHNIK-CENTER-NAVIGATION (AUSGABEN LIEGT JETZT UNTER LAGER) ---
 
 function renderTechSubnav(containerId, activeKey) {
     const el = document.getElementById(containerId);
     if (!el) return;
 
-    // Container-Akzentfarbe passend zum aktiven Tab setzen
     const container = el.closest('.container');
     if (container) {
         container.classList.add('page-accent');
@@ -687,9 +626,8 @@ function renderTechSubnav(containerId, activeKey) {
 
     const canRep = hasPerm('view_reports');
     const canHs = hasPerm('verify_highscores');
-    const canDash = hasPerm('power_off') || canRep || canHs;
+    const canDash = hasPerm('power_off') || hasPerm('manage_flippers') || canRep || canHs;
     const canFb = hasPerm('view_feedback');
-    const canExp = hasPerm('view_expenses');
     const canLogs = hasPerm('view_logs');
 
     const unverif = (canRep ? reportsDB.filter((r) => r.status === 'offen' && !r.verifiziert).length : 0)
@@ -702,13 +640,12 @@ function renderTechSubnav(containerId, activeKey) {
     let html = '';
 
     if (canDash) {
-        html += `<a href="/technik" class="tech-tab-link tcolor-dashboard ${activeKey === 'dashboard' ? 'tab-active' : ''}"><span class="tech-tab-dot"></span>Flipper</a>`;
+        html += `<a href="/technik" class="tech-tab-link tcolor-dashboard ${activeKey === 'dashboard' ? 'tab-active' : ''}">Flipper</a>`;
     }
     if (canRep || canHs) {
-        html += `<a href="/technik/eingang" class="tech-tab-link tcolor-eingang ${activeKey === 'eingang' ? 'tab-active' : ''}"><span class="tech-tab-dot"></span>Eingang (${unverif})</a>`;
+        html += `<a href="/technik/eingang" class="tech-tab-link tcolor-eingang ${activeKey === 'eingang' ? 'tab-active' : ''}">Eingang (${unverif})</a>`;
     }
 
-    // Submenü für Defekte, Archiv, Highscores & Feedback
     const subItems = [];
     if (canRep) subItems.push({ key: 'defekte', href: '/technik/defekte', label: 'Defekte', count: openCnt, cls: 'tcolor-defekte' });
     if (canRep) subItems.push({ key: 'archiv', href: '/technik/archiv', label: 'Archiv', count: resCnt, cls: 'tcolor-archiv' });
@@ -723,13 +660,13 @@ function renderTechSubnav(containerId, activeKey) {
         html += `
             <div class="tech-subnav-dropdown">
                 <button type="button" class="tech-tab-link ${btnColorCls} ${activeSub ? 'tab-active' : ''}" onclick="toggleHeaderDropdown('tech-sub-menu', event)">
-                    <span class="tech-tab-dot"></span>${btnLabel} ▾
+                    ${btnLabel} ▾
                 </button>
                 <div id="tech-sub-menu" class="tech-subnav-menu hidden" onclick="event.stopPropagation()">
                     ${subItems.map((it) => `
                         <a href="${it.href}" class="${it.cls} ${activeKey === it.key ? 'sub-active' : ''}">
-                            <span style="display:inline-flex; align-items:center; gap:7px;"><span class="tech-tab-dot"></span>${it.label}</span>
-                            <span style="font-size:12px; color:var(--muted);">${it.count}</span>
+                            <span>${it.label}</span>
+                            <span class="sub-cnt">${it.count}</span>
                         </a>
                     `).join('')}
                 </div>
@@ -737,11 +674,8 @@ function renderTechSubnav(containerId, activeKey) {
         `;
     }
 
-    if (canExp) {
-        html += `<a href="/technik/ausgaben" class="tech-tab-link tcolor-ausgaben ${activeKey === 'ausgaben' ? 'tab-active' : ''}"><span class="tech-tab-dot"></span>Ausgaben</a>`;
-    }
     if (canLogs) {
-        html += `<a href="/technik/logs" class="tech-tab-link tcolor-logs ${activeKey === 'logs' ? 'tab-active' : ''}"><span class="tech-tab-dot"></span>Logs</a>`;
+        html += `<a href="/technik/logs" class="tech-tab-link tcolor-logs ${activeKey === 'logs' ? 'tab-active' : ''}">Logs</a>`;
     }
 
     el.innerHTML = html;
@@ -881,9 +815,10 @@ function saveStateToCache() {
     if (!Array.isArray(pinballs) || pinballs.length === 0) return;
     try {
         localStorage.setItem(CACHE_KEY_STATE, JSON.stringify({
-            pinballs, reportsDB, highscoresDB, feedbackDB, playerTagsDB,
+            pinballs, designersDB, reportsDB, highscoresDB, feedbackDB, playerTagsDB,
             partsOrdersDB, partsBatchesDB, partsCatalogDB, partsTagsDB, accountsDB,
-            currentUserAccount, hasValidDailyToken, isPinPlayClosed, timestamp: Date.now()
+            activeTournamentsDB, currentUserAccount, hasValidDailyToken, isPinPlayClosed,
+            timestamp: Date.now()
         }));
     } catch (e) {}
 }
@@ -895,6 +830,7 @@ function restoreStateFromCache() {
         const p = JSON.parse(raw);
         if (!Array.isArray(p.pinballs) || p.pinballs.length === 0) return { loaded: false, isFresh: false };
         pinballs = p.pinballs;
+        designersDB = p.designersDB || [];
         reportsDB = p.reportsDB || [];
         highscoresDB = p.highscoresDB || [];
         feedbackDB = p.feedbackDB || [];
@@ -904,6 +840,7 @@ function restoreStateFromCache() {
         partsCatalogDB = p.partsCatalogDB || [];
         partsTagsDB = p.partsTagsDB || [];
         accountsDB = p.accountsDB || [];
+        activeTournamentsDB = p.activeTournamentsDB || [];
         currentUserAccount = p.currentUserAccount || null;
         hasValidDailyToken = p.hasValidDailyToken === true;
         isPinPlayClosed = p.isPinPlayClosed === true;
@@ -989,7 +926,6 @@ async function initSharedApp(onBackgroundUpdate = null) {
         return;
     }
 
-    // Erstaufruf ohne Cache: sauber synchronisieren und notfalls 1x automatisch nachladen
     await syncSessionInBackground();
     await loadAllDatabaseData();
     if (pinballs.length === 0) {
@@ -1042,10 +978,11 @@ async function loadAllDatabaseData() {
 
     const res = await Promise.allSettled([
         db.from('flipper').select('*').order('name', { ascending: true }),
-        db.from('designer').select('*'),
+        db.from('designer').select('*').order('designer', { ascending: true }),
         db.from('highscore').select('*').order('score', { ascending: false }),
         db.rpc('get_public_player_tags'),
         db.rpc('is_pinplay_closed'),
+        db.from('tournaments').select('id, name, status').eq('status', 'active'),
         canRep ? db.from('reports').select('*') : Promise.resolve({ data: [] }),
         canFb ? db.from('feedback').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_orders').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
@@ -1060,13 +997,16 @@ async function loadAllDatabaseData() {
     const dbHs = settledData(res[2], []);
     const dbTags = settledData(res[3], []);
     isPinPlayClosed = settledData(res[4], false) === true;
-    const dbReps = settledData(res[5], []);
-    const dbFb = settledData(res[6], []);
-    const dbOrders = settledData(res[7], []);
-    const dbBatches = settledData(res[8], []);
-    const dbCatalog = settledData(res[9], []);
-    const dbPartTags = settledData(res[10], []);
-    const dbAccs = settledData(res[11], []);
+    activeTournamentsDB = settledData(res[5], []);
+    const dbReps = settledData(res[6], []);
+    const dbFb = settledData(res[7], []);
+    const dbOrders = settledData(res[8], []);
+    const dbBatches = settledData(res[9], []);
+    const dbCatalog = settledData(res[10], []);
+    const dbPartTags = settledData(res[11], []);
+    const dbAccs = settledData(res[12], []);
+
+    designersDB = dbDes.map((d) => ({ id: d.designer_id, name: d.designer || '' }));
 
     playerTagsDB = dbTags.map((t) => ({
         userId: t.user_id,
@@ -1171,6 +1111,7 @@ async function loadAllDatabaseData() {
                 ? `${formatScore(verified[0].score)} (${getFormattedPlayerDisplay(verified[0].initials, p.id)})`
                 : 'Noch kein Rekord';
             const maxLen = (p.hs_max_length !== null && p.hs_max_length !== undefined && p.hs_max_length !== '') ? Number(p.hs_max_length) : 3;
+            const rawImg = p.bild || p.foto_url || p.foto || '';
 
             return {
                 id: p.id,
@@ -1179,6 +1120,7 @@ async function loadAllDatabaseData() {
                 year: p['manufacture year'] || '-',
                 maker: p.manufacturer || '-',
                 designer: designers,
+                designerIds: Array.isArray(p.designer_id) ? p.designer_id : [],
                 prod: p.production || '-',
                 score: topScore,
                 status: isAktiv ? 'Spielbereit' : 'Wartung (Inaktiv)',
@@ -1188,7 +1130,8 @@ async function loadAllDatabaseData() {
                 isLoaner: p.is_loaner === true,
                 manual: p.manual || '',
                 manualUrl: getManualUrl(p.manual),
-                imgUrl: getFlipperImageUrl(p.foto_url || p.foto || p.bild || ''),
+                rawImg,
+                imgUrl: getFlipperImageUrl(rawImg),
                 hsMaxLength: (!isNaN(maxLen) && maxLen >= 0) ? maxLen : 3,
                 hsAllowNumbers: p.hs_allow_numbers === true,
                 hsAllowSpecial: p.hs_allow_special === true
@@ -1199,7 +1142,16 @@ async function loadAllDatabaseData() {
     saveStateToCache();
 }
 
-// --- BILDKOMPRIMIERUNG, POWER, FOTOS & SCORE-BEREINIGUNG ---
+// --- VPS-MEDIEN-API (UPLOAD, LÖSCHEN & GESCHÜTZTER ABRUF — KEIN SUPABASE STORAGE MEHR) ---
+
+async function getCurrentJwt() {
+    try {
+        const { data } = await db.auth.getSession();
+        return data?.session?.access_token || '';
+    } catch (e) {
+        return '';
+    }
+}
 
 async function compressImageFile(file, maxDim = 1600, quality = 0.78) {
     if (!file || !file.type || !file.type.startsWith('image/')) return file;
@@ -1230,15 +1182,116 @@ async function compressImageFile(file, maxDim = 1600, quality = 0.78) {
     });
 }
 
+async function uploadMediaFile(folder, file) {
+    if (!file) return null;
+    const isManual = folder === 'manuals';
+    const payloadFile = isManual ? file : await compressImageFile(file, 1600, 0.78);
+    const jwt = await getCurrentJwt();
+    const token = (localStorage.getItem(DAILY_TOKEN_KEY) || '').trim();
+
+    const headers = {
+        'Content-Type': 'application/octet-stream',
+        'X-Media-Folder': folder,
+        'X-File-Name': encodeURIComponent(payloadFile.name)
+    };
+    if (jwt) headers['Authorization'] = `Bearer ${jwt}`;
+    if (token) headers['X-Pinplay-Token'] = token;
+
+    const resp = await fetch('/api/media/upload', {
+        method: 'POST',
+        headers,
+        body: payloadFile
+    });
+
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+        throw new Error(json.error || `Upload fehlgeschlagen (HTTP ${resp.status})`);
+    }
+    return json; // { path, filename, url }
+}
+
 async function uploadIncomingPhoto(folder, file) {
     if (!file) return '';
-    const compressed = await compressImageFile(file);
-    const safeName = compressed.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const path = `${folder}/${Date.now()}_${safeName}`;
-    const { error } = await db.storage.from('fotos-incoming').upload(path, compressed);
-    if (error) throw error;
-    return path;
+    const res = await uploadMediaFile(folder, file);
+    return res ? res.path : '';
 }
+
+function normalizeMediaRelPath(filePath, defaultFolder = '') {
+    let p = String(filePath || '').trim();
+    if (!p || /^https?:\/\//i.test(p)) return '';
+    p = p.replace(/^\/?(api\/media\/file|media)\//i, '').replace(/^\/+/, '');
+    if (!p.includes('/') && defaultFolder) p = `${defaultFolder}/${p}`;
+    return p;
+}
+
+async function deleteMediaFile(filePath, defaultFolder = '') {
+    const rel = normalizeMediaRelPath(filePath, defaultFolder);
+    if (!rel || !rel.includes('/')) return;
+    const [folder, ...rest] = rel.split('/');
+    const fname = rest.join('/');
+    if (!folder || !fname) return;
+
+    const jwt = await getCurrentJwt();
+    if (!jwt) return;
+    try {
+        await fetch(`/api/media/file/${encodeURIComponent(folder)}/${encodeURIComponent(fname)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${jwt}` }
+        });
+    } catch (e) {}
+}
+
+async function deleteMediaFiles(paths, defaultFolder = '') {
+    const list = (Array.isArray(paths) ? paths : [paths]).filter(Boolean);
+    await Promise.all(list.map((p) => deleteMediaFile(p, defaultFolder)));
+}
+
+async function fetchPrivateMediaBlobUrl(filePath) {
+    const rel = normalizeMediaRelPath(filePath);
+    if (!rel || !rel.includes('/')) throw new Error('Ungültiger Dateipfad');
+    const [folder, ...rest] = rel.split('/');
+    const fname = rest.join('/');
+    const jwt = await getCurrentJwt();
+
+    const resp = await fetch(`/api/media/file/${encodeURIComponent(folder)}/${encodeURIComponent(fname)}`, {
+        headers: jwt ? { Authorization: `Bearer ${jwt}` } : {}
+    });
+    if (!resp.ok) {
+        const errJson = await resp.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${resp.status}`);
+    }
+    const blob = await resp.blob();
+    return URL.createObjectURL(blob);
+}
+
+async function togglePrivatePhoto(boxId, btnId, filePath, showText, hideText, labelText = '') {
+    if (!filePath) return;
+    const box = document.getElementById(boxId);
+    const btn = document.getElementById(btnId);
+    if (!box) return;
+
+    if (box.style.display === 'block') {
+        box.style.display = 'none';
+        if (btn) btn.innerText = showText;
+        return;
+    }
+
+    box.style.display = 'block';
+    if (btn) btn.innerText = hideText;
+    if (box.dataset.loaded === 'true') return;
+
+    box.innerHTML = '<i>Lade geschütztes Foto...</i>';
+    try {
+        const blobUrl = await fetchPrivateMediaBlobUrl(filePath);
+        box.dataset.loaded = 'true';
+        const label = labelText ? `<div style="font-size:12px; font-weight:bold; color:var(--muted); margin-bottom:4px;">${escHtml(labelText)}:</div>` : '';
+        box.innerHTML = `${label}<a href="${blobUrl}" target="_blank" title="In voller Größe öffnen"><img src="${blobUrl}" style="max-width:100%; max-height:350px; border-radius:6px; border:1px solid var(--border-l); margin-top:4px;"></a>`;
+    } catch (err) {
+        box.innerHTML = `<span style="color:var(--red);">Fehler beim Laden: ${escHtml(err.message)}</span>`;
+    }
+}
+
+// --- FLIPPER-INFOBOX, POWER & SCORE-BEREINIGUNG ---
 
 function populatePinballInfoBox(pin, prefix) {
     if (!pin) return;
@@ -1298,41 +1351,13 @@ async function togglePinballPower(pinballId, btnEl, onDone = null) {
     if (typeof onDone === 'function') onDone(pin);
 }
 
-async function togglePrivatePhoto(boxId, btnId, filePath, showText, hideText, labelText = '') {
-    if (!filePath) return;
-    const box = document.getElementById(boxId);
-    const btn = document.getElementById(btnId);
-    if (!box) return;
-
-    if (box.style.display === 'block') {
-        box.style.display = 'none';
-        if (btn) btn.innerText = showText;
-        return;
-    }
-
-    box.style.display = 'block';
-    if (btn) btn.innerText = hideText;
-    if (box.dataset.loaded === 'true') return;
-
-    box.innerHTML = '<i>Lade geschütztes Foto...</i>';
-    const { data, error } = await db.storage.from('fotos-incoming').createSignedUrl(filePath, 300);
-    if (error || !data?.signedUrl) {
-        box.innerHTML = `<span style="color:var(--red);">Fehler beim Laden: ${escHtml(error ? error.message : 'Unbekannt')}</span>`;
-        return;
-    }
-
-    box.dataset.loaded = 'true';
-    const label = labelText ? `<div style="font-size:12px; font-weight:bold; color:var(--muted); margin-bottom:4px;">${escHtml(labelText)}:</div>` : '';
-    box.innerHTML = `${label}<a href="${data.signedUrl}" target="_blank" title="In voller Größe öffnen"><img src="${data.signedUrl}" style="max-width:100%; max-height:350px; border-radius:6px; border:1px solid var(--border-l); margin-top:4px;"></a>`;
-}
-
 async function removeOldLowerPlayerScores(pinballId, playerInitials, keepScoreId, newScoreValue) {
     if (hasPerm('verify_highscores')) {
         const old = highscoresDB.filter(
             (h) => h.pinballId === pinballId && h.id !== keepScoreId && isSamePlayerIdentity(h.initials, playerInitials, pinballId) && h.score <= newScoreValue
         );
         for (const item of old) {
-            if (item.beweisfoto) await db.storage.from('fotos-incoming').remove([item.beweisfoto]);
+            if (item.beweisfoto) await deleteMediaFile(item.beweisfoto, 'highscore');
             await db.from('highscore').delete().eq('id', item.id);
         }
     } else if (hasPerm('auto_verify_highscores') && keepScoreId) {

@@ -64,7 +64,7 @@
 
         async function deleteFeedback(id, foto) {
             if (!confirm('Feedback-Eintrag wirklich löschen?')) return;
-            if (foto) await db.storage.from('fotos-incoming').remove([foto]);
+            if (foto) await deleteMediaFile(foto, 'feedback');
             const { error } = await db.from('feedback').delete().eq('id', id);
             if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
             showActionToast('Feedback gelöscht.', 'info');

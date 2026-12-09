@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pin&amp;Play - Ersatzteile &amp; Inventar</title>
+    <title>Pin&amp;Play - Lager, Ersatzteile &amp; Ausgaben</title>
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -13,9 +13,10 @@
         <div class="detail-header">
             <div class="detail-header-left">
                 <button class="btn-back" onclick="navigateBackTo(hasAnyTechCenterAccess() ? getDefaultTechUrl() : '/')" title="Zurück">←</button>
-                <h2 style="margin: 0;">Ersatzteile, Einkaufsliste &amp; Inventar</h2>
+                <h2 style="margin: 0;">Lager, Ersatzteile &amp; Ausgaben</h2>
             </div>
             <div class="detail-header-actions">
+                <button id="btn-export-csv" class="btn-yellow hidden" onclick="exportAccountingCsv()" title="Ausgaben als CSV für Buchhaltung herunterladen">⬇ CSV-Export</button>
                 <button id="btn-request-parts" class="btn-green hidden" onclick="openRequestModal()">+ Teile anfordern</button>
                 <button id="btn-register-part" class="btn-yellow hidden" onclick="openPartModal(null)">+ Neues Teil registrieren</button>
             </div>
@@ -34,9 +35,13 @@
             <button id="ptab-geliefert" class="report-tab-btn" onclick="switchPartsTab('geliefert')">
                 Geliefert (<span id="pcnt-geliefert">0</span>)
             </button>
+            <button id="ptab-ausgaben" class="report-tab-btn" onclick="switchPartsTab('ausgaben')">
+                Ausgaben (<span id="pcnt-ausgaben">0 €</span>)
+            </button>
         </div>
 
-        <div class="report-controls">
+        <!-- FILTER FÜR EINKAUFSLISTE / BESTELLT / INVENTAR / GELIEFERT -->
+        <div id="parts-controls" class="report-controls">
             <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                 <input type="text" id="parts-search" placeholder="Suche nach Teil, Nummer, Shop, Flipper oder Tag..." oninput="renderPartsView()" style="flex:1; min-width:210px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
                 <select id="parts-pin-filter" class="bold-sort-select" style="min-width:200px; margin:0;" onchange="renderPartsView()"></select>
@@ -58,6 +63,27 @@
         </div>
 
         <div id="parts-list"></div>
+
+        <!-- INTEGRIERTER AUSGABEN- & BUCHHALTUNGS-REITER (/lager/ausgaben) -->
+        <div id="expenses-section" class="hidden">
+            <div id="exp-kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:18px;"></div>
+
+            <div class="report-controls" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                <input type="text" id="exp-search" placeholder="Suche nach Flipper, Kürzel, Teil oder Shop..." oninput="renderExpenses()" style="flex:1; min-width:200px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
+                <select id="exp-owner-filter" class="bold-sort-select" style="min-width:190px; margin:0;" onchange="renderExpenses()">
+                    <option value="all">Alle (Eigentum &amp; Leihgaben)</option>
+                    <option value="own">Nur Pin&amp;Play-Eigentum</option>
+                    <option value="loaner">Nur Leihgaben</option>
+                    <option value="lager">Nur Allgemein / Lager</option>
+                </select>
+                <label style="display:inline-flex; align-items:center; gap:7px; font-size:13px; color:var(--text); cursor:pointer; user-select:none;">
+                    <input type="checkbox" id="exp-only-nonzero" onchange="renderExpenses()" style="width:16px; height:16px; margin:0; accent-color:var(--gold);">
+                    Nur mit Ausgaben
+                </label>
+            </div>
+
+            <div id="exp-list"></div>
+        </div>
     </div>
 
     <!-- MODAL 1: TEILE ANFORDERN -->
@@ -170,26 +196,51 @@
         </div>
     </div>
 
-    <!-- MODAL 3: SHOP-CHECKOUT -->
+    <!-- MODAL 3: SHOP-CHECKOUT MIT EINZELPREIS-EDIT, VERSAND, RABATT & ENDSUMME -->
     <div id="modal-checkout" class="modal-overlay hidden">
-        <div class="modal-box" style="max-width: 680px;">
+        <div class="modal-box" style="max-width: 720px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
                 <h3 id="co-title" style="margin: 0;">Bestellung abschließen</h3>
                 <button class="btn-switch" onclick="closeCheckout()">Schließen</button>
             </div>
             <p style="font-size:13px; color:var(--muted); margin-top:0; margin-bottom:12px;">
-                Öffne die Artikellinks für den Shop-Warenkorb und entferne einfach den Haken bei Teilen, die du diesmal nicht mitbestellst.
+                Öffne die Artikellinks für den Shop-Warenkorb. Einzelpreise können für diese eine Bestellung direkt angepasst werden (ändert nicht den Katalogpreis).
             </p>
             <div id="co-list" style="margin-bottom: 14px;"></div>
+
+            <div class="report-form" style="background:var(--elev); border:1px solid var(--border); border-radius:6px; padding:12px; margin-bottom:14px;">
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
+                    <div>
+                        <label style="font-size:12px;"><strong>Versandkosten (€)</strong></label>
+                        <input type="number" id="co-shipping" step="0.01" min="0" value="0" oninput="updateCheckoutTotals()" style="margin-bottom:0;">
+                    </div>
+                    <div>
+                        <label style="font-size:12px;"><strong>Rabatt (€, Abzug)</strong></label>
+                        <input type="number" id="co-discount" step="0.01" min="0" value="0" oninput="updateCheckoutTotals()" style="margin-bottom:0;">
+                    </div>
+                    <div>
+                        <label style="font-size:12px;"><strong>Endsumme manuell (€, opt.)</strong></label>
+                        <input type="number" id="co-manual-total" step="0.01" min="0" placeholder="Automatisch" oninput="updateCheckoutTotals()" style="margin-bottom:0;">
+                    </div>
+                </div>
+                <div style="margin-top:10px;">
+                    <label style="font-size:12px;"><strong>Bestell-Notiz / Rechnungsnummer (Optional)</strong></label>
+                    <input type="text" id="co-notes" placeholder="z. B. Bestellung #4711 / 10% Neukundenrabatt" style="margin-bottom:0;">
+                </div>
+            </div>
+
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:11px 14px; background:var(--elev); border:1px solid var(--gold-b); border-radius:6px; margin-bottom:14px;">
-                <span id="co-count" style="font-weight:bold;">0 Positionen</span>
-                <span id="co-sum" style="font-size:16px; font-weight:900; color:var(--gold-l);"></span>
+                <div>
+                    <span id="co-count" style="font-weight:bold;">0 Positionen</span>
+                    <div id="co-sub-info" style="font-size:12px; color:var(--muted);"></div>
+                </div>
+                <span id="co-sum" style="font-size:18px; font-weight:900; color:var(--gold-l);"></span>
             </div>
             <button id="co-confirm" class="btn-green" style="width:100%; padding:13px;" onclick="confirmCheckout()">✓ Ausgewählte als bestellt markieren</button>
         </div>
     </div>
 
-    <!-- MODAL 4: QR-DIREKTZUGRIFF (/ersatzteile/teil/<ID>) -->
+    <!-- MODAL 4: QR-DIREKTZUGRIFF (/T/<ID> oder /lager/teil/<ID>) -->
     <div id="modal-qr-part" class="modal-overlay hidden">
         <div class="modal-box" style="max-width: 560px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -233,11 +284,12 @@
     <script>
         let activeTab = 'einkaufsliste';
         let invTagFilters = new Set();
+        const expandedExpenseRows = new Set();
 
         let selDefId = null, selDefPinId = null, cartParts = [];
         let reqTagMode = false, reqTags = new Set();
         let editPartId = null, modalTags = new Set();
-        let coShop = '', coIds = [], coChecked = new Set();
+        let coShop = '', coIds = [], coChecked = new Set(), coUnitPrices = new Map();
         let qrPartId = null;
 
         const normUrl = (u) => { const t = String(u || '').trim(); return !t ? '' : (/^https?:\/\//i.test(t) ? t : 'https://' + t); };
@@ -248,10 +300,11 @@
         const effUrl = (o) => normUrl(o.shopUrl || getPart(o.partId)?.shopUrl || '');
         const effShop = (o) => (o.shopName || getPart(o.partId)?.shopName || '').trim() || 'Ohne Shop-Zuordnung';
 
-        function openFlipperFromParts(pinId) {
+        function openFlipperFromParts(pinId, tab = 'offen') {
             saveCurrentScrollPos();
             setNavOrigin(window.location.pathname);
-            window.location.href = hasPinballTechViewAccess() ? `/flipper/${pinId}/technik` : `/flipper/${pinId}`;
+            sessionStorage.setItem('pinplay_detail_tab', tab);
+            window.location.href = getFlipperUrl(pinId, hasPinballTechViewAccess());
         }
 
         function allTagNames() {
@@ -271,7 +324,7 @@
 
         function switchPartsTab(tab, updateUrl = true) {
             activeTab = tab;
-            if (updateUrl) window.history.replaceState({}, '', `/ersatzteile/${tab}`);
+            if (updateUrl) window.history.replaceState({}, '', `/lager/${tab}`);
             renderPartsView();
         }
 
@@ -330,22 +383,38 @@
 
         function renderPartsView() {
             const canReq = hasPerm('request_parts'), canM = hasPerm('manage_parts');
-            document.getElementById('btn-request-parts').classList.toggle('hidden', !canReq);
-            document.getElementById('btn-register-part').classList.toggle('hidden', !canM);
+            const isExp = activeTab === 'ausgaben';
+
+            document.getElementById('btn-export-csv').classList.toggle('hidden', !isExp);
+            document.getElementById('btn-request-parts').classList.toggle('hidden', !canReq || isExp);
+            document.getElementById('btn-register-part').classList.toggle('hidden', !canM || isExp);
 
             const open = partsOrdersDB.filter((o) => o.status === 'benoetigt');
             const ord = partsOrdersDB.filter((o) => o.status === 'bestellt');
             const del = partsOrdersDB.filter((o) => o.status === 'geliefert');
+            const acc = computePinballAccounting();
 
             document.getElementById('pcnt-einkaufsliste').innerText = open.length;
             document.getElementById('pcnt-bestellt').innerText = ord.length;
             document.getElementById('pcnt-inventar').innerText = partsCatalogDB.length;
             document.getElementById('pcnt-geliefert').innerText = del.length;
+            document.getElementById('pcnt-ausgaben').innerText = formatEuro(acc.grandTotal);
 
-            ['einkaufsliste', 'bestellt', 'inventar', 'geliefert'].forEach((t) => {
+            ['einkaufsliste', 'bestellt', 'inventar', 'geliefert', 'ausgaben'].forEach((t) => {
                 document.getElementById(`ptab-${t}`).className = 'report-tab-btn';
             });
-            document.getElementById(`ptab-${activeTab}`).classList.add(activeTab === 'bestellt' ? 'active-highscore' : (activeTab === 'geliefert' ? 'active-resolved' : 'active-open'));
+            document.getElementById(`ptab-${activeTab}`).classList.add(
+                activeTab === 'bestellt' ? 'active-highscore' : (activeTab === 'geliefert' ? 'active-resolved' : 'active-open')
+            );
+
+            document.getElementById('parts-controls').classList.toggle('hidden', isExp);
+            document.getElementById('parts-list').classList.toggle('hidden', isExp);
+            document.getElementById('expenses-section').classList.toggle('hidden', !isExp);
+
+            if (isExp) {
+                renderExpenses(acc);
+                return;
+            }
 
             const isInv = activeTab === 'inventar';
             document.getElementById('parts-pin-filter').style.display = isInv ? 'none' : 'inline-block';
@@ -359,6 +428,165 @@
             else if (activeTab === 'bestellt') renderOrderList(box, ord, q, canM, 'bestellt');
             else renderOrderList(box, del, q, canM, 'geliefert');
         }
+
+        // --- TAB 5: AUSGABEN & BUCHHALTUNG ---
+
+        function toggleExpenseRow(key) {
+            if (expandedExpenseRows.has(key)) expandedExpenseRows.delete(key);
+            else expandedExpenseRows.add(key);
+            renderExpenses();
+        }
+
+        async function toggleLoanerFromExpenses(pinId) {
+            if (!hasPerm('power_off') && !hasPerm('manage_parts') && !hasPerm('manage_flippers')) return;
+            const pin = pinballs.find((p) => p.id === pinId);
+            if (!pin) return;
+            const next = !pin.isLoaner;
+            const { error } = await db.from('flipper').update({ is_loaner: next }).eq('id', pin.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            pin.isLoaner = next;
+            saveStateToCache();
+            renderExpenses();
+            showActionToast(next ? `„${pin.name}“ als Leihgabe markiert.` : `„${pin.name}“ als Pin&Play-Eigentum markiert.`, 'info');
+        }
+
+        function renderExpenses(precomputedAcc = null) {
+            const acc = precomputedAcc || computePinballAccounting();
+            const loanerCount = pinballs.filter((p) => p.isLoaner).length;
+
+            document.getElementById('exp-kpi-grid').innerHTML = `
+                <div class="report-comment" style="margin:0; border-left:4px solid var(--gold);">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Gesamtausgaben</div>
+                    <div style="font-size:22px; font-weight:900; color:var(--gold-l); margin-top:4px;">${formatEuro(acc.grandTotal)}</div>
+                </div>
+                <div class="report-comment" style="margin:0; border-left:4px solid var(--green);">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Pin&amp;Play Eigentum</div>
+                    <div style="font-size:22px; font-weight:900; color:#7ee787; margin-top:4px;">${formatEuro(acc.ownTotal)}</div>
+                </div>
+                <div class="report-comment" style="margin:0; border-left:4px solid #a855f7;">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Leihgaben (${loanerCount})</div>
+                    <div style="font-size:22px; font-weight:900; color:#d8b4fe; margin-top:4px;">${formatEuro(acc.loanerTotal)}</div>
+                </div>
+                <div class="report-comment" style="margin:0; border-left:4px solid var(--blue);">
+                    <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Allgemein / Lager</div>
+                    <div style="font-size:22px; font-weight:900; color:#79c0ff; margin-top:4px;">${formatEuro(acc.lagerTotal)}</div>
+                </div>
+            `;
+
+            const q = (document.getElementById('exp-search').value || '').trim().toLowerCase();
+            const ownerFilter = document.getElementById('exp-owner-filter').value;
+            const onlyNonZero = document.getElementById('exp-only-nonzero').checked;
+            const canEditLoaner = hasPerm('power_off') || hasPerm('manage_parts') || hasPerm('manage_flippers');
+
+            const entries = [];
+            if (ownerFilter !== 'lager') {
+                pinballs.forEach((p) => {
+                    if (ownerFilter === 'own' && p.isLoaner) return;
+                    if (ownerFilter === 'loaner' && !p.isLoaner) return;
+                    const bucket = acc.perPin.get(String(p.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
+                    if (onlyNonZero && bucket.total <= 0 && bucket.orders.length === 0) return;
+                    if (q) {
+                        const orderText = bucket.orders.map((o) => `${o.partName} ${o.shopName} ${o.notes}`).join(' ');
+                        if (!`${p.name} ${p.short} ${p.maker} ${p.year} ${orderText}`.toLowerCase().includes(q)) return;
+                    }
+                    entries.push({ key: String(p.id), isLager: false, pin: p, bucket });
+                });
+            }
+
+            if (ownerFilter === 'all' || ownerFilter === 'lager') {
+                const lagerBucket = acc.perPin.get('lager') || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
+                if (!onlyNonZero || lagerBucket.total > 0 || lagerBucket.orders.length > 0) {
+                    const orderText = lagerBucket.orders.map((o) => `${o.partName} ${o.shopName} ${o.notes}`).join(' ');
+                    if (!q || `allgemein lager ${orderText}`.toLowerCase().includes(q)) {
+                        entries.push({ key: 'lager', isLager: true, pin: null, bucket: lagerBucket });
+                    }
+                }
+            }
+
+            entries.sort((a, b) => {
+                if (b.bucket.total !== a.bucket.total) return b.bucket.total - a.bucket.total;
+                return (a.isLager ? 'ZZZZ_Lager' : a.pin.name).localeCompare(b.isLager ? 'ZZZZ_Lager' : b.pin.name, 'de');
+            });
+
+            const box = document.getElementById('exp-list');
+            if (!entries.length) {
+                box.innerHTML = '<p style="color:var(--muted); padding:15px;"><i>Keine Einträge für diese Filter gefunden.</i></p>';
+                return;
+            }
+
+            box.innerHTML = entries.map((e) => {
+                const open = expandedExpenseRows.has(e.key);
+                const b = e.bucket;
+                const borderCol = e.isLager ? 'var(--blue)' : (e.pin.isLoaner ? '#a855f7' : '#14b8a6');
+                const titleHtml = e.isLager
+                    ? '<strong style="font-size:16px; color:#79c0ff;">📦 Allgemein / Lager (ohne Flipper-Zuordnung)</strong>'
+                    : `<span class="clickable-name" style="font-size:16px;" onclick="openFlipperFromParts(${e.pin.id}, 'ausgaben')">${escHtml(e.pin.name)}</span>
+                       <span class="perm-tag-pill">${escHtml(e.pin.short)}</span>
+                       ${e.pin.isLoaner ? '<span class="badge-loaner">Leihgabe</span>' : ''}`;
+                const loanerBtn = (!e.isLager && canEditLoaner)
+                    ? `<button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="toggleLoanerFromExpenses(${e.pin.id})">${e.pin.isLoaner ? 'Als Eigentum setzen' : 'Als Leihgabe markieren'}</button>`
+                    : '';
+
+                const detailsHtml = open ? `
+                    <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);">
+                        ${b.orders.length ? b.orders.map((o) => `
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:7px 10px; background:var(--card); border:1px solid var(--border); border-radius:5px; margin-bottom:6px; font-size:13px;">
+                                <div>
+                                    <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
+                                    <span class="badge-part-status part-status-${o.status}" style="margin-left:6px;">${o.status}</span>
+                                    ${o.shopName ? `<span style="color:var(--muted); margin-left:6px;">🏪 ${escHtml(o.shopName)}</span>` : ''}
+                                    <div style="font-size:11px; color:var(--muted); margin-top:2px;">
+                                        ${formatDateTime(o.orderedAt || o.date)}
+                                        ${Math.abs(o.extra) >= 0.01 ? ` • Teile: ${formatEuro(o.lineSub)} (${o.extra >= 0 ? '+' : ''}${formatEuro(o.extra)} Versand/Rabatt)` : ''}
+                                        ${o.notes ? ` • ${escHtml(o.notes)}` : ''}
+                                    </div>
+                                </div>
+                                <strong style="color:var(--gold-l);">${formatEuro(o.effectiveTotal)}</strong>
+                            </div>`).join('')
+                            : '<i style="font-size:13px; color:var(--muted);">Noch keine bestellten oder gelieferten Teile verbucht.</i>'}
+                    </div>` : '';
+
+                return `
+                    <div class="report-comment" style="border-left:5px solid ${borderCol}; padding:13px 15px; margin-bottom:10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                ${titleHtml}
+                                <span style="font-size:12px; color:var(--muted);">(${b.orders.length} Position${b.orders.length === 1 ? '' : 'en'})</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                                <strong style="font-size:17px; color:var(--gold-l);">${formatEuro(b.total)}</strong>
+                                ${loanerBtn}
+                                <button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="toggleExpenseRow('${e.key}')">${open ? 'Details ▲' : 'Details ▼'}</button>
+                            </div>
+                        </div>
+                        ${detailsHtml}
+                    </div>`;
+            }).join('');
+        }
+
+        function exportAccountingCsv() {
+            const acc = computePinballAccounting();
+            const fmtNum = (n) => Number(n || 0).toFixed(2).replace('.', ',');
+            const lines = ['Flipper;Kuerzel;Eigentum;Positionen;Teile_EUR;Versand_Rabatt_EUR;Gesamt_EUR'];
+
+            [...pinballs].sort((a, b) => a.name.localeCompare(b.name, 'de')).forEach((p) => {
+                const b = acc.perPin.get(String(p.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
+                lines.push(`${p.name.replace(/;/g, ',')};${p.short};${p.isLoaner ? 'Leihgabe' : 'Pin&Play'};${b.orders.length};${fmtNum(b.subtotal)};${fmtNum(b.adjustment)};${fmtNum(b.total)}`);
+            });
+
+            const lb = acc.perPin.get('lager') || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
+            lines.push(`Allgemein / Lager;-;Lager;${lb.orders.length};${fmtNum(lb.subtotal)};${fmtNum(lb.adjustment)};${fmtNum(lb.total)}`);
+
+            const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `pinplay-ausgaben-${new Date().toISOString().slice(0, 10)}.csv`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showActionToast('✓ CSV-Datei heruntergeladen!', 'success');
+        }
+
+        // --- TAB 1–4: EINKAUFSLISTE, BESTELLT, INVENTAR, GELIEFERT ---
 
         function renderCart(box, orders, q, canM) {
             const pf = document.getElementById('parts-pin-filter').value;
@@ -439,9 +667,16 @@
             });
             if (!list.length) { box.innerHTML = `<p style="color:var(--muted); padding:15px;"><i>Keine Einträge unter „${mode}“.</i></p>`; return; }
 
+            const acc = computePinballAccounting();
+            const orderMeta = new Map();
+            acc.perPin.forEach((b) => b.orders.forEach((x) => orderMeta.set(x.id, x)));
+
             box.innerHTML = list.map((o) => {
-                const url = effUrl(o), pr = effPrice(o);
+                const url = effUrl(o);
+                const meta = orderMeta.get(o.id);
+                const totalDisp = meta ? meta.effectiveTotal : getOrderRawLineTotal(o);
                 const rep = o.reportId ? reportsDB.find((r) => r.id === o.reportId) : null;
+                const batch = o.batchId ? partsBatchesDB.find((b) => b.id === o.batchId) : null;
                 const pinBadge = o.pinballId
                     ? `<span class="flipper-origin-badge" onclick="openFlipperFromParts(${o.pinballId})">📍 ${escHtml(getPinName(o.pinballId))}</span>`
                     : '<span class="perm-tag-pill">📦 Lager / Allgemein</span>';
@@ -455,6 +690,10 @@
                         btns += `<button class="btn-report" onclick="deleteOrder(${o.id})">Löschen</button>`;
                     }
                 }
+                const batchHint = batch
+                    ? `<div style="font-size:12px; color:var(--muted); margin-bottom:6px;">Bestellung #${batch.id}${batch.shippingCost ? ` • Versand: ${formatEuro(batch.shippingCost)}` : ''}${batch.discountAmount ? ` • Rabatt: −${formatEuro(batch.discountAmount)}` : ''}${batch.notes ? ` • ${escHtml(batch.notes)}` : ''}</div>`
+                    : '';
+
                 return `
                     <div class="report-comment" style="border-left:5px solid ${mode === 'bestellt' ? 'var(--yellow)' : 'var(--green)'};">
                         <div class="report-header-bar">
@@ -463,11 +702,12 @@
                                 <span class="badge-part-status part-status-${mode}">${mode}</span>
                                 <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
                                 <span class="perm-tag-pill">🏪 ${escHtml(effShop(o))}</span>
-                                ${pr !== null ? `<span class="perm-tag-pill" style="color:var(--gold-l);">${formatEuro(pr * o.quantity)}</span>` : ''}
+                                ${totalDisp > 0 ? `<span class="perm-tag-pill" style="color:var(--gold-l);">${formatEuro(totalDisp)}</span>` : ''}
                             </div>
                             <span style="font-size:12px; color:var(--muted);">${formatDateTime(mode === 'bestellt' ? (o.orderedAt || o.date) : (o.deliveredAt || o.date))}</span>
                         </div>
                         ${rep ? `<div class="report-cause-box"><strong>Defekt #${rep.id}:</strong> ${escHtml(rep.text)}</div>` : ''}
+                        ${batchHint}
                         ${o.notes ? `<div style="font-size:13px; color:var(--muted); margin-bottom:8px;">${escHtml(o.notes)}</div>` : ''}
                         <div class="report-actions">
                             <div>${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">🔗 Link</a>` : ''}</div>
@@ -507,7 +747,7 @@
                         <div class="report-actions">
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 ${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">🔗 Shop</a>` : ''}
-                                <button class="btn-switch" onclick="copyQrUrl(${c.id})">📱 QR-Link</button>
+                                <button class="btn-switch" onclick="copyQrUrl(${c.id})" title="Kurzen QR-Code-Link kopieren">📱 QR-Link</button>
                             </div>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 ${canReq ? `<button class="btn-green" onclick="openRequestModal(null, ${c.id})">+ Anfordern</button>` : ''}
@@ -520,9 +760,9 @@
         }
 
         function copyQrUrl(id) {
-            const url = `${window.location.origin}/ersatzteile/teil/${id}`;
+            const url = getPartQrUrl(id);
             navigator.clipboard.writeText(url);
-            showActionToast(`✓ QR-Link kopiert: ${url}`, 'success', 4000);
+            showActionToast(`✓ Kurzer QR-Link kopiert: ${url}`, 'success', 4000);
         }
 
         // --- BESTAND & TEILE-MODAL ---
@@ -799,49 +1039,138 @@
             finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
 
-        // --- CHECKOUT & ORDER-AKTIONEN ---
+        // --- ERWEITERTER CHECKOUT ---
 
         function openCheckout(shop, ids) {
-            coShop = shop; coIds = ids; coChecked = new Set(ids);
+            coShop = shop;
+            coIds = ids;
+            coChecked = new Set(ids);
+            coUnitPrices = new Map();
+            ids.forEach((id) => {
+                const o = partsOrdersDB.find((x) => x.id === id);
+                const pr = o ? effPrice(o) : null;
+                coUnitPrices.set(id, pr !== null ? Number(pr) : 0);
+            });
+
             document.getElementById('co-title').innerText = `Bestellung bei: ${shop}`;
+            document.getElementById('co-shipping').value = '0';
+            document.getElementById('co-discount').value = '0';
+            document.getElementById('co-manual-total').value = '';
+            document.getElementById('co-notes').value = '';
             renderCheckout();
             document.getElementById('modal-checkout').classList.remove('hidden');
         }
         function closeCheckout() { document.getElementById('modal-checkout').classList.add('hidden'); }
         function toggleCo(id) { if (coChecked.has(id)) coChecked.delete(id); else coChecked.add(id); renderCheckout(); }
+
+        function onCoPriceInput(id, rawVal) {
+            const v = parseFloat(String(rawVal || '0').replace(',', '.'));
+            coUnitPrices.set(id, (!isNaN(v) && v >= 0) ? v : 0);
+            const o = partsOrdersDB.find((x) => x.id === id);
+            const lineEl = document.getElementById(`co-line-${id}`);
+            if (o && lineEl) lineEl.innerText = formatEuro((coUnitPrices.get(id) || 0) * o.quantity);
+            updateCheckoutTotals();
+        }
+
+        function computeCheckoutNumbers() {
+            let cnt = 0, subtotal = 0;
+            coIds.forEach((id) => {
+                if (!coChecked.has(id)) return;
+                const o = partsOrdersDB.find((x) => x.id === id);
+                if (!o) return;
+                cnt++;
+                subtotal += (coUnitPrices.get(id) || 0) * o.quantity;
+            });
+            subtotal = Math.round(subtotal * 100) / 100;
+            const shipping = Math.max(0, parseFloat(String(document.getElementById('co-shipping').value || '0').replace(',', '.')) || 0);
+            const discount = Math.max(0, parseFloat(String(document.getElementById('co-discount').value || '0').replace(',', '.')) || 0);
+            const calcTotal = Math.max(0, Math.round((subtotal + shipping - discount) * 100) / 100);
+            const manRaw = document.getElementById('co-manual-total').value.trim();
+            const manVal = manRaw !== '' ? parseFloat(manRaw.replace(',', '.')) : null;
+            const finalTotal = (manVal !== null && !isNaN(manVal) && manVal >= 0) ? Math.round(manVal * 100) / 100 : calcTotal;
+            return { cnt, subtotal, shipping, discount, calcTotal, finalTotal, isManual: (manVal !== null && !isNaN(manVal) && manVal >= 0) };
+        }
+
+        function updateCheckoutTotals() {
+            const n = computeCheckoutNumbers();
+            document.getElementById('co-count').innerText = `${n.cnt} von ${coIds.length} Positionen ausgewählt`;
+            document.getElementById('co-sub-info').innerText = `Teile: ${formatEuro(n.subtotal)}${n.shipping ? ` + Versand ${formatEuro(n.shipping)}` : ''}${n.discount ? ` − Rabatt ${formatEuro(n.discount)}` : ''}${n.isManual ? ' (manuell überschrieben)' : ''}`;
+            document.getElementById('co-sum').innerText = formatEuro(n.finalTotal);
+            document.getElementById('co-manual-total').placeholder = n.calcTotal.toFixed(2);
+            const btn = document.getElementById('co-confirm');
+            btn.disabled = n.cnt === 0;
+            btn.innerText = `✓ Ausgewählte (${n.cnt}) als bestellt markieren`;
+        }
+
         function renderCheckout() {
-            let cnt = 0, sum = 0, hasP = false;
             document.getElementById('co-list').innerHTML = coIds.map((id) => {
                 const o = partsOrdersDB.find((x) => x.id === id); if (!o) return '';
-                const chk = coChecked.has(id), pr = effPrice(o), url = effUrl(o);
-                if (chk) { cnt++; if (pr !== null) { sum += pr * o.quantity; hasP = true; } }
+                const chk = coChecked.has(id), url = effUrl(o);
+                const unitP = coUnitPrices.get(id) ?? 0;
+                const lineP = Math.round(unitP * o.quantity * 100) / 100;
                 return `
                     <div class="checkout-item-row ${chk ? '' : 'item-unchecked'}">
-                        <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; flex:1; min-width:210px;">
+                        <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; flex:1; min-width:190px;">
                             <input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleCo(${o.id})" style="width:19px; height:19px; margin-top:2px; accent-color:var(--green);">
-                            <div><strong>${o.quantity}× ${escHtml(o.partName)}</strong><div style="font-size:12px; color:var(--muted);">${escHtml(getPinName(o.pinballId))}${pr !== null ? ` • <strong style="color:var(--gold-l);">${formatEuro(pr * o.quantity)}</strong>` : ''}</div></div>
+                            <div>
+                                <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
+                                <div style="font-size:12px; color:var(--muted);">${escHtml(getPinName(o.pinballId))}</div>
+                            </div>
                         </label>
-                        <div>${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">🔗 Artikel</a>` : ''}</div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <div style="display:flex; align-items:center; gap:4px;">
+                                <span style="font-size:11px; color:var(--muted);">€/Stk:</span>
+                                <input type="number" step="0.01" min="0" value="${unitP}" oninput="onCoPriceInput(${o.id}, this.value)" style="width:76px; margin:0; padding:5px 7px; font-size:13px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:4px;">
+                            </div>
+                            <strong id="co-line-${o.id}" style="min-width:68px; text-align:right; color:var(--gold-l); font-size:13px;">${formatEuro(lineP)}</strong>
+                            ${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn" style="padding:5px 9px; font-size:12px;">🔗</a>` : ''}
+                        </div>
                     </div>`;
             }).join('');
-            document.getElementById('co-count').innerText = `${cnt} von ${coIds.length} ausgewählt`;
-            document.getElementById('co-sum').innerText = hasP ? `ca. ${formatEuro(sum)}` : '';
-            const btn = document.getElementById('co-confirm');
-            btn.disabled = cnt === 0;
-            btn.innerText = `✓ Ausgewählte (${cnt}) als bestellt markieren`;
+            updateCheckoutTotals();
         }
+
         async function confirmCheckout() {
             const ids = Array.from(coChecked); if (!ids.length) return;
+            const nums = computeCheckoutNumbers();
+            const notes = document.getElementById('co-notes').value.trim();
+            const nowIso = new Date().toISOString();
+
             const btn = document.getElementById('co-confirm');
             btn.disabled = true; btn.classList.add('btn-busy');
             try {
-                const { error } = await db.from('parts_orders').update({ status: 'bestellt', ordered_at: new Date().toISOString() }).in('id', ids);
-                if (error) throw error;
-                closeCheckout(); showActionToast(`✓ ${ids.length} Position(en) als bestellt markiert!`, 'success');
+                const { data: batch, error: bErr } = await db.from('parts_order_batches').insert([{
+                    shop_name: coShop,
+                    shipping_cost: nums.shipping,
+                    discount_amount: nums.discount,
+                    final_batch_total: nums.finalTotal,
+                    notes,
+                    created_by: currentUserAccount?.display_name || 'Techniker'
+                }]).select().single();
+                if (bErr) throw bErr;
+
+                await Promise.all(ids.map(async (id) => {
+                    const o = partsOrdersDB.find((x) => x.id === id);
+                    const unitP = coUnitPrices.get(id) ?? 0;
+                    const lineTotal = Math.round(unitP * (o ? o.quantity : 1) * 100) / 100;
+                    const { error } = await db.from('parts_orders').update({
+                        status: 'bestellt',
+                        ordered_at: nowIso,
+                        batch_id: batch.id,
+                        unit_price: unitP,
+                        final_line_total: lineTotal
+                    }).eq('id', id);
+                    if (error) throw error;
+                }));
+
+                closeCheckout();
+                showActionToast(`✓ ${ids.length} Position(en) für ${formatEuro(nums.finalTotal)} als bestellt verbucht!`, 'success', 4200);
                 await loadAllDatabaseData(); renderSharedHeader(); renderPartsView();
-            } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
+            } catch (e) { showActionToast('Fehler: ' + e.message, 'error', 4500); }
             finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
+
+        // --- EINZELNE ORDER-AKTIONEN ---
 
         async function adjustOrderQty(id, d) {
             const o = partsOrdersDB.find((x) => x.id === id); if (!o) return;
@@ -878,7 +1207,7 @@
             await loadAllDatabaseData(); renderSharedHeader(); renderPartsView();
         }
 
-        // --- QR-TEIL MODAL (/ersatzteile/teil/<ID>) ---
+        // --- QR-TEIL MODAL (/T/<ID> oder /lager/teil/<ID>) ---
 
         function openQrPart(id) {
             const p = getPart(id);
@@ -906,7 +1235,7 @@
         function closeQrPart() {
             document.getElementById('modal-qr-part').classList.add('hidden');
             qrPartId = null;
-            window.history.replaceState({}, '', '/ersatzteile/inventar');
+            window.history.replaceState({}, '', '/lager/inventar');
         }
         async function submitQrReorder() {
             const p = getPart(qrPartId); if (!p) return;
@@ -929,8 +1258,11 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
-            const segs = getPathSegments(); // ['ersatzteile', sub, arg1, arg2]
-            const sub = segs[1] || 'einkaufsliste';
+            const segs = getPathSegments();
+            const first = (segs[0] || '').toLowerCase();
+            const second = (segs[1] || '').toLowerCase();
+            const isShortPartUrl = first === 't' && !!segs[1];
+            const isLegacyExpensesUrl = first === 'technik' && second === 'ausgaben';
 
             await initSharedApp(() => {
                 if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
@@ -940,25 +1272,35 @@
 
             if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
             if (!hasPerm('request_parts') && !hasPerm('manage_parts') && !hasPerm('view_reports')) {
-                showActionToast('Keine Berechtigung für Ersatzteile.', 'error');
+                showActionToast('Keine Berechtigung für das Lager.', 'error');
                 window.location.href = '/';
                 return;
             }
 
             populatePinFilter();
 
-            if (sub === 'teil' && segs[2]) {
+            if (isShortPartUrl) {
+                switchPartsTab('inventar', false);
+                openQrPart(Number(segs[1]));
+                return;
+            }
+            if (isLegacyExpensesUrl) {
+                switchPartsTab('ausgaben', true);
+                return;
+            }
+            if (second === 'teil' && segs[2]) {
                 switchPartsTab('inventar', false);
                 openQrPart(Number(segs[2]));
                 return;
             }
-            if (sub === 'anfordern' && hasPerm('request_parts')) {
+            if (second === 'anfordern' && hasPerm('request_parts')) {
                 switchPartsTab('einkaufsliste', false);
                 openRequestModal(segs[3] ? Number(segs[3]) : null, null, segs[2] ? Number(segs[2]) : null);
-                window.history.replaceState({}, '', '/ersatzteile/einkaufsliste');
+                window.history.replaceState({}, '', '/lager/einkaufsliste');
                 return;
             }
-            switchPartsTab(['einkaufsliste', 'bestellt', 'inventar', 'geliefert'].includes(sub) ? sub : 'einkaufsliste', false);
+            const validTabs = ['einkaufsliste', 'bestellt', 'inventar', 'geliefert', 'ausgaben'];
+            switchPartsTab(validTabs.includes(second) ? second : 'einkaufsliste', false);
         });
     </script>
 </body>

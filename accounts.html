@@ -57,12 +57,10 @@
                     </div>
                 </div>
 
-                <!-- HINWEIS BEI UR-ACCOUNT -->
                 <div id="root-lock-banner" class="prev-score-banner hidden" style="border-left-color: var(--red); background: rgba(207, 52, 50, 0.14); color: #ff7b72;">
                     🔒 <strong>Ur-Account-Schutz aktiv:</strong> Die Berechtigungen von <strong>technik@pinandplay.de</strong> sind fest gesperrt und können nicht verändert werden. Du kannst hier nur Anzeigename, Rolle oder Passwort anpassen.
                 </div>
 
-                <!-- SCHNELL-VORLAGEN -->
                 <div id="presets-wrap" style="margin-bottom: 12px;">
                     <div style="font-size: 12px; font-weight: bold; color: var(--gold-l); margin-bottom: 6px;">Schnell-Vorlagen:</div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -73,7 +71,6 @@
                     </div>
                 </div>
 
-                <!-- ADMIN-SCHALTER -->
                 <label class="perm-checkbox-compact" style="margin-bottom: 12px; border-color: var(--gold); background: rgba(212,175,55,0.1);">
                     <input type="checkbox" id="p-admin" onchange="onAdminToggle()">
                     <div>
@@ -82,7 +79,6 @@
                     </div>
                 </label>
 
-                <!-- SLIDER 1: DEFEKTE (ENTKOPPELT VON AUTO-VERIFY!) -->
                 <div class="perm-slider-card">
                     <div class="perm-slider-header">
                         <strong>🛠️ Defekt-Verwaltung</strong>
@@ -96,10 +92,9 @@
                     </div>
                 </div>
 
-                <!-- SLIDER 2: ERSATZTEILE & INVENTAR -->
                 <div class="perm-slider-card">
                     <div class="perm-slider-header">
-                        <strong>🔧 Ersatzteile &amp; Inventar</strong>
+                        <strong>🔧 Lager &amp; Ersatzteile</strong>
                         <span id="badge-parts" class="perm-slider-badge">Kein Zugriff</span>
                     </div>
                     <input type="range" id="sl-parts" class="perm-range-input" min="0" max="2" step="1" value="0" oninput="updateSliders()">
@@ -110,7 +105,6 @@
                     </div>
                 </div>
 
-                <!-- KOMPAKTE EINZELRECHTE (INKL. SEPARATEM AUTO-VERIFY) -->
                 <div style="font-size: 12px; font-weight: bold; color: var(--gold-l); margin: 10px 0 6px 0;">Weitere Berechtigungen:</div>
                 <div class="perm-grid-compact">
                     <label class="perm-checkbox-compact">
@@ -119,7 +113,15 @@
                     </label>
                     <label class="perm-checkbox-compact">
                         <input type="checkbox" id="p-power">
-                        <div><strong>⚡ Flipper AN/AUS &amp; Aktiv</strong><small>Power &amp; Wartungsstatus</small></div>
+                        <div><strong>⚡ Flipper AN/AUS &amp; Aktiv</strong><small>Power, Schließen &amp; Wartung</small></div>
+                    </label>
+                    <label class="perm-checkbox-compact">
+                        <input type="checkbox" id="p-flippers">
+                        <div><strong>🕹️ Flipper editieren</strong><small>Neu, bearbeiten, Manuals &amp; löschen</small></div>
+                    </label>
+                    <label class="perm-checkbox-compact">
+                        <input type="checkbox" id="p-tourney">
+                        <div><strong>🏅 Turniere verwalten</strong><small>Starten, Runden &amp; Ergebnisse</small></div>
                     </label>
                     <label class="perm-checkbox-compact">
                         <input type="checkbox" id="p-auto-rep">
@@ -156,7 +158,7 @@
 
         const REP_LBL = ['Kein Zugriff', 'Einsehen (lesend)', 'Editieren (Vollzugriff)'];
         const PARTS_LBL = ['Kein Zugriff', 'Teile anfordern', 'Inventar & Bestellen'];
-        const ALL_PERM_IDS = ['p-admin', 'sl-rep', 'sl-parts', 'p-no-qr', 'p-power', 'p-auto-rep', 'p-auto-hs', 'p-verify-hs', 'p-qr', 'p-fb'];
+        const ALL_PERM_IDS = ['p-admin', 'sl-rep', 'sl-parts', 'p-no-qr', 'p-power', 'p-flippers', 'p-tourney', 'p-auto-rep', 'p-auto-hs', 'p-verify-hs', 'p-qr', 'p-fb'];
 
         function setSlider(id, val) {
             const el = document.getElementById(id);
@@ -182,7 +184,7 @@
                 document.getElementById('p-admin').checked = true;
                 document.getElementById('sl-rep').value = '2';
                 document.getElementById('sl-parts').value = '2';
-                ['p-no-qr', 'p-power', 'p-auto-rep', 'p-auto-hs', 'p-verify-hs', 'p-qr', 'p-fb'].forEach((id) => {
+                ['p-no-qr', 'p-power', 'p-flippers', 'p-tourney', 'p-auto-rep', 'p-auto-hs', 'p-verify-hs', 'p-qr', 'p-fb'].forEach((id) => {
                     document.getElementById(id).checked = true;
                 });
             }
@@ -203,12 +205,14 @@
             const t = [];
             if (acc.perm_no_qr) t.push('🎫 Kein QR');
             if (acc.perm_power_off) t.push('⚡ Power & Aktiv');
+            if (acc.perm_manage_flippers) t.push('🕹️ Flipper editieren');
+            if (acc.perm_manage_tournaments) t.push('🏅 Turniere');
             if (acc.perm_manage_reports) t.push('🛠️ Defekte: Editieren');
             else if (acc.perm_view_reports) t.push('👁️ Defekte: Einsehen');
             if (acc.perm_auto_verify_reports) t.push('✓ Defekte Auto-OK');
             if (acc.perm_auto_verify_highscores) t.push('✓ Highscore Auto-OK');
             if (acc.perm_verify_highscores) t.push('🏆 Highscores prüfen');
-            if (acc.perm_manage_parts) t.push('🔧 Inventar & Shop');
+            if (acc.perm_manage_parts) t.push('🔧 Lager & Shop');
             else if (acc.perm_request_parts) t.push('🛒 Teile anfordern');
             if (acc.perm_manage_players_qr) t.push('📺 QR & TV');
             if (acc.perm_view_feedback) t.push('💬 Feedback');
@@ -252,6 +256,8 @@
             document.getElementById('sl-parts').value = String(isAdm || p.perm_manage_parts ? 2 : (p.perm_request_parts ? 1 : 0));
             document.getElementById('p-no-qr').checked = isAdm || !!p.perm_no_qr;
             document.getElementById('p-power').checked = isAdm || !!p.perm_power_off;
+            document.getElementById('p-flippers').checked = isAdm || !!p.perm_manage_flippers;
+            document.getElementById('p-tourney').checked = isAdm || !!p.perm_manage_tournaments;
             document.getElementById('p-auto-rep').checked = isAdm || !!p.perm_auto_verify_reports;
             document.getElementById('p-auto-hs').checked = isAdm || !!p.perm_auto_verify_highscores;
             document.getElementById('p-verify-hs').checked = isAdm || !!p.perm_verify_highscores;
@@ -270,7 +276,12 @@
                 applyPermsToModal({ perm_no_qr: true, perm_power_off: true, perm_view_reports: true, perm_auto_verify_reports: false, perm_request_parts: true });
             } else if (kind === 'tech') {
                 document.getElementById('acc-role').value = 'Techniker';
-                applyPermsToModal({ perm_no_qr: true, perm_power_off: true, perm_view_reports: true, perm_manage_reports: true, perm_auto_verify_reports: true, perm_auto_verify_highscores: true, perm_verify_highscores: true, perm_request_parts: true, perm_manage_parts: true, perm_manage_players_qr: true, perm_view_feedback: true });
+                applyPermsToModal({
+                    perm_no_qr: true, perm_power_off: true, perm_manage_flippers: true, perm_manage_tournaments: true,
+                    perm_view_reports: true, perm_manage_reports: true, perm_auto_verify_reports: true,
+                    perm_auto_verify_highscores: true, perm_verify_highscores: true,
+                    perm_request_parts: true, perm_manage_parts: true, perm_manage_players_qr: true, perm_view_feedback: true
+                });
             } else if (kind === 'admin') {
                 document.getElementById('acc-role').value = 'Admin';
                 applyPermsToModal({ perm_manage_accounts: true });
@@ -314,6 +325,8 @@
             return {
                 perm_no_qr: isAdm || document.getElementById('p-no-qr').checked,
                 perm_power_off: isAdm || document.getElementById('p-power').checked,
+                perm_manage_flippers: isAdm || document.getElementById('p-flippers').checked,
+                perm_manage_tournaments: isAdm || document.getElementById('p-tourney').checked,
                 perm_auto_verify_reports: isAdm || document.getElementById('p-auto-rep').checked,
                 perm_view_reports: isAdm || r >= 1,
                 perm_manage_reports: isAdm || r >= 2,

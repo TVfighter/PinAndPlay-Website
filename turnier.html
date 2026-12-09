@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pin&amp;Play - Turnier</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header id="main-header"></header>
+
+    <div class="container">
+        <div class="detail-header">
+            <div class="detail-header-left">
+                <button class="btn-back" onclick="navigateBackTo('/')" title="Zurück zur Übersicht">←</button>
+                <h2 id="t-page-title" style="margin: 0;">Turnier</h2>
+            </div>
+            <div class="detail-header-actions">
+                <select id="t-selector" class="bold-sort-select hidden" style="min-width: 210px; margin: 0;" onchange="onTournamentSelectChange()"></select>
+                <button id="btn-new-tourney" class="btn-green hidden" onclick="openCreateTourneyModal()">+ Neues Turnier</button>
+            </div>
+        </div>
+
+        <!-- LEERZUSTAND -->
+        <div id="t-empty-state" class="hidden" style="text-align:center; padding: 36px 16px;">
+            <p id="t-empty-msg" style="color:var(--muted); font-size:15px; margin-bottom:18px;">
+                Aktuell läuft kein aktives Turnier.
+            </p>
+            <button id="t-empty-create-btn" class="btn-green hidden" onclick="openCreateTourneyModal()">+ Erstes Turnier anlegen</button>
+            <button class="btn-yellow" onclick="window.location.href='/'" style="margin-left:8px;">Zur Flipper-Übersicht</button>
+        </div>
+
+        <!-- AKTIVES / AUSGEWÄHLTES TURNIER -->
+        <div id="t-main" class="hidden">
+            <!-- STATUS- & STEUERUNGSKARTE -->
+            <div class="report-comment" style="border-left: 5px solid var(--gold); margin-bottom: 18px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <strong id="t-name-display" style="font-size:20px; color:var(--gold-l);"></strong>
+                            <span id="t-status-badge"></span>
+                        </div>
+                        <div id="t-meta-line" style="font-size:13px; color:var(--muted); margin-top:5px;"></div>
+                    </div>
+                    <div id="t-manager-bar" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button id="btn-t-start" class="btn-green hidden" onclick="setTournamentStatus('active')">▶ Turnier starten</button>
+                        <button id="btn-t-complete" class="btn-yellow hidden" onclick="setTournamentStatus('completed')">✓ Turnier beenden</button>
+                        <button id="btn-t-reopen" class="btn-switch hidden" onclick="setTournamentStatus('active')">↻ Wieder aktivieren</button>
+                        <button class="btn-switch" onclick="openSettingsModal()">⚙️ Einstellungen</button>
+                        <button class="btn-report" onclick="deleteCurrentTournament()">🗑️ Löschen</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3 REITER: RUNDEN / RANGLISTE / SPIELER & ARENEN -->
+            <div class="report-mode-tabs">
+                <button id="ttab-runden" class="report-tab-btn" onclick="switchTourneyTab('runden')">
+                    Runden &amp; Spiele (<span id="tcnt-rounds">0</span>)
+                </button>
+                <button id="ttab-rangliste" class="report-tab-btn" onclick="switchTourneyTab('rangliste')">
+                    Rangliste (<span id="tcnt-players">0</span>)
+                </button>
+                <button id="ttab-teilnehmer" class="report-tab-btn" onclick="switchTourneyTab('teilnehmer')">
+                    Spieler &amp; Arenen
+                </button>
+            </div>
+
+            <!-- REITER 1: RUNDEN & SPIELE -->
+            <div id="tsec-runden">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                    <div id="t-round-pills" class="filter-pills-group"></div>
+                    <div id="t-round-actions" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button id="btn-next-round" class="btn-green" onclick="generateNextRound()">+ Nächste Runde auslosen</button>
+                        <button id="btn-del-round" class="btn-report hidden" onclick="deleteSelectedRound()">Letzte Runde löschen</button>
+                    </div>
+                </div>
+                <div id="t-games-container"></div>
+            </div>
+
+            <!-- REITER 2: RANGLISTE -->
+            <div id="tsec-rangliste" class="hidden">
+                <table>
+                    <thead>
+                        <tr>
+                            <th style="width:68px;">Platz</th>
+                            <th>Spieler</th>
+                            <th style="width:95px;">Punkte</th>
+                            <th style="width:80px;">Spiele</th>
+                            <th style="width:80px;">1. Plätze</th>
+                            <th style="width:80px;">2. Plätze</th>
+                        </tr>
+                    </thead>
+                    <tbody id="t-standings-tbody"></tbody>
+                </table>
+            </div>
+
+            <!-- REITER 3: SPIELER & ARENEN -->
+            <div id="tsec-teilnehmer" class="hidden">
+                <!-- SPIELER -->
+                <div class="report-comment" style="border-left: 4px solid var(--gold);">
+                    <h3 style="margin:0 0 12px 0;">Teilnehmer (<span id="t-active-players-cnt">0</span> aktiv)</h3>
+
+                    <div id="t-add-player-box" class="hidden" style="margin-bottom:16px; padding:12px; background:var(--card); border:1px solid var(--border); border-radius:6px;">
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                            <input type="text" id="tp-name-input" placeholder="Spielername (z. B. Max)..." onkeydown="if(event.key==='Enter') addSinglePlayer()" style="flex:2; min-width:170px; margin:0; padding:8px 10px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:5px;">
+                            <input type="text" id="tp-init-input" maxlength="6" placeholder="Kürzel (opt.)" oninput="this.value=this.value.toUpperCase()" onkeydown="if(event.key==='Enter') addSinglePlayer()" style="width:110px; margin:0; padding:8px 10px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:5px;">
+                            <button class="btn-green" onclick="addSinglePlayer()">+ Hinzufügen</button>
+                            <button class="btn-switch" onclick="openBulkAddModal()" title="Mehrere Namen auf einmal einfügen">Liste einfügen</button>
+                        </div>
+                        <div id="tp-quick-accounts" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
+                    </div>
+
+                    <div id="t-players-list"></div>
+                </div>
+
+                <!-- ARENEN (FLIPPER) -->
+                <div class="report-comment" style="border-left: 4px solid var(--blue);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <h3 style="margin:0;">Turnier-Arenen (<span id="t-arenas-cnt">0</span> ausgewählt)</h3>
+                        <div id="t-arena-quick-btns" class="hidden" style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="selectAllActiveArenas()">Alle aktiven Flipper</button>
+                            <button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="clearAllArenas()">Alle abwählen</button>
+                        </div>
+                    </div>
+                    <p style="font-size:12px; color:var(--muted); margin:0 0 12px 0;">
+                        Nur angehakte Flipper werden beim Auslosen neuer Runden automatisch als Arena vergeben.
+                    </p>
+                    <div id="t-arenas-grid" class="perm-grid-compact"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 1: NEUES TURNIER / EINSTELLUNGEN -->
+    <div id="modal-tourney-form" class="modal-overlay hidden">
+        <div class="modal-box" style="max-width: 560px;">
+            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+                <h3 id="tf-title" style="margin: 0;">Neues Turnier erstellen</h3>
+                <button class="btn-switch" onclick="closeTourneyModal()">Abbrechen</button>
+            </div>
+            <div class="report-form">
+                <label><strong>Turniername *</strong></label>
+                <input type="text" id="tf-name" placeholder="z. B. Pin&Play Freitagsturnier">
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:190px;">
+                        <label><strong>Format</strong></label>
+                        <select id="tf-format" onchange="onFormatChange()">
+                            <option value="group_matchplay">Gruppen Match Play (3er/4er)</option>
+                            <option value="head_to_head">Head-to-Head (1 vs. 1)</option>
+                        </select>
+                    </div>
+                    <div style="flex:1; min-width:180px;">
+                        <label><strong>Paarung (ab Runde 2)</strong></label>
+                        <select id="tf-pairing">
+                            <option value="swiss">Schweizer System (Nach Punkten)</option>
+                            <option value="random">Zufällig</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label><strong>Punkteschema</strong></label>
+                <select id="tf-scoring">
+                    <option value="7-5-3-1">IFPA Standard: 7-5-3-1 (3er: 7-4-1)</option>
+                    <option value="4-2-1-0">Klassisch: 4-2-1-0 (3er: 4-2-0)</option>
+                    <option value="3-2-1-0">Linear: 3-2-1-0 (3er: 3-1.5-0)</option>
+                    <option value="1-0">Head-to-Head: 1-0</option>
+                </select>
+
+                <button id="tf-save-btn" class="btn-green" style="width:100%; padding:13px;" onclick="saveTourneyModal()">Turnier speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: MEHRERE SPIELER EINFÜGEN -->
+    <div id="modal-bulk-players" class="modal-overlay hidden">
+        <div class="modal-box" style="max-width: 500px;">
+            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+                <h3 style="margin: 0;">Mehrere Spieler hinzufügen</h3>
+                <button class="btn-switch" onclick="closeBulkAddModal()">Abbrechen</button>
+            </div>
+            <div class="report-form">
+                <label><strong>Ein Name pro Zeile (optional „Name, KÜRZEL“)</strong></label>
+                <textarea id="bulk-players-text" rows="8" placeholder="Max, MAX&#10;Anna, ANN&#10;Valentin&#10;Georg"></textarea>
+                <button id="bulk-save-btn" class="btn-green" style="width:100%; padding:13px;" onclick="saveBulkPlayers()">Alle hinzufügen</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/app.js"></script>
+    <script>
+        let tournamentsList = [];
+        let currentTournament = null;
+        let tPlayers = [];
+        let tRounds = [];
+        let tGames = [];
+
+        let activeTab = 'runden';
+        let selectedRoundId = null;
+        let editingSettingsMode = false;
+
+        // --- WERTUNGSSCHEMATA ---
+
+        function getPointsForPlacement(preset, groupSize, place) {
+            const p = Number(place);
+            if (!p || p < 1) return 0;
+
+            const tables = {
+                '7-5-3-1': {
+                    1: [7],
+                    2: [7, 1],
+                    3: [7, 4, 1],
+                    4: [7, 5, 3, 1]
+                },
+                '4-2-1-0': {
+                    1: [4],
+                    2: [4, 0],
+                    3: [4, 2, 0],
+                    4: [4, 2, 1, 0]
+                },
+                '3-2-1-0': {
+                    1: [3],
+                    2: [3, 0],
+                    3: [3, 1.5, 0],
+                    4: [3, 2, 1, 0]
+                },
+                '1-0': {
+                    1: [1],
+                    2: [1, 0],
+                    3: [2, 1, 0],
+                    4: [3, 2, 1, 0]
+                }
+            };
+            const map = tables[preset] || tables['7-5-3-1'];
+            const arr = map[Math.min(4, Math.max(1, groupSize))] || map[4];
+            return arr[p - 1] ?? 0;
+        }
+
+        function formatPoints(val) {
+            const n = Number(val || 0);
+            return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+        }
+
+        function getPinNameById(id) {
+            if (!id) return 'Noch keine Arena';
+            return pinballs.find((p) => p.id === id)?.name || `Flipper #${id}`;
+        }
+
+        // --- DATEN LADEN ---
+
+        async function loadTournamentsList(preferredId = null) {
+            const { data, error } = await db
+                .from('tournaments')
+                .select('*')
+                .order('created_at', { ascending: false });
+            if (error) {
+                showActionToast('Turniere konnten nicht geladen werden: ' + error.message, 'error');
+                return;
+            }
+
+            tournamentsList = data || [];
+            const canManage = hasPerm('manage_tournaments');
+            document.getElementById('btn-new-tourney').classList.toggle('hidden', !canManage);
+            document.getElementById('t-empty-create-btn').classList.toggle('hidden', !canManage);
+
+            const selector = document.getElementById('t-selector');
+            if (tournamentsList.length === 0) {
+                currentTournament = null;
+                selector.classList.add('hidden');
+                document.getElementById('t-main').classList.add('hidden');
+                document.getElementById('t-empty-state').classList.remove('hidden');
+                document.getElementById('t-empty-msg').innerText = canManage
+                    ? 'Noch kein Turnier angelegt. Erstelle oben dein erstes Turnier!'
+                    : 'Aktuell läuft kein aktives Turnier.';
+                return;
+            }
+
+            document.getElementById('t-empty-state').classList.add('hidden');
+            document.getElementById('t-main').classList.remove('hidden');
+
+            // Bevorzugt ID aus URL, sonst aktives Turnier, sonst neustes
+            let chosen = preferredId ? tournamentsList.find((t) => t.id === Number(preferredId)) : null;
+            if (!chosen && currentTournament) chosen = tournamentsList.find((t) => t.id === currentTournament.id);
+            if (!chosen) chosen = tournamentsList.find((t) => t.status === 'active') || tournamentsList[0];
+
+            currentTournament = chosen;
+
+            if (tournamentsList.length > 1 || canManage) {
+                selector.classList.remove('hidden');
+                const statusIcon = (s) => s === 'active' ? '🟢 ' : (s === 'draft' ? '📝 ' : '✓ ');
+                selector.innerHTML = tournamentsList.map((t) =>
+                    `<option value="${t.id}">${statusIcon(t.status)}${escHtml(t.name)}</option>`
+                ).join('');
+                selector.value = String(currentTournament.id);
+            } else {
+                selector.classList.add('hidden');
+            }
+
+            await loadCurrentTournamentDetails();
+        }
+
+        async function loadCurrentTournamentDetails() {
+            if (!currentTournament) return;
+            const tid = currentTournament.id;
+
+            const [pRes, rRes, gRes] = await Promise.all([
+                db.from('tournament_players').select('*').eq('tournament_id', tid).order('id', { ascending: true }),
+                db.from('tournament_rounds').select('*').eq('tournament_id', tid).order('round_number', { ascending: true }),
+                db.from('tournament_games').select('*').eq('tournament_id', tid).order('group_index', { ascending: true })
+            ]);
+
+            tPlayers = pRes.data || [];
+            tRounds = rRes.data || [];
+            tGames = gRes.data || [];
+
+            if (tRounds.length > 0) {
+                if (!selectedRoundId || !tRounds.some((r) => r.id === selectedRoundId)) {
+                    selectedRoundId = tRounds[tRounds.length - 1].id;
+                }
+            } else {
+                selectedRoundId = null;
+            }
+
+            renderTournamentUI();
+        }
+
+        async function onTournamentSelectChange() {
+            const id = Number(document.getElementById('t-selector').value);
+            const found = tournamentsList.find((t) => t.id === id);
+            if (!found) return;
+            currentTournament = found;
+            selectedRoundId = null;
+            window.history.replaceState({}, '', `/turnier/${found.id}`);
+            await loadCurrentTournamentDetails();
+        }
+
+        // --- RANGLISTEN-BERECHNUNG ---
+
+        function computeStandings() {
+            const stats = new Map();
+            tPlayers.forEach((p) => {
+                stats.set(p.id, {
+                    player: p,
+                    points: 0,
+                    games: 0,
+                    firsts: 0,
+                    seconds: 0
+                });
+            });
+
+            tGames.filter((g) => g.status === 'completed').forEach((g) => {
+                const res = (g.results && typeof g.results === 'object') ? g.results : {};
+                Object.entries(res).forEach(([pidStr, info]) => {
+                    const st = stats.get(Number(pidStr));
+                    if (!st || !info) return;
+                    st.points += Number(info.points || 0);
+                    st.games += 1;
+                    if (Number(info.place) === 1) st.firsts += 1;
+                    if (Number(info.place) === 2) st.seconds += 1;
+                });
+            });
+
+            const list = Array.from(stats.values()).sort((a, b) => {
+                if (b.points !== a.points) return b.points - a.points;
+                if (b.firsts !== a.firsts) return b.firsts - a.firsts;
+                if (b.seconds !== a.seconds) return b.seconds - a.seconds;
+                if (a.games !== b.games) return a.games - b.games;
+                return a.player.name.localeCompare(b.player.name, 'de');
+            });
+
+            // Gleichstand teilen (z. B. zweimal Platz 2 -> nächster ist Platz 4)
+            let lastRank = 1;
+            return list.map((item, idx) => {
+                if (idx > 0) {
+                    const prev = list[idx - 1];
+                    const tied = prev.points === item.points && prev.firsts === item.firsts && prev.seconds === item.seconds;
+                    if (!tied) lastRank = idx + 1;
+                }
+                return { ...item, rank: lastRank };
+            });
+        }
+
+        // --- HAUPT-RENDERING ---
+
+        function switchTourneyTab(tab) {
+            activeTab = tab;
+            renderTournamentUI();
+        }
+
+        function renderTournamentUI() {
+            if (!currentTournament) return;
+            const t = currentTournament;
+            const canManage = hasPerm('manage_tournaments');
+
+            document.title = `Pin&Play - ${t.name}`;
+            document.getElementById('t-name-display').innerText = t.name;
+
+            const badge = document.getElementById('t-status-badge');
+            if (t.status === 'active') badge.innerHTML = '<span class="badge-verified">🟢 LIVE / AKTIV</span>';
+            else if (t.status === 'draft') badge.innerHTML = '<span class="badge-unverified">📝 ENTWURF (Unsichtbar für Besucher)</span>';
+            else badge.innerHTML = '<span class="badge-merged">✓ BEENDET</span>';
+
+            const fmtLbl = t.format === 'head_to_head' ? 'Head-to-Head (1 vs. 1)' : 'Gruppen Match Play (3er/4er)';
+            const pairLbl = t.pairing_mode === 'swiss' ? 'Schweizer System' : 'Zufällig';
+            document.getElementById('t-meta-line').innerText = `${fmtLbl} • ${pairLbl} • Wertung: ${t.scoring_preset}`;
+
+            // Manager-Steuerung
+            const mBar = document.getElementById('t-manager-bar');
+            mBar.classList.toggle('hidden', !canManage);
+            if (canManage) {
+                document.getElementById('btn-t-start').classList.toggle('hidden', t.status !== 'draft');
+                document.getElementById('btn-t-complete').classList.toggle('hidden', t.status !== 'active');
+                document.getElementById('btn-t-reopen').classList.toggle('hidden', t.status !== 'completed');
+            }
+
+            // Tab-Zähler & aktive Tabs
+            document.getElementById('tcnt-rounds').innerText = tRounds.length;
+            document.getElementById('tcnt-players').innerText = tPlayers.length;
+
+            ['runden', 'rangliste', 'teilnehmer'].forEach((k) => {
+                document.getElementById(`ttab-${k}`).className = 'report-tab-btn';
+                document.getElementById(`tsec-${k}`).classList.add('hidden');
+            });
+            document.getElementById(`ttab-${activeTab}`).classList.add(activeTab === 'rangliste' ? 'active-highscore' : 'active-open');
+            document.getElementById(`tsec-${activeTab}`).classList.remove('hidden');
+
+            if (activeTab === 'runden') renderRoundsSection(canManage);
+            else if (activeTab === 'rangliste') renderStandingsSection();
+            else renderParticipantsSection(canManage);
+        }
+
+        // --- REITER 1: RUNDEN & SPIELE ---
+
+        function selectRound(roundId) {
+            selectedRoundId = roundId;
+            renderRoundsSection(hasPerm('manage_tournaments'));
+        }
+
+        function renderRoundsSection(canManage) {
+            const pillsBox = document.getElementById('t-round-pills');
+            const actionsBox = document.getElementById('t-round-actions');
+            const gamesBox = document.getElementById('t-games-container');
+
+            actionsBox.classList.toggle('hidden', !canManage || currentTournament.status === 'completed');
+
+            if (tRounds.length === 0) {
+                pillsBox.innerHTML = '<span style="font-size:13px; color:var(--muted);">Noch keine Runde ausgelost.</span>';
+                document.getElementById('btn-del-round').classList.add('hidden');
+                gamesBox.innerHTML = canManage
+                    ? '<div class="report-comment" style="text-align:center; padding:26px;"><p style="color:var(--muted); margin-top:0;">Lege im Reiter <strong>Spieler &amp; Arenen</strong> die Teilnehmer fest und lose dann Runde 1 aus.</p><button class="btn-green" onclick="generateNextRound()">+ Runde 1 auslosen</button></div>'
+                    : '<p style="color:var(--muted); padding:15px;"><i>Die erste Runde wird in Kürze ausgelost...</i></p>';
+                return;
+            }
+
+            const latestRound = tRounds[tRounds.length - 1];
+            document.getElementById('btn-del-round').classList.toggle('hidden', !canManage || selectedRoundId !== latestRound.id);
+
+            pillsBox.innerHTML = tRounds.map((r) => {
+                const isSel = r.id === selectedRoundId;
+                const cls = r.status === 'completed' ? 'pill-verif' : 'pill-unverif';
+                return `<button class="filter-pill ${cls} ${isSel ? '' : 'inactive'}" style="${isSel ? 'transform:scale(1.04);' : ''}" onclick="selectRound(${r.id})">Runde ${r.round_number}${r.status === 'completed' ? ' ✓' : ''}</button>`;
+            }).join('');
+
+            const roundGames = tGames.filter((g) => g.round_id === selectedRoundId);
+            if (roundGames.length === 0) {
+                gamesBox.innerHTML = '<p style="color:var(--muted);"><i>Keine Spiele in dieser Runde.</i></p>';
+                return;
+            }
+
+            const arenaPool = getSelectedArenaPinballs();
+
+            gamesBox.innerHTML = `<div class="tourney-group-grid">${roundGames.map((g) => {
+                const pids = Array.isArray(g.player_ids) ? g.player_ids : [];
+                const res = (g.results && typeof g.results === 'object') ? g.results : {};
+                const isBye = pids.length === 1;
+                const isDone = g.status === 'completed';
+
+                const arenaLink = g.flipper_id
+                    ? `<span class="flipper-origin-badge" onclick="setNavOrigin('/turnier/${currentTournament.id}'); window.location.href='${getFlipperUrl(g.flipper_id, false)}'">📍 ${escHtml(getPinNameById(g.flipper_id))}</span>`
+                    : (isBye ? '<span class="perm-tag-pill">Freilos (Bye)</span>' : '<span class="perm-tag-pill">Ohne Arena</span>');
+
+                const arenaSelectHtml = (canManage && !isBye && currentTournament.status !== 'completed')
+                    ? `<select onchange="changeGameArena(${g.id}, this.value)" style="margin:0; padding:4px 7px; font-size:12px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:4px; max-width:165px;">
+                           <option value="">Arena wechseln...</option>
+                           ${(arenaPool.length ? arenaPool : pinballs).map((p) => `<option value="${p.id}" ${p.id === g.flipper_id ? 'selected' : ''}>${escHtml(p.name)}</option>`).join('')}
+                       </select>`
+                    : '';
+
+                const rowsHtml = pids.map((pid, idx) => {
+                    const pl = tPlayers.find((x) => x.id === pid);
+                    const pName = pl ? pl.name : `Spieler #${pid}`;
+                    const pInit = pl && pl.initials ? ` <span style="color:var(--muted); font-size:12px;">(${escHtml(pl.initials)})</span>` : '';
+                    const savedInfo = res[String(pid)];
+                    const savedPlace = savedInfo ? Number(savedInfo.place) : '';
+                    const savedPts = savedInfo ? formatPoints(savedInfo.points) : null;
+
+                    let rightControl = '';
+                    if (isBye) {
+                        rightControl = `<span class="badge-verified">Freilos (+${formatPoints(getPointsForPlacement(currentTournament.scoring_preset, 1, 1))} Pkt)</span>`;
+                    } else if (canManage && currentTournament.status !== 'completed') {
+                        const opts = ['<option value="">Platz...</option>'];
+                        for (let plNum = 1; plNum <= pids.length; plNum++) {
+                            const pts = formatPoints(getPointsForPlacement(currentTournament.scoring_preset, pids.length, plNum));
+                            opts.push(`<option value="${plNum}" ${savedPlace === plNum ? 'selected' : ''}>${plNum}. (${pts} Pkt)</option>`);
+                        }
+                        rightControl = `<select class="tourney-place-select" data-game="${g.id}" data-player="${pid}">${opts.join('')}</select>`;
+                    } else if (savedPlace) {
+                        const badgeCls = savedPlace <= 3 ? `rank-badge rank-${savedPlace}` : 'perm-tag-pill';
+                        rightControl = `<div style="display:flex; align-items:center; gap:7px;"><span class="${badgeCls}">${savedPlace}.</span><strong style="color:var(--gold-l);">${savedPts} Pkt</strong></div>`;
+                    } else {
+                        rightControl = '<span style="font-size:12px; color:var(--muted);">Läuft...</span>';
+                    }
+
+                    return `
+                        <div class="tourney-player-row">
+                            <div style="min-width:0;">
+                                <span style="font-size:11px; color:var(--muted); margin-right:6px;">P${idx + 1}</span>
+                                <strong>${escHtml(pName)}</strong>${pInit}
+                            </div>
+                            <div>${rightControl}</div>
+                        </div>`;
+                }).join('');
+
+                const saveBtnHtml = (canManage && !isBye && currentTournament.status !== 'completed')
+                    ? `<button class="${isDone ? 'btn-switch' : 'btn-green'}" style="width:100%; margin-top:8px; padding:8px;" onclick="saveGameResult(${g.id})">${isDone ? '↻ Ergebnis aktualisieren' : '✓ Ergebnis speichern'}</button>`
+                    : '';
+
+                return `
+                    <div class="tourney-group-card ${isDone ? 'game-done' : ''}">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; padding-bottom:8px; border-bottom:1px solid var(--border);">
+                            <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                                <strong style="color:var(--muted); font-size:12px;">GRUPPE ${g.group_index}</strong>
+                                ${arenaLink}
+                            </div>
+                            ${arenaSelectHtml}
+                        </div>
+                        ${rowsHtml}
+                        ${saveBtnHtml}
+                    </div>`;
+            }).join('')}</div>`;
+        }
+
+        // --- PAARUNGS- & AUSLOSUNGSLOGIK (MATCH PLAY) ---
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function computeGroupSizes(n, isH2H) {
+            if (n <= 0) return [];
+            if (isH2H) {
+                const sizes = [];
+                let rem = n;
+                while (rem >= 2) { sizes.push(2); rem -= 2; }
+                if (rem === 1) sizes.push(1);
+                return sizes;
+            }
+            if (n <= 4) return [n];
+            if (n === 5) return [3, 2];
+            const numGroups = Math.ceil(n / 4);
+            const base = Math.floor(n / numGroups);
+            const extra = n % numGroups;
+            return Array.from({ length: numGroups }, (_, i) => (i < extra ? base + 1 : base));
+        }
+
+        function getSelectedArenaPinballs() {
+            const ids = Array.isArray(currentTournament?.arena_ids) ? currentTournament.arena_ids : [];
+            if (ids.length > 0) {
+                const matched = pinballs.filter((p) => ids.includes(p.id));
+                if (matched.length > 0) return matched;
+            }
+            const active = pinballs.filter((p) => p.isAktiv);
+            return active.length ? active : pinballs;
+        }
+
+        async function generateNextRound() {
+            if (!hasPerm('manage_tournaments') || !currentTournament) return;
+
+            const activePlayers = tPlayers.filter((p) => p.active);
+            if (activePlayers.length < 2) {
+                showActionToast('Mindestens 2 aktive Spieler erforderlich!', 'error');
+                return;
+            }
+
+            if (tRounds.length > 0) {
+                const lastRound = tRounds[tRounds.length - 1];
+                const openGames = tGames.filter((g) => g.round_id === lastRound.id && g.status !== 'completed');
+                if (openGames.length > 0) {
+                    if (!confirm(`In Runde ${lastRound.round_number} sind noch ${openGames.length} Spiel(e) offen. Trotzdem die nächste Runde auslosen?`)) return;
+                }
+            }
+
+            const isH2H = currentTournament.format === 'head_to_head';
+            const nextRoundNumber = tRounds.length > 0 ? (tRounds[tRounds.length - 1].round_number + 1) : 1;
+
+            // Spielerreihenfolge bestimmen (Runde 1 oder Zufall -> Mischen; Schweizer System -> nach Tabelle)
+            let orderedPlayers;
+            if (nextRoundNumber === 1 || currentTournament.pairing_mode === 'random') {
+                orderedPlayers = shuffleArray(activePlayers);
+            } else {
+                const standings = computeStandings().filter((s) => s.player.active);
+                // Bei Punktgleichheit leicht mischen für abwechslungsreiche Paarungen
+                const groupedByPts = new Map();
+                standings.forEach((s) => {
+                    const k = String(s.points);
+                    if (!groupedByPts.has(k)) groupedByPts.set(k, []);
+                    groupedByPts.get(k).push(s.player);
+                });
+                orderedPlayers = [];
+                Array.from(groupedByPts.keys())
+                    .sort((a, b) => Number(b) - Number(a))
+                    .forEach((k) => orderedPlayers.push(...shuffleArray(groupedByPts.get(k))));
+            }
+
+            // Gruppen einteilen & Spielreihenfolge (P1–P4) pro Gruppe mischen
+            const sizes = computeGroupSizes(orderedPlayers.length, isH2H);
+            const groups = [];
+            let cursor = 0;
+            sizes.forEach((sz) => {
+                groups.push(shuffleArray(orderedPlayers.slice(cursor, cursor + sz)));
+                cursor += sz;
+            });
+
+            // Historie: welche Arenen hat welcher Spieler schon gespielt?
+            const playedArenas = new Map();
+            tGames.forEach((g) => {
+                if (!g.flipper_id) return;
+                (g.player_ids || []).forEach((pid) => {
+                    if (!playedArenas.has(pid)) playedArenas.set(pid, new Set());
+                    playedArenas.get(pid).add(g.flipper_id);
+                });
+            });
+
+            const arenaPool = shuffleArray(getSelectedArenaPinballs());
+            const usedThisRound = new Set();
+
+            const btn = document.getElementById('btn-next-round');
+            if (btn) { btn.disabled = true; btn.classList.add('btn-busy'); }
+
+            try {
+                // Entwurf beim Auslosen der 1. Runde auf Wunsch direkt aktivieren
+                if (currentTournament.status === 'draft') {
+                    await db.from('tournaments').update({ status: 'active' }).eq('id', currentTournament.id);
+                    currentTournament.status = 'active';
+                }
+
+                const { data: newRound, error: rErr } = await db
+                    .from('tournament_rounds')
+                    .insert([{ tournament_id: currentTournament.id, round_number: nextRoundNumber, status: 'active' }])
+                    .select()
+                    .single();
+                if (rErr) throw rErr;
+
+                const gameRows = groups.map((grp, idx) => {
+                    const pids = grp.map((p) => p.id);
+                    const isBye = pids.length === 1;
+                    let chosenArenaId = null;
+
+                    if (!isBye && arenaPool.length > 0) {
+                        const candidates = arenaPool.filter((a) => !usedThisRound.has(a.id));
+                        const pool = candidates.length > 0 ? candidates : arenaPool;
+
+                        // Arena mit den wenigsten Wiederholungen für die Spieler dieser Gruppe wählen
+                        let bestArena = pool[0];
+                        let bestScore = Infinity;
+                        pool.forEach((a) => {
+                            const repeats = pids.reduce((acc, pid) => acc + (playedArenas.get(pid)?.has(a.id) ? 1 : 0), 0);
+                            if (repeats < bestScore) {
+                                bestScore = repeats;
+                                bestArena = a;
+                            }
+                        });
+                        chosenArenaId = bestArena.id;
+                        usedThisRound.add(chosenArenaId);
+                    }
+
+                    const byeResults = isBye
+                        ? { [String(pids[0])]: { place: 1, points: getPointsForPlacement(currentTournament.scoring_preset, 1, 1) } }
+                        : {};
+
+                    return {
+                        tournament_id: currentTournament.id,
+                        round_id: newRound.id,
+                        group_index: idx + 1,
+                        flipper_id: chosenArenaId,
+                        player_ids: pids,
+                        results: byeResults,
+                        status: isBye ? 'completed' : 'pending'
+                    };
+                });
+
+                const { error: gErr } = await db.from('tournament_games').insert(gameRows);
+                if (gErr) throw gErr;
+
+                selectedRoundId = newRound.id;
+                showActionToast(`✓ Runde ${nextRoundNumber} mit ${gameRows.length} Gruppe(n) ausgelost!`, 'success');
+                await loadAllDatabaseData();
+                renderSharedHeader();
+                await loadTournamentsList(currentTournament.id);
+            } catch (err) {
+                showActionToast('Fehler beim Auslosen: ' + err.message, 'error', 4800);
+            } finally {
+                if (btn) { btn.disabled = false; btn.classList.remove('btn-busy'); }
+            }
+        }
+
+        async function saveGameResult(gameId) {
+            if (!hasPerm('manage_tournaments')) return;
+            const game = tGames.find((g) => g.id === gameId);
+            if (!game) return;
+
+            const selects = Array.from(document.querySelectorAll(`.tourney-place-select[data-game="${gameId}"]`));
+            const chosenPlaces = new Set();
+            const results = {};
+
+            for (const sel of selects) {
+                const place = parseInt(sel.value, 10);
+                if (!place || isNaN(place)) {
+                    showActionToast('Bitte für jeden Spieler der Gruppe einen Platz auswählen!', 'error');
+                    return;
+                }
+                if (chosenPlaces.has(place)) {
+                    showActionToast(`Platz ${place} wurde doppelt vergeben — bitte eindeutige Plätze wählen.`, 'error');
+                    return;
+                }
+                chosenPlaces.add(place);
+                const pid = String(sel.dataset.player);
+                results[pid] = {
+                    place,
+                    points: getPointsForPlacement(currentTournament.scoring_preset, selects.length, place)
+                };
+            }
+
+            const { error } = await db
+                .from('tournament_games')
+                .update({ results, status: 'completed' })
+                .eq('id', gameId);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+
+            // Prüfen, ob alle Spiele der Runde abgeschlossen sind
+            const roundPeers = tGames.filter((g) => g.round_id === game.round_id);
+            const allDone = roundPeers.every((g) => g.id === gameId || g.status === 'completed');
+            if (allDone) {
+                await db.from('tournament_rounds').update({ status: 'completed' }).eq('id', game.round_id);
+            }
+
+            showActionToast('✓ Gruppenergebnis gespeichert!', 'success');
+            await loadCurrentTournamentDetails();
+        }
+
+        async function changeGameArena(gameId, rawFlipperId) {
+            if (!hasPerm('manage_tournaments')) return;
+            const flipperId = rawFlipperId ? Number(rawFlipperId) : null;
+            const { error } = await db.from('tournament_games').update({ flipper_id: flipperId }).eq('id', gameId);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            showActionToast('✓ Arena geändert.', 'info');
+            await loadCurrentTournamentDetails();
+        }
+
+        async function deleteSelectedRound() {
+            if (!hasPerm('manage_tournaments') || !selectedRoundId) return;
+            const round = tRounds.find((r) => r.id === selectedRoundId);
+            if (!round || !confirm(`Runde ${round.round_number} inkl. aller Ergebnisse wirklich löschen?`)) return;
+            const { error } = await db.from('tournament_rounds').delete().eq('id', round.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            selectedRoundId = null;
+            showActionToast(`Runde ${round.round_number} gelöscht.`, 'info');
+            await loadCurrentTournamentDetails();
+        }
+
+        // --- REITER 2: RANGLISTE ---
+
+        function renderStandingsSection() {
+            const standings = computeStandings();
+            const tbody = document.getElementById('t-standings-tbody');
+            if (!standings.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);"><i>Noch keine Spieler im Turnier.</i></td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = standings.map((s) => {
+                const rankHtml = s.rank <= 3
+                    ? `<span class="rank-badge rank-${s.rank}">${s.rank}.</span>`
+                    : `<strong>${s.rank}.</strong>`;
+                const initStr = s.player.initials ? ` <span style="color:var(--muted); font-size:12px;">(${escHtml(s.player.initials)})</span>` : '';
+                const dropBadge = s.player.active ? '' : ' <span class="badge-unverified" style="margin-left:6px; font-size:11px;">Ausgeschieden</span>';
+                return `
+                    <tr style="${s.player.active ? '' : 'opacity:0.6;'}">
+                        <td>${rankHtml}</td>
+                        <td><strong style="${s.rank === 1 ? 'color:var(--gold-l);' : ''}">${escHtml(s.player.name)}</strong>${initStr}${dropBadge}</td>
+                        <td><strong style="color:var(--gold-l); font-size:16px;">${formatPoints(s.points)}</strong></td>
+                        <td>${s.games}</td>
+                        <td>${s.firsts}</td>
+                        <td>${s.seconds}</td>
+                    </tr>`;
+            }).join('');
+        }
+
+        // --- REITER 3: SPIELER & ARENEN ---
+
+        function renderParticipantsSection(canManage) {
+            const activeCount = tPlayers.filter((p) => p.active).length;
+            document.getElementById('t-active-players-cnt').innerText = activeCount;
+            document.getElementById('t-add-player-box').classList.toggle('hidden', !canManage);
+            document.getElementById('t-arena-quick-btns').classList.toggle('hidden', !canManage);
+
+            // Schnellauswahl aus registrierten Accounts
+            if (canManage) {
+                const quickBox = document.getElementById('tp-quick-accounts');
+                const existingNames = new Set(tPlayers.map((p) => p.name.trim().toLowerCase()));
+                const availableAccs = playerTagsDB.filter((a) => a.displayName && !existingNames.has(a.displayName.trim().toLowerCase()));
+                quickBox.innerHTML = availableAccs.length
+                    ? `<span style="font-size:12px; color:var(--muted);">Accounts schnell hinzufügen:</span>`
+                      + availableAccs.map((a) => `<span class="tag-chip" onclick="quickAddAccountPlayer('${escJsArg(a.displayName)}', '${escJsArg(a.shortTag)}', '${a.userId}')">+ ${escHtml(a.displayName)}${a.shortTag ? ` (${escHtml(a.shortTag)})` : ''}</span>`).join('')
+                    : '';
+            }
+
+            const pBox = document.getElementById('t-players-list');
+            if (!tPlayers.length) {
+                pBox.innerHTML = '<p style="color:var(--muted);"><i>Noch keine Spieler hinzugefügt.</i></p>';
+            } else {
+                pBox.innerHTML = tPlayers.map((p, idx) => `
+                    <div class="tourney-player-row" style="${p.active ? '' : 'opacity:0.55;'}">
+                        <div>
+                            <span style="color:var(--muted); font-size:12px; margin-right:6px;">#${idx + 1}</span>
+                            <strong>${escHtml(p.name)}</strong>
+                            ${p.initials ? `<span class="perm-tag-pill" style="margin-left:6px;">${escHtml(p.initials)}</span>` : ''}
+                            ${p.active ? '' : '<span class="badge-unverified" style="margin-left:6px;">Ausgeschieden</span>'}
+                        </div>
+                        ${canManage ? `
+                            <div style="display:flex; gap:6px;">
+                                <button class="btn-switch" style="padding:5px 9px; font-size:12px;" onclick="togglePlayerActive(${p.id}, ${!p.active})">${p.active ? 'Ausscheiden' : 'Reaktivieren'}</button>
+                                <button class="btn-report" style="padding:5px 9px; font-size:12px;" onclick="removePlayer(${p.id})">✕</button>
+                            </div>` : ''}
+                    </div>`).join('');
+            }
+
+            // Arenen-Grid
+            const arenaIds = new Set(Array.isArray(currentTournament.arena_ids) ? currentTournament.arena_ids : []);
+            document.getElementById('t-arenas-cnt').innerText = arenaIds.size;
+
+            const sortedPins = [...pinballs].sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
+            document.getElementById('t-arenas-grid').innerHTML = sortedPins.map((p) => {
+                const checked = arenaIds.has(p.id);
+                return `
+                    <label class="perm-checkbox-compact" style="${p.isAktiv ? '' : 'opacity:0.5;'}">
+                        <input type="checkbox" ${checked ? 'checked' : ''} ${canManage ? '' : 'disabled'} onchange="toggleArena(${p.id}, this.checked)">
+                        <div>
+                            <strong>${escHtml(p.name)}</strong>
+                            <small>${escHtml(p.short)}${p.isAktiv ? '' : ' • Wartung'}</small>
+                        </div>
+                    </label>`;
+            }).join('');
+        }
+
+        async function addSinglePlayer() {
+            const nameEl = document.getElementById('tp-name-input');
+            const initEl = document.getElementById('tp-init-input');
+            const name = nameEl.value.trim();
+            const initials = initEl.value.trim().toUpperCase();
+            if (!name) { showActionToast('Bitte einen Spielernamen eingeben!', 'error'); return; }
+
+            const { error } = await db.from('tournament_players').insert([{
+                tournament_id: currentTournament.id, name, initials, active: true, seed: tPlayers.length + 1
+            }]);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            nameEl.value = ''; initEl.value = '';
+            nameEl.focus();
+            await loadCurrentTournamentDetails();
+        }
+
+        async function quickAddAccountPlayer(name, shortTag, userId) {
+            const { error } = await db.from('tournament_players').insert([{
+                tournament_id: currentTournament.id, name, initials: shortTag || '', user_id: userId || null, active: true, seed: tPlayers.length + 1
+            }]);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            await loadCurrentTournamentDetails();
+        }
+
+        function openBulkAddModal() {
+            document.getElementById('bulk-players-text').value = '';
+            document.getElementById('modal-bulk-players').classList.remove('hidden');
+        }
+        function closeBulkAddModal() { document.getElementById('modal-bulk-players').classList.add('hidden'); }
+
+        async function saveBulkPlayers() {
+            const lines = document.getElementById('bulk-players-text').value
+                .split('\n').map((l) => l.trim()).filter(Boolean);
+            if (!lines.length) { showActionToast('Bitte mindestens einen Namen eingeben.', 'error'); return; }
+
+            const rows = lines.map((line, i) => {
+                const [n, init] = line.split(',').map((s) => s.trim());
+                return {
+                    tournament_id: currentTournament.id,
+                    name: n || line,
+                    initials: (init || '').toUpperCase().substring(0, 6),
+                    active: true,
+                    seed: tPlayers.length + i + 1
+                };
+            });
+
+            const { error } = await db.from('tournament_players').insert(rows);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            closeBulkAddModal();
+            showActionToast(`✓ ${rows.length} Spieler hinzugefügt!`, 'success');
+            await loadCurrentTournamentDetails();
+        }
+
+        async function togglePlayerActive(playerId, nextActive) {
+            const { error } = await db.from('tournament_players').update({ active: nextActive }).eq('id', playerId);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            await loadCurrentTournamentDetails();
+        }
+
+        async function removePlayer(playerId) {
+            const played = tGames.some((g) => (g.player_ids || []).includes(playerId));
+            const msg = played
+                ? 'Dieser Spieler hat bereits Spiele absolviert. Statt Löschen empfiehlt sich „Ausscheiden“. Trotzdem entfernen?'
+                : 'Spieler aus dem Turnier entfernen?';
+            if (!confirm(msg)) return;
+            const { error } = await db.from('tournament_players').delete().eq('id', playerId);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            await loadCurrentTournamentDetails();
+        }
+
+        async function saveArenaIds(newIds) {
+            const { error } = await db.from('tournaments').update({ arena_ids: newIds }).eq('id', currentTournament.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            currentTournament.arena_ids = newIds;
+            renderParticipantsSection(true);
+        }
+
+        async function toggleArena(pinId, checked) {
+            const set = new Set(Array.isArray(currentTournament.arena_ids) ? currentTournament.arena_ids : []);
+            if (checked) set.add(pinId); else set.delete(pinId);
+            await saveArenaIds(Array.from(set));
+        }
+        async function selectAllActiveArenas() { await saveArenaIds(pinballs.filter((p) => p.isAktiv).map((p) => p.id)); }
+        async function clearAllArenas() { await saveArenaIds([]); }
+
+        // --- TURNIER ERSTELLEN / EINSTELLUNGEN / STATUS / LÖSCHEN ---
+
+        function onFormatChange() {
+            const fmt = document.getElementById('tf-format').value;
+            if (!editingSettingsMode) {
+                document.getElementById('tf-scoring').value = fmt === 'head_to_head' ? '1-0' : '7-5-3-1';
+            }
+        }
+
+        function openCreateTourneyModal() {
+            editingSettingsMode = false;
+            document.getElementById('tf-title').innerText = 'Neues Turnier erstellen';
+            document.getElementById('tf-name').value = '';
+            document.getElementById('tf-format').value = 'group_matchplay';
+            document.getElementById('tf-pairing').value = 'swiss';
+            document.getElementById('tf-scoring').value = '7-5-3-1';
+            document.getElementById('modal-tourney-form').classList.remove('hidden');
+        }
+
+        function openSettingsModal() {
+            if (!currentTournament) return;
+            editingSettingsMode = true;
+            document.getElementById('tf-title').innerText = 'Turnier-Einstellungen';
+            document.getElementById('tf-name').value = currentTournament.name;
+            document.getElementById('tf-format').value = currentTournament.format;
+            document.getElementById('tf-pairing').value = currentTournament.pairing_mode;
+            document.getElementById('tf-scoring').value = currentTournament.scoring_preset;
+            document.getElementById('modal-tourney-form').classList.remove('hidden');
+        }
+
+        function closeTourneyModal() { document.getElementById('modal-tourney-form').classList.add('hidden'); }
+
+        async function saveTourneyModal() {
+            const name = document.getElementById('tf-name').value.trim();
+            if (!name) { showActionToast('Bitte Turniernamen eingeben!', 'error'); return; }
+
+            const payload = {
+                name,
+                format: document.getElementById('tf-format').value,
+                pairing_mode: document.getElementById('tf-pairing').value,
+                scoring_preset: document.getElementById('tf-scoring').value
+            };
+
+            const btn = document.getElementById('tf-save-btn');
+            btn.disabled = true; btn.classList.add('btn-busy');
+            try {
+                if (!editingSettingsMode) {
+                    payload.status = 'draft';
+                    payload.arena_ids = pinballs.filter((p) => p.isAktiv).map((p) => p.id);
+                    payload.created_by = currentUserAccount?.display_name || 'Turnierleitung';
+                    const { data, error } = await db.from('tournaments').insert([payload]).select().single();
+                    if (error) throw error;
+                    closeTourneyModal();
+                    showActionToast(`✓ Turnier „${name}“ erstellt! Füge nun Spieler hinzu.`, 'success');
+                    activeTab = 'teilnehmer';
+                    window.history.replaceState({}, '', `/turnier/${data.id}`);
+                    await loadTournamentsList(data.id);
+                } else {
+                    const { error } = await db.from('tournaments').update(payload).eq('id', currentTournament.id);
+                    if (error) throw error;
+                    closeTourneyModal();
+                    showActionToast('✓ Einstellungen gespeichert!', 'success');
+                    await loadTournamentsList(currentTournament.id);
+                }
+            } catch (err) {
+                showActionToast('Fehler: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false; btn.classList.remove('btn-busy');
+            }
+        }
+
+        async function setTournamentStatus(nextStatus) {
+            if (!currentTournament || !hasPerm('manage_tournaments')) return;
+            if (nextStatus === 'completed' && !confirm(`Turnier „${currentTournament.name}“ wirklich beenden? Der Turnier-Tab wird damit für Besucher ausgeblendet.`)) return;
+
+            const { error } = await db.from('tournaments').update({ status: nextStatus }).eq('id', currentTournament.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            showActionToast(nextStatus === 'active' ? '🟢 Turnier ist jetzt LIVE für alle Besucher sichtbar!' : '✓ Turnier beendet.', 'success');
+            await loadAllDatabaseData();
+            renderSharedHeader();
+            await loadTournamentsList(currentTournament.id);
+        }
+
+        async function deleteCurrentTournament() {
+            if (!currentTournament || !hasPerm('manage_tournaments')) return;
+            if (!confirm(`Turnier „${currentTournament.name}“ inkl. aller Runden und Ergebnisse wirklich dauerhaft löschen?`)) return;
+            const { error } = await db.from('tournaments').delete().eq('id', currentTournament.id);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            currentTournament = null;
+            selectedRoundId = null;
+            window.history.replaceState({}, '', '/turnier');
+            showActionToast('Turnier gelöscht.', 'info');
+            await loadAllDatabaseData();
+            renderSharedHeader();
+            await loadTournamentsList();
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            const segs = getPathSegments();
+            const urlId = segs[1] ? Number(segs[1]) : null;
+
+            await initSharedApp(async () => {
+                if (currentTournament) await loadCurrentTournamentDetails();
+            });
+
+            await loadTournamentsList(urlId);
+        });
+    </script>
+</body>
+</html>

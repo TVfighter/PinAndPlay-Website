@@ -30,8 +30,10 @@
         </div>
     </div>
 
-    <!-- MITSCROLLENDE ALPHABET-DRAG-LEISTE -->
-    <div id="alpha-scrubber" class="alpha-scrubber hidden" aria-label="Alphabet-Schnellauswahl"></div>
+    <!-- MITSCROLLENDE ALPHABET-DRAG-LEISTE MIT BREITER TOUCH-ZONE -->
+    <div id="alpha-scrubber-hit" class="alpha-scrubber-hit alpha-hidden hidden" aria-label="Alphabet-Schnellauswahl">
+        <div id="alpha-scrubber" class="alpha-scrubber"></div>
+    </div>
     <div id="alpha-bubble" class="alpha-bubble hidden">A</div>
 
     <div id="view-feedback" class="container hidden">
@@ -63,10 +65,13 @@
         const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 
         let renderedPins = [];
+        let existingLettersSet = new Set();
         let isScrubbing = false;
         let currentScrubLetter = null;
         let scrubPointerDownTime = 0;
         let quickTapTimer = null;
+        let scrollAnimFrame = null;
+        let scrollAnimTargetY = null;
 
         function getPinLetter(name) {
             const first = String(name || '').trim().charAt(0).toUpperCase();
@@ -107,7 +112,7 @@
                     <p style="color:var(--muted);">Flipper konnten noch nicht geladen werden.</p>
                     <button class="btn-yellow" onclick="retryInitialLoad()">↻ Erneut laden</button>
                 </div>`;
-                document.getElementById('alpha-scrubber').classList.add('hidden');
+                document.getElementById('alpha-scrubber-hit').classList.add('hidden');
                 return;
             }
 
@@ -119,7 +124,7 @@
 
             if (!sorted.length) {
                 grid.innerHTML = '<p style="grid-column:1/-1; padding:16px; color:var(--muted);"><i>Kein Flipper passt zur Suche.</i></p>';
-                document.getElementById('alpha-scrubber').classList.add('hidden');
+                document.getElementById('alpha-scrubber-hit').classList.add('hidden');
                 return;
             }
 
@@ -164,25 +169,61 @@
             showActionToast(`🎲 Zufalls-Flipper: ${chosen.name}`, 'info', 3800);
         }
 
-        // --- ALPHABET-DRAG-LEISTE (SCROLLT MIT & HIGHLIGHTED WÄHREND HALTEN) ---
+        // --- ALPHABET-DRAG-LEISTE (NUR VORHANDENE BUCHSTABEN, SCHNELLES SCROLLEN, OBEN AUSGEBLENDET) ---
+
+        function updateAlphaScrubberVisibility() {
+            const hit = document.getElementById('alpha-scrubber-hit');
+            if (!hit || hit.classList.contains('hidden')) return;
+            const atTop = (window.scrollY || 0) <= 90 && !isScrubbing;
+            hit.classList.toggle('alpha-hidden', atTop);
+        }
+
+        window.addEventListener('scroll', updateAlphaScrubberVisibility, { passive: true });
 
         function renderAlphaScrubber(list) {
+            const hit = document.getElementById('alpha-scrubber-hit');
             const bar = document.getElementById('alpha-scrubber');
             const feedbackOpen = !document.getElementById('view-feedback').classList.contains('hidden');
             if (feedbackOpen || list.length < 4) {
-                bar.classList.add('hidden');
+                hit.classList.add('hidden');
                 return;
             }
 
-            const existingLetters = new Set(list.map((p) => getPinLetter(p.name)));
-            bar.classList.remove('hidden');
+            existingLettersSet = new Set(list.map((p) => getPinLetter(p.name)));
+            hit.classList.remove('hidden');
             bar.innerHTML = ALPHABET.map((l) =>
-                `<div class="alpha-scrubber-item ${existingLetters.has(l) ? 'has-items' : 'no-items'}" data-alpha="${l}">${l}</div>`
+                `<div class="alpha-scrubber-item ${existingLettersSet.has(l) ? 'has-items' : 'no-items'}" data-alpha="${l}">${l}</div>`
             ).join('');
+            updateAlphaScrubberVisibility();
+        }
+
+        // Flüssiges, schnelles Scrollen statt hartem Sprung (hält die Orientierung auf der Seite)
+        function fastSmoothScrollTo(targetY) {
+            const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            scrollAnimTargetY = Math.min(maxY, Math.max(0, targetY));
+
+            if (scrollAnimFrame) return;
+            const step = () => {
+                if (scrollAnimTargetY === null) { scrollAnimFrame = null; return; }
+                const current = window.scrollY || 0;
+                const diff = scrollAnimTargetY - current;
+                if (Math.abs(diff) < 2) {
+                    window.scrollTo({ top: scrollAnimTargetY, behavior: 'instant' });
+                    scrollAnimTargetY = null;
+                    scrollAnimFrame = null;
+                    return;
+                }
+                const delta = diff * 0.28;
+                window.scrollTo({ top: current + delta, behavior: 'instant' });
+                scrollAnimFrame = requestAnimationFrame(step);
+            };
+            scrollAnimFrame = requestAnimationFrame(step);
         }
 
         function highlightAndScrollLetter(letter) {
-            if (!letter || letter === currentScrubLetter) return;
+            // Buchstaben ohne passenden Flipper sind nicht auswählbar
+            if (!letter || !existingLettersSet.has(letter)) return;
+            if (letter === currentScrubLetter) return;
             currentScrubLetter = letter;
 
             const bubble = document.getElementById('alpha-bubble');
@@ -204,45 +245,54 @@
 
             if (matching.length > 0) {
                 const target = matching.find((c) => c.dataset.active === '1') || matching[0];
-                const headerH = (document.getElementById('main-header')?.offsetHeight || 64) + 14;
-                const targetY = Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerH);
-                window.scrollTo({ top: targetY, behavior: 'instant' });
+                const targetY = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 24);
+                fastSmoothScrollTo(targetY);
             }
         }
 
         function clearAlphaHighlight() {
             currentScrubLetter = null;
+            document.getElementById('alpha-scrubber-hit').classList.remove('scrubbing');
             document.getElementById('alpha-bubble').classList.add('hidden');
             document.querySelectorAll('.alpha-scrubber-item.alpha-active').forEach((el) => el.classList.remove('alpha-active'));
             document.querySelectorAll('#user-grid .flipper-card').forEach((c) => {
                 c.classList.remove('alpha-letter-highlight', 'alpha-letter-dim');
             });
+            updateAlphaScrubberVisibility();
         }
 
         function getLetterFromClientY(clientY) {
             const bar = document.getElementById('alpha-scrubber');
             const rect = bar.getBoundingClientRect();
+            if (rect.height <= 0) return null;
             const ratio = Math.min(0.999, Math.max(0, (clientY - rect.top) / rect.height));
-            const idx = Math.floor(ratio * ALPHABET.length);
-            return ALPHABET[idx];
+            return ALPHABET[Math.floor(ratio * ALPHABET.length)];
         }
 
         (function initAlphaScrubberEvents() {
-            const bar = document.getElementById('alpha-scrubber');
+            const hit = document.getElementById('alpha-scrubber-hit');
 
-            bar.addEventListener('pointerdown', (e) => {
+            hit.addEventListener('pointerdown', (e) => {
+                if (hit.classList.contains('alpha-hidden')) return;
+                const letter = getLetterFromClientY(e.clientY);
+                if (!letter || !existingLettersSet.has(letter)) return;
+
                 e.preventDefault();
                 if (quickTapTimer) { clearTimeout(quickTapTimer); quickTapTimer = null; }
                 isScrubbing = true;
                 scrubPointerDownTime = Date.now();
-                try { bar.setPointerCapture(e.pointerId); } catch (err) {}
-                highlightAndScrollLetter(getLetterFromClientY(e.clientY));
+                hit.classList.add('scrubbing');
+                try { hit.setPointerCapture(e.pointerId); } catch (err) {}
+                highlightAndScrollLetter(letter);
             });
 
-            bar.addEventListener('pointermove', (e) => {
+            hit.addEventListener('pointermove', (e) => {
                 if (!isScrubbing) return;
                 e.preventDefault();
-                highlightAndScrollLetter(getLetterFromClientY(e.clientY));
+                const letter = getLetterFromClientY(e.clientY);
+                if (letter && existingLettersSet.has(letter)) {
+                    highlightAndScrollLetter(letter);
+                }
             });
 
             const finishScrub = () => {
@@ -256,8 +306,8 @@
                 }
             };
 
-            bar.addEventListener('pointerup', finishScrub);
-            bar.addEventListener('pointercancel', finishScrub);
+            hit.addEventListener('pointerup', finishScrub);
+            hit.addEventListener('pointercancel', finishScrub);
         })();
 
         // --- FEEDBACK ANSICHT ---
@@ -266,7 +316,7 @@
             if (!ensureWritePermission()) return;
             saveCurrentScrollPos();
             document.getElementById('view-overview').classList.add('hidden');
-            document.getElementById('alpha-scrubber').classList.add('hidden');
+            document.getElementById('alpha-scrubber-hit').classList.add('hidden');
             document.getElementById('view-feedback').classList.remove('hidden');
             window.history.replaceState({}, '', '/feedback');
             window.scrollTo({ top: 0, behavior: 'instant' });

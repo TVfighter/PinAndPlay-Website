@@ -632,54 +632,7 @@ body.tv-display-mode { overflow: hidden; background: radial-gradient(circle at 5
     table.hs-champions-table tbody td:nth-child(3) { grid-column: 1; grid-row: 3; font-size: 14px; }
     table.hs-champions-table tbody td:nth-child(4) { grid-column: 2; grid-row: 2 / 4; justify-self: end; display: flex; align-items: center; gap: 5px; }
 }
-}/* ==========================================================================
-STICKY HEADER MIT AUTO-COLLAPSE (BESONDERS FÜR MOBILE)
-========================================================================== */
-header#main-header {
-    position: sticky;
-    top: 0;
-    z-index: 950;
-    transition: padding 0.18s ease, box-shadow 0.18s ease;
 }
-.header-brand-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-.btn-header-collapse {
-    background: var(--elev);
-    color: var(--gold-l);
-    border: 1px solid var(--gold-b);
-    border-radius: 5px;
-    padding: 6px 10px;
-    font-size: 13px;
-    font-weight: 800;
-    cursor: pointer;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-}
-.btn-header-collapse:hover {
-    background: var(--yellow);
-    color: #111;
-}
-header#main-header.header-collapsed {
-    padding: 7px 14px;
-    flex-wrap: nowrap;
-    cursor: pointer;
-}
-header#main-header.header-collapsed .logo-img {
-    height: 30px;
-}
-header#main-header.header-collapsed .quick-actions {
-    display: none !important;
-}
-header#main-header.header-collapsed .header-brand-row {
-    width: 100%;
-}
-
 /* ==========================================================================
  *  PIN&PLAY GESCHLOSSEN BANNER
  *  ========================================================================== */
@@ -700,7 +653,7 @@ header#main-header.header-collapsed .header-brand-row {
 }
 
 /* ==========================================================================
- *  FARBCODIERTE TECHNIK-CENTER-TABS & SUBMENÜ
+ *  VOLLFARBIGE TECHNIK-CENTER-TABS & SUBMENÜ
  *  ========================================================================== */
 .tech-subnav-bar {
     display: flex;
@@ -710,16 +663,16 @@ header#main-header.header-collapsed .header-brand-row {
     align-items: stretch;
 }
 .tech-tab-link {
-    flex: 1 1 115px;
-    padding: 10px 12px;
+    flex: 1 1 120px;
+    padding: 10px 13px;
     border-radius: 6px;
-    border: 1px solid var(--border-l);
-    background: var(--elev);
-    color: var(--muted);
+    border: 1px solid color-mix(in srgb, var(--tab-color, var(--gold)) 65%, transparent);
+    background: color-mix(in srgb, var(--tab-color, var(--gold)) 20%, #14161c);
+    color: color-mix(in srgb, var(--tab-color, var(--gold)) 72%, #ffffff);
     font-size: 13px;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.35px;
     text-decoration: none;
     text-align: center;
     cursor: pointer;
@@ -727,37 +680,34 @@ header#main-header.header-collapsed .header-brand-row {
     align-items: center;
     justify-content: center;
     gap: 6px;
-    transition: all 0.15s;
+    transition: all 0.15s ease;
 }
-.tech-tab-link:hover { color: var(--text); border-color: var(--tab-color, var(--gold)); }
-.tech-tab-link.tab-active {
-    color: #fff;
+.tech-tab-link:hover {
+    background: color-mix(in srgb, var(--tab-color, var(--gold)) 36%, #14161c);
     border-color: var(--tab-color, var(--gold));
-    background: color-mix(in srgb, var(--tab-color, var(--gold)) 24%, #15181f);
-    box-shadow: 0 0 12px color-mix(in srgb, var(--tab-color, var(--gold)) 35%, transparent);
+    color: #fff;
+    transform: translateY(-1px);
 }
-.tech-tab-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
+.tech-tab-link.tab-active {
     background: var(--tab-color, var(--gold));
-    display: inline-block;
-    flex-shrink: 0;
+    border-color: color-mix(in srgb, var(--tab-color, var(--gold)) 75%, #ffffff);
+    color: var(--tab-ink, #111);
+    box-shadow: 0 0 14px color-mix(in srgb, var(--tab-color, var(--gold)) 45%, transparent);
 }
 
-/* Eindeutige Farbe pro Technik-Bereich */
-.tcolor-dashboard { --tab-color: #d4af37; }
-.tcolor-eingang   { --tab-color: #facc15; }
-.tcolor-defekte   { --tab-color: #ef4444; }
-.tcolor-archiv    { --tab-color: #22c55e; }
-.tcolor-highscores{ --tab-color: #f97316; }
-.tcolor-feedback  { --tab-color: #38bdf8; }
-.tcolor-ausgaben  { --tab-color: #14b8a6; }
-.tcolor-logs      { --tab-color: #a855f7; }
+/* Eindeutige Vollfarben pro Technik-Bereich */
+.tcolor-dashboard  { --tab-color: #d4af37; --tab-ink: #111; }
+.tcolor-eingang    { --tab-color: #facc15; --tab-ink: #111; }
+.tcolor-defekte    { --tab-color: #ef4444; --tab-ink: #fff; }
+.tcolor-archiv     { --tab-color: #22c55e; --tab-ink: #081a0f; }
+.tcolor-highscores { --tab-color: #f97316; --tab-ink: #111; }
+.tcolor-feedback   { --tab-color: #38bdf8; --tab-ink: #081826; }
+.tcolor-ausgaben   { --tab-color: #14b8a6; --tab-ink: #061b18; }
+.tcolor-logs       { --tab-color: #a855f7; --tab-ink: #fff; }
 
 .tech-subnav-dropdown {
     position: relative;
-    flex: 1.2 1 160px;
+    flex: 1.25 1 165px;
     display: flex;
 }
 .tech-subnav-dropdown > button {
@@ -777,7 +727,7 @@ header#main-header.header-collapsed .header-brand-row {
     z-index: 1400;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 5px;
 }
 .tech-subnav-menu a {
     display: flex;
@@ -785,27 +735,41 @@ header#main-header.header-collapsed .header-brand-row {
     justify-content: space-between;
     gap: 8px;
     padding: 8px 10px;
-    border-radius: 4px;
+    border-radius: 5px;
     text-decoration: none;
-    color: var(--text);
     font-size: 13px;
-    font-weight: 700;
-    border: 1px solid transparent;
+    font-weight: 800;
+    border: 1px solid color-mix(in srgb, var(--tab-color, var(--gold)) 55%, transparent);
+    background: color-mix(in srgb, var(--tab-color, var(--gold)) 20%, #14161c);
+    color: color-mix(in srgb, var(--tab-color, var(--gold)) 75%, #ffffff);
+    transition: all 0.12s ease;
 }
-.tech-subnav-menu a:hover,
-.tech-subnav-menu a.sub-active {
-    background: color-mix(in srgb, var(--tab-color, var(--gold)) 20%, #161922);
+.tech-subnav-menu a:hover {
+    background: color-mix(in srgb, var(--tab-color, var(--gold)) 38%, #14161c);
     border-color: var(--tab-color, var(--gold));
     color: #fff;
 }
+.tech-subnav-menu a.sub-active {
+    background: var(--tab-color, var(--gold));
+    border-color: color-mix(in srgb, var(--tab-color, var(--gold)) 80%, #ffffff);
+    color: var(--tab-ink, #111);
+}
+.tech-subnav-menu a.sub-active .sub-cnt {
+    color: var(--tab-ink, #111);
+    opacity: 0.85;
+}
+.tech-subnav-menu .sub-cnt {
+    font-size: 12px;
+    color: var(--text);
+    opacity: 0.8;
+}
 
-/* Farbige Seiten-Akzentlinie für schnellen Überblick */
 .container.page-accent {
     border-top: 4px solid var(--tab-color, var(--gold));
 }
 
 /* ==========================================================================
- *  SUCHZEILE + DEZENTER ZUFALLS-KNOPF (FLIPPER & MELDUNGEN)
+ *  SUCHZEILE + DEZENTER ZUFALLS-KNOPF
  *  ========================================================================== */
 .search-bar-row {
     display: flex;
@@ -874,28 +838,43 @@ header#main-header.header-collapsed .header-brand-row {
 }
 
 /* ==========================================================================
- *  ALPHABET-DRAG-BALKEN (USER-ÜBERSICHT, SCROLLT MIT)
+ *  ALPHABET-DRAG-BALKEN (BREITE TOUCH-ZONE, INAKTIV DEZENT, OBEN AUSGEBLENDET)
  *  ========================================================================== */
-.alpha-scrubber {
+.alpha-scrubber-hit {
     position: fixed;
-    right: 6px;
-    top: 52%;
+    right: 0;
+    top: 50%;
     transform: translateY(-50%);
     z-index: 880;
+    padding: 10px 6px 10px 18px;
+    user-select: none;
+    touch-action: none;
+    opacity: 0.42;
+    filter: grayscale(75%);
+    transition: opacity 0.22s ease, filter 0.22s ease;
+}
+.alpha-scrubber-hit.alpha-hidden {
+    opacity: 0 !important;
+    pointer-events: none;
+}
+.alpha-scrubber-hit:hover,
+.alpha-scrubber-hit.scrubbing {
+    opacity: 1;
+    filter: none;
+}
+.alpha-scrubber {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 5px 2px;
-    border-radius: 14px;
-    background: rgba(22, 24, 29, 0.78);
+    padding: 6px 4px;
+    border-radius: 16px;
+    background: rgba(22, 24, 29, 0.88);
     border: 1px solid var(--gold-b);
-    backdrop-filter: blur(4px);
-    user-select: none;
-    touch-action: none;
+    backdrop-filter: blur(5px);
 }
 .alpha-scrubber-item {
-    width: 22px;
-    height: 17px;
+    width: 26px;
+    height: 18px;
     font-size: 10px;
     font-weight: 800;
     color: var(--muted);
@@ -903,11 +882,16 @@ header#main-header.header-collapsed .header-brand-row {
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    cursor: pointer;
     transition: color 0.1s, background 0.1s, transform 0.1s;
 }
-.alpha-scrubber-item.has-items { color: var(--text); }
-.alpha-scrubber-item.no-items { opacity: 0.25; }
+.alpha-scrubber-item.has-items {
+    color: var(--text);
+    cursor: pointer;
+}
+.alpha-scrubber-item.no-items {
+    opacity: 0.2;
+    cursor: default;
+}
 .alpha-scrubber-item.alpha-active {
     background: var(--gold);
     color: #111;
@@ -915,7 +899,7 @@ header#main-header.header-collapsed .header-brand-row {
 }
 .alpha-bubble {
     position: fixed;
-    right: 46px;
+    right: 58px;
     top: 50%;
     transform: translateY(-50%);
     width: 58px;
@@ -942,42 +926,50 @@ header#main-header.header-collapsed .header-brand-row {
 }
 
 /* ==========================================================================
- *  BACK-TO-TOP-BUTTON (UNTEN RECHTS, AB SCROLLSCHWELLE)
+ *  BACK-TO-TOP-BUTTON (SCHARFER 2PX-RAND, SVG-PFEIL, MEHR ABSTAND AM HANDY)
  *  ========================================================================== */
 #pinplay-back-to-top {
 position: fixed;
-right: 18px;
-bottom: 20px;
-width: 44px;
-height: 44px;
+right: 22px;
+bottom: 24px;
+width: 46px;
+height: 46px;
 border-radius: 50%;
-border: 1px solid var(--gold);
-background: rgba(22, 24, 29, 0.92);
+border: 2px solid var(--gold);
+background: #16181d;
 color: var(--gold-l);
-font-size: 20px;
-font-weight: 900;
 cursor: pointer;
-box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 z-index: 870;
 display: flex;
 align-items: center;
 justify-content: center;
+padding: 0;
 opacity: 0;
 pointer-events: none;
-transform: translateY(10px);
-transition: opacity 0.2s ease, transform 0.2s ease, background 0.15s;
+transform: translate3d(0, 10px, 0);
+transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.15s, color 0.15s;
+-webkit-backface-visibility: hidden;
+backface-visibility: hidden;
+}
+#pinplay-back-to-top svg {
+width: 22px;
+height: 22px;
+display: block;
 }
 #pinplay-back-to-top.visible {
 opacity: 1;
 pointer-events: auto;
-transform: translateY(0);
+transform: translate3d(0, 0, 0);
 }
 #pinplay-back-to-top:hover {
 background: var(--gold);
 color: #111;
 }
 
-/* Leihgabe-Badge (nur im Techniker-Kontext) */
+/* ==========================================================================
+ *  LEIHGABE-BADGE, TV-QR-BOX & TURNIER-KARTEN
+ *  ========================================================================== */
 .badge-loaner {
     display: inline-block;
     background: rgba(168, 85, 247, 0.18);
@@ -990,10 +982,94 @@ color: #111;
     text-transform: uppercase;
 }
 
+.badge-live-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #3fb950;
+    box-shadow: 0 0 8px #3fb950;
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+/* TV Tages-QR-Code Box unten rechts */
+.tv-qr-card {
+    position: fixed;
+    right: 2.2vw;
+    bottom: 2.6vh;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 1vw;
+    background: rgba(18, 20, 26, 0.92);
+    border: 2px solid var(--gold);
+    border-radius: 12px;
+    padding: 1.1vh 1.2vw;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+}
+.tv-qr-canvas {
+    background: #fff;
+    padding: 6px;
+    border-radius: 6px;
+    line-height: 0;
+}
+
+/* Match-Play Turnier-Karten */
+.tourney-group-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+}
+.tourney-group-card {
+    background: var(--elev);
+    border: 1px solid var(--border-l);
+    border-top: 3px solid var(--gold);
+    border-radius: 7px;
+    padding: 14px;
+}
+.tourney-group-card.game-done {
+    border-top-color: var(--green);
+    background: #151f18;
+}
+.tourney-player-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 5px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+    font-size: 14px;
+}
+.tourney-place-select {
+    width: auto !important;
+    min-width: 78px;
+    margin: 0 !important;
+    padding: 5px 8px !important;
+    font-size: 13px !important;
+    font-weight: 700;
+}
+
 @media (max-width: 680px) {
-    .header-brand-row { width: 100%; }
-    .alpha-scrubber { right: 2px; padding: 3px 1px; }
-    .alpha-scrubber-item { width: 19px; height: 15px; font-size: 9px; }
-    #view-overview { padding-right: 26px; }
-    #pinplay-back-to-top { right: 12px; bottom: 14px; width: 40px; height: 40px; }
+    .alpha-scrubber-hit {
+        padding: 10px 4px 10px 22px;
+    }
+    .alpha-scrubber {
+        padding: 5px 3px;
+    }
+    .alpha-scrubber-item {
+        width: 28px;
+        height: 17px;
+        font-size: 10px;
+    }
+    #view-overview { padding-right: 32px; }
+    #pinplay-back-to-top {
+    right: 20px;
+    bottom: 24px;
+    width: 44px;
+    height: 44px;
+    }
 }

@@ -141,6 +141,7 @@
         let visibleFeedReportIds = [];
 
         let editId = null, resolveId = null, mergeId = null, vhsId = null;
+        let activeFeedVhsBlobUrl = null;
 
         const HEADINGS = {
             eingang: 'Technik-Center: Prüf-Eingang',
@@ -233,7 +234,7 @@
                 if (r.status === 'offen') acts += `<button class="btn-green" onclick="openResolve(${r.id})">Behoben</button>`;
             }
             if (hasPerm('request_parts') && r.status === 'offen') {
-                acts += `<button class="btn-yellow" onclick="window.location.href='/ersatzteile/anfordern/${r.pinballId}/${r.id}'">+ Ersatzteil</button>`;
+                acts += `<button class="btn-yellow" onclick="window.location.href='/lager/anfordern/${r.pinballId}/${r.id}'">+ Ersatzteil</button>`;
             }
             if (canM) acts += `<button class="btn-report" onclick="deleteRep(${r.id}, '${f1}', '${f2}')">Löschen</button>`;
 
@@ -245,7 +246,7 @@
                             <span class="badge-prio badge-prio-${r.prio}">${pLbl}</span>
                             ${r.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
                             ${r.mergeCount >= 2 ? `<span class="badge-merged">🔗 ${r.mergeCount}x</span>` : ''}
-                            ${linkedParts ? `<span class="badge-part-status part-status-benoetigt" style="cursor:pointer;" onclick="window.location.href='/ersatzteile'">🔧 ${linkedParts} Teil(e)</span>` : ''}
+                            ${linkedParts ? `<span class="badge-part-status part-status-benoetigt" style="cursor:pointer;" onclick="window.location.href='/lager'">🔧 ${linkedParts} Teil(e)</span>` : ''}
                             ${r.status === 'behoben' ? `<span class="badge-resolved">Behoben ${formatDateTime(r.behobenAm || r.date)}</span>` : ''}
                         </div>
                         <span style="color:var(--muted); font-size:12px;">${formatDateTime(r.date)}</span>
@@ -397,7 +398,7 @@
                 } else {
                     const ex = reportsDB.find((x) => x.id === editId);
                     const pl = { intensitaet: prio, meldung: desc, ursache: cause, verifiziert: true };
-                    if (foto !== null) { if (ex?.foto_url) await db.storage.from('fotos-incoming').remove([ex.foto_url]); pl.foto_url = foto; }
+                    if (foto !== null) { if (ex?.foto_url) await deleteMediaFile(ex.foto_url, 'reports'); pl.foto_url = foto; }
                     const { error } = await db.from('reports').update(pl).eq('id', editId);
                     if (error) throw error;
                 }
@@ -452,8 +453,7 @@
                 [t.email, s.email].forEach((e) => (e || '').split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => emails.add(x)));
                 const { error: uErr } = await db.from('reports').update({ merge_count: sum, email: Array.from(emails).join(', ') }).eq('id', t.id);
                 if (uErr) throw uErr;
-                const rm = [s.foto_url, s.loesung_foto_url].filter(Boolean);
-                if (rm.length) await db.storage.from('fotos-incoming').remove(rm);
+                await deleteMediaFiles([s.foto_url, s.loesung_foto_url], 'reports');
                 const { error: dErr } = await db.from('reports').delete().eq('id', s.id);
                 if (dErr) throw dErr;
                 closeMerge(); showActionToast(`✓ Zusammengeführt (${sum}x)!`, 'success'); await reloadFeed();
@@ -462,8 +462,7 @@
 
         async function deleteRep(id, f1, f2) {
             if (!confirm('Meldung wirklich unwiderruflich löschen?')) return;
-            const rm = [f1, f2].filter(Boolean);
-            if (rm.length) await db.storage.from('fotos-incoming').remove(rm);
+            await deleteMediaFiles([f1, f2], 'reports');
             const { error } = await db.from('reports').delete().eq('id', id);
             if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
             showActionToast('Meldung gelöscht.', 'info'); await reloadFeed();
@@ -473,17 +472,24 @@
             const h = highscoresDB.find((x) => x.id === id);
             if (!h) return;
             vhsId = id;
+            if (activeFeedVhsBlobUrl) { URL.revokeObjectURL(activeFeedVhsBlobUrl); activeFeedVhsBlobUrl = null; }
             document.getElementById('vhs-sum').innerHTML = `Flipper: <strong style="color:var(--gold-l);">${escHtml(pinName(h.pinballId))}</strong><br>Spieler: <strong>${escHtml(getFormattedPlayerDisplay(h.initials, h.pinballId))}</strong><br>Punkte: <strong style="color:#7ee787; font-size:18px;">${formatScore(h.score)}</strong>`;
             const box = document.getElementById('vhs-img');
             document.getElementById('m-vhs').classList.remove('hidden');
             if (!h.beweisfoto) { box.innerHTML = '<strong style="color:#ff7b72;">Kein Beweisfoto.</strong>'; return; }
             box.innerHTML = '<i>Lade Beweisfoto...</i>';
-            const { data, error } = await db.storage.from('fotos-incoming').createSignedUrl(h.beweisfoto, 300);
-            box.innerHTML = (error || !data?.signedUrl)
-                ? `<span style="color:var(--red);">Fehler: ${escHtml(error?.message)}</span>`
-                : `<a href="${data.signedUrl}" target="_blank"><img src="${data.signedUrl}" style="max-width:100%; max-height:380px; border-radius:6px;"></a>`;
+            try {
+                activeFeedVhsBlobUrl = await fetchPrivateMediaBlobUrl(h.beweisfoto);
+                box.innerHTML = `<a href="${activeFeedVhsBlobUrl}" target="_blank"><img src="${activeFeedVhsBlobUrl}" style="max-width:100%; max-height:380px; border-radius:6px;"></a>`;
+            } catch (err) {
+                box.innerHTML = `<span style="color:var(--red);">Fehler: ${escHtml(err.message)}</span>`;
+            }
         }
-        function closeVhs() { document.getElementById('m-vhs').classList.add('hidden'); vhsId = null; }
+        function closeVhs() {
+            document.getElementById('m-vhs').classList.add('hidden');
+            if (activeFeedVhsBlobUrl) { URL.revokeObjectURL(activeFeedVhsBlobUrl); activeFeedVhsBlobUrl = null; }
+            vhsId = null;
+        }
         async function confirmVhs() {
             const h = highscoresDB.find((x) => x.id === vhsId);
             if (!h) return;
@@ -492,7 +498,7 @@
             const btn = document.getElementById('vhs-ok');
             btn.disabled = true; btn.classList.add('btn-busy');
             try {
-                if (h.beweisfoto) await db.storage.from('fotos-incoming').remove([h.beweisfoto]);
+                if (h.beweisfoto) await deleteMediaFile(h.beweisfoto, 'highscore');
                 const { error } = await db.from('highscore').update({ verifiziert: true, beweisfoto: '' }).eq('id', h.id);
                 if (error) throw error;
                 await removeOldLowerPlayerScores(h.pinballId, h.initials, h.id, h.score);
@@ -503,13 +509,13 @@
         async function rejectVhs() {
             const h = highscoresDB.find((x) => x.id === vhsId);
             if (!h || !confirm('Highscore wirklich ablehnen und löschen?')) return;
-            if (h.beweisfoto) await db.storage.from('fotos-incoming').remove([h.beweisfoto]);
+            if (h.beweisfoto) await deleteMediaFile(h.beweisfoto, 'highscore');
             await db.from('highscore').delete().eq('id', h.id);
             closeVhs(); showActionToast('Highscore gelöscht.', 'info'); await reloadFeed();
         }
         async function delHs(id, f) {
             if (!confirm('Highscore wirklich löschen?')) return;
-            if (f) await db.storage.from('fotos-incoming').remove([f]);
+            if (f) await deleteMediaFile(f, 'highscore');
             const { error } = await db.from('highscore').delete().eq('id', id);
             if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
             showActionToast('Highscore gelöscht.', 'info'); await reloadFeed();
