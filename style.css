@@ -838,43 +838,50 @@ body.tv-display-mode { overflow: hidden; background: radial-gradient(circle at 5
 }
 
 /* ==========================================================================
- *  ALPHABET-DRAG-BALKEN (BREITE TOUCH-ZONE, INAKTIV DEZENT, OBEN AUSGEBLENDET)
+ *  ALPHABET-DRAG-BALKEN (ALTES SCHLANKES DESIGN + UNSICHTBARE BREITE GREIFZONE)
  *  ========================================================================== */
-.alpha-scrubber-hit {
+.alpha-scrubber {
     position: fixed;
-    right: 0;
+    right: 6px;
     top: 50%;
     transform: translateY(-50%);
     z-index: 880;
-    padding: 10px 6px 10px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 5px 2px;
+    border-radius: 14px;
+    background: rgba(22, 24, 29, 0.78);
+    border: 1px solid var(--gold-b);
+    backdrop-filter: blur(4px);
     user-select: none;
     touch-action: none;
     opacity: 0.42;
     filter: grayscale(75%);
     transition: opacity 0.22s ease, filter 0.22s ease;
 }
-.alpha-scrubber-hit.alpha-hidden {
+/* Unsichtbar erweiterte Touch-/Greifzone nach links, ohne die Leiste optisch zu verbreitern */
+.alpha-scrubber::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    bottom: -8px;
+    right: -6px;
+    left: -22px;
+    background: transparent;
+}
+.alpha-scrubber.alpha-hidden {
     opacity: 0 !important;
     pointer-events: none;
 }
-.alpha-scrubber-hit:hover,
-.alpha-scrubber-hit.scrubbing {
+.alpha-scrubber:hover,
+.alpha-scrubber.scrubbing {
     opacity: 1;
     filter: none;
 }
-.alpha-scrubber {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 6px 4px;
-    border-radius: 16px;
-    background: rgba(22, 24, 29, 0.88);
-    border: 1px solid var(--gold-b);
-    backdrop-filter: blur(5px);
-}
 .alpha-scrubber-item {
-    width: 26px;
-    height: 18px;
+    width: 22px;
+    height: 17px;
     font-size: 10px;
     font-weight: 800;
     color: var(--muted);
@@ -889,7 +896,7 @@ body.tv-display-mode { overflow: hidden; background: radial-gradient(circle at 5
     cursor: pointer;
 }
 .alpha-scrubber-item.no-items {
-    opacity: 0.2;
+    opacity: 0.25;
     cursor: default;
 }
 .alpha-scrubber-item.alpha-active {
@@ -899,7 +906,7 @@ body.tv-display-mode { overflow: hidden; background: radial-gradient(circle at 5
 }
 .alpha-bubble {
     position: fixed;
-    right: 58px;
+    right: 46px;
     top: 50%;
     transform: translateY(-50%);
     width: 58px;
@@ -1054,18 +1061,19 @@ color: #111;
 }
 
 @media (max-width: 680px) {
-    .alpha-scrubber-hit {
-        padding: 10px 4px 10px 22px;
-    }
     .alpha-scrubber {
-        padding: 5px 3px;
+        right: 2px;
+        padding: 3px 1px;
+    }
+    .alpha-scrubber::before {
+        left: -26px;
+        right: -4px;
     }
     .alpha-scrubber-item {
-        width: 28px;
-        height: 17px;
-        font-size: 10px;
+        width: 19px;
+        height: 15px;
+        font-size: 9px;
     }
-    #view-overview { padding-right: 32px; }
     #pinplay-back-to-top {
     right: 20px;
     bottom: 24px;
