@@ -10,22 +10,9 @@
     <div class="tv-topbar">
         <div style="display:flex; align-items:center; gap: 1.5vw;">
             <img src="/logo.png" alt="Pin & Play" style="height: clamp(42px, 5.5vh, 72px); width:auto;">
-            <div>
-                <div style="font-size: clamp(18px, 2.2vw, 36px); font-weight: 900; color: var(--gold-l); letter-spacing: 1px; text-transform: uppercase;">
-                    Hall of Fame — All-Time Highscores
-                </div>
-                <div id="tv-subtitle" style="font-size: clamp(12px, 1.1vw, 20px); color: var(--muted);">
-                    Lade Rekorde...
-                </div>
+            <div style="font-size: clamp(20px, 2.3vw, 38px); font-weight: 900; color: var(--gold-l); letter-spacing: 1px; text-transform: uppercase;">
+                Hall of Fame — All-Time Highscores
             </div>
-        </div>
-        <div style="display:flex; align-items:center; gap: 10px;">
-            <span id="tv-slide-counter" style="font-size: clamp(15px, 1.4vw, 24px); font-weight: 800; color: var(--gold); margin-right: 8px;"></span>
-            <button class="btn-switch" onclick="prevTvSlide()" title="Zurück (←)">◀</button>
-            <button id="tv-pause-btn" class="btn-switch" onclick="toggleTvPause()" title="Pause (Leertaste)">⏸</button>
-            <button class="btn-switch" onclick="nextTvSlide()" title="Weiter (→)">▶</button>
-            <button class="btn-yellow" onclick="toggleTvFullscreen()" title="Vollbild (F)">⛶ Vollbild</button>
-            <button class="btn-nav-util" onclick="window.location.href='/highscores'" title="Beenden">✕</button>
         </div>
     </div>
 
@@ -33,14 +20,17 @@
         <div style="grid-column: 1 / -1; text-align:center; font-size: 28px; color: var(--gold-l);">Lade Hall of Fame...</div>
     </div>
 
-    <!-- LIVE TAGES-QR-CODE UNTEN RECHTS -->
+    <!-- KOMPAKTER LIVE TAGES-QR-CODE UNTEN RECHTS -->
     <div id="tv-qr-card" class="tv-qr-card hidden">
-        <div style="text-align:right; max-width: 15vw;">
-            <div style="font-size: clamp(12px, 1.15vw, 20px); font-weight: 900; color: var(--gold-l); text-transform: uppercase; letter-spacing: 0.6px;">
+        <div style="text-align:right; max-width: 16vw;">
+            <div style="font-size: clamp(13px, 1.2vw, 21px); font-weight: 900; color: var(--gold-l); text-transform: uppercase; letter-spacing: 0.6px;">
                 Tages-Check-In
             </div>
             <div style="font-size: clamp(11px, 0.9vw, 15px); color: var(--muted); line-height: 1.3; margin-top: 3px;">
-                Scannen für Highscores, Defekte &amp; Flipper AN
+                Scannen für Highscores &amp; Flipper AN
+            </div>
+            <div style="font-size: clamp(13px, 1.1vw, 19px); font-weight: 900; color: #fff; letter-spacing: 2px; margin-top: 5px;">
+                <span id="tv-qr-code-text"></span>
             </div>
         </div>
         <div id="tv-qr-canvas" class="tv-qr-canvas"></div>
@@ -63,6 +53,8 @@
         let isPaused = false;
         let timer = null;
         let lastQrToken = '';
+        let currentSlidePinId = null;
+        let currentSlideHash = '';
 
         async function loadTvDailyQr() {
             try {
@@ -72,16 +64,28 @@
                     card.classList.add('hidden');
                     return;
                 }
+                const cleanToken = String(token).trim().toUpperCase();
                 card.classList.remove('hidden');
-                if (token === lastQrToken) return;
-                lastQrToken = token;
+                if (cleanToken === lastQrToken) return;
+                lastQrToken = cleanToken;
 
-                const url = `${window.location.origin}/checkin/${token}`;
+                document.getElementById('tv-qr-code-text').innerText = cleanToken;
+                const url = getCompactCheckinUrl(cleanToken);
                 const box = document.getElementById('tv-qr-canvas');
                 box.innerHTML = '';
-                const size = Math.max(92, Math.min(145, Math.round(window.innerHeight * 0.13)));
-                new QRCode(box, { text: url, width: size, height: size });
+                const size = Math.max(92, Math.min(148, Math.round(window.innerHeight * 0.135)));
+                new QRCode(box, {
+                    text: url,
+                    width: size,
+                    height: size,
+                    correctLevel: QRCode.CorrectLevel.L
+                });
             } catch (e) {}
+        }
+
+        function slideSignature(slide) {
+            if (!slide) return '';
+            return `${slide.pin.id}:` + slide.scores.slice(0, 5).map((s) => `${s.id}-${s.initials}-${s.score}`).join('|');
         }
 
         function buildSlides() {
@@ -92,19 +96,27 @@
             }));
             const nonEmpty = list.filter((x) => x.scores.length > 0);
             tvSlides = nonEmpty.length > 0 ? nonEmpty : list;
-            if (idx >= tvSlides.length) idx = 0;
+
+            if (currentSlidePinId !== null) {
+                const foundIdx = tvSlides.findIndex((s) => s.pin.id === currentSlidePinId);
+                if (foundIdx !== -1) idx = foundIdx;
+                else if (idx >= tvSlides.length) idx = 0;
+            } else if (idx >= tvSlides.length) {
+                idx = 0;
+            }
         }
 
-        function renderSlide() {
+        function renderSlide(animate = true) {
             const stage = document.getElementById('tv-stage');
             if (tvSlides.length === 0) {
                 stage.innerHTML = '<div style="grid-column:1/-1; text-align:center; font-size:28px; color:var(--muted);">Keine Flipper-Daten vorhanden.</div>';
                 return;
             }
 
-            const { pin, scores } = tvSlides[idx];
-            document.getElementById('tv-slide-counter').innerText = `${idx + 1} / ${tvSlides.length}`;
-            document.getElementById('tv-subtitle').innerText = `Live-Anzeige • Wechselt alle ${SLIDE_SECONDS}s • Stand: ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
+            const slide = tvSlides[idx];
+            const { pin, scores } = slide;
+            currentSlidePinId = pin.id;
+            currentSlideHash = slideSignature(slide);
 
             const imgHtml = pin.imgUrl
                 ? `<img src="${pin.imgUrl}" alt="${escHtml(pin.name)}">`
@@ -126,7 +138,7 @@
                         : `<span style="color:var(--muted); font-weight:800; min-width:50px;">#${rank}</span>`;
                     return `
                         <div class="tv-score-row">
-                            <div style="display:flex; align-items:center; gap:1.2vw;">${badge}<strong>${escHtml(getFormattedPlayerDisplay(s.initials, pin.id))}</strong></div>
+                            <div style="display:flex; align-items:center; gap:1.2vw;">${badge}<strong>${escHtml(getFormattedPlayerDisplay(s.initials))}</strong></div>
                             <strong style="color:var(--gold-l); font-variant-numeric:tabular-nums;">${formatScore(s.score)}</strong>
                         </div>`;
                 }).join('');
@@ -136,16 +148,19 @@
                         <div style="font-size: clamp(14px, 1.3vw, 24px); color: var(--gold); font-weight: 800; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 0.6vh;">👑 Grand Champion</div>
                         <div style="font-size: clamp(32px, 4.4vw, 76px); font-weight: 900; color: var(--gold-l); line-height: 1.08; font-variant-numeric: tabular-nums;">${formatScore(gc.score)}</div>
                         <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top: 1.2vh; flex-wrap:wrap; gap:10px;">
-                            <span style="font-size: clamp(22px, 2.5vw, 44px); font-weight: 800; color: #fff;">${escHtml(getFormattedPlayerDisplay(gc.initials, pin.id))}</span>
+                            <span style="font-size: clamp(22px, 2.5vw, 44px); font-weight: 800; color: #fff;">${escHtml(getFormattedPlayerDisplay(gc.initials))}</span>
                             <span style="font-size: clamp(13px, 1.2vw, 22px); color: var(--muted);">am ${new Date(gc.date).toLocaleDateString('de-DE')}</span>
                         </div>
                     </div>
                     <div>${runnerUps}</div>`;
             }
 
-            stage.style.animation = 'none';
-            stage.offsetHeight;
-            stage.style.animation = '';
+            if (animate) {
+                stage.style.animation = 'none';
+                stage.offsetHeight;
+                stage.style.animation = '';
+            }
+
             stage.innerHTML = `
                 <div>
                     <div class="tv-machine-photo">${imgHtml}</div>
@@ -158,7 +173,8 @@
                     <h1 style="margin: 0 0 2vh 0; font-size: clamp(30px, 3.8vw, 66px); color: #fff; line-height: 1.1; border-bottom: 2px solid var(--gold-b); padding-bottom: 1.2vh;">${escHtml(pin.name)}</h1>
                     ${rightHtml}
                 </div>`;
-            restartProgress();
+
+            if (animate) restartProgress();
         }
 
         function restartProgress() {
@@ -174,14 +190,17 @@
         function scheduleNext() {
             if (timer) clearTimeout(timer);
             if (isPaused || tvSlides.length <= 1) return;
-            timer = setTimeout(() => { idx = (idx + 1) % tvSlides.length; renderSlide(); scheduleNext(); }, SLIDE_MS);
+            timer = setTimeout(() => {
+                idx = (idx + 1) % tvSlides.length;
+                renderSlide(true);
+                scheduleNext();
+            }, SLIDE_MS);
         }
 
-        function nextTvSlide() { if (!tvSlides.length) return; idx = (idx + 1) % tvSlides.length; renderSlide(); scheduleNext(); }
-        function prevTvSlide() { if (!tvSlides.length) return; idx = (idx - 1 + tvSlides.length) % tvSlides.length; renderSlide(); scheduleNext(); }
+        function nextTvSlide() { if (!tvSlides.length) return; idx = (idx + 1) % tvSlides.length; renderSlide(true); scheduleNext(); }
+        function prevTvSlide() { if (!tvSlides.length) return; idx = (idx - 1 + tvSlides.length) % tvSlides.length; renderSlide(true); scheduleNext(); }
         function toggleTvPause() {
             isPaused = !isPaused;
-            document.getElementById('tv-pause-btn').innerText = isPaused ? '▶' : '⏸';
             if (isPaused && timer) clearTimeout(timer);
             restartProgress();
             if (!isPaused) scheduleNext();
@@ -191,6 +210,25 @@
             else document.exitFullscreen?.().catch(() => {});
         }
 
+        async function refreshTvDataSilently() {
+            try {
+                await loadAllDatabaseData();
+                const prevLen = tvSlides.length;
+                buildSlides();
+                if (tvSlides.length === 0) return;
+
+                const cur = tvSlides[idx];
+                const nextHash = slideSignature(cur);
+                if (prevLen === 0 || nextHash !== currentSlideHash) {
+                    renderSlide(false);
+                }
+                if (prevLen <= 1 && tvSlides.length > 1) {
+                    scheduleNext();
+                }
+            } catch (e) {}
+        }
+
+        // Unsichtbare Tastatur-Steuerung für Techniker vor Ort
         window.addEventListener('keydown', (e) => {
             if (e.key === 'ArrowRight') nextTvSlide();
             else if (e.key === 'ArrowLeft') prevTvSlide();
@@ -201,15 +239,15 @@
         window.addEventListener('DOMContentLoaded', async () => {
             await loadAllDatabaseData();
             buildSlides();
-            renderSlide();
+            renderSlide(true);
             scheduleNext();
             loadTvDailyQr();
             navigator.wakeLock?.request('screen').catch(() => {});
 
-            setInterval(async () => {
-                try { await loadAllDatabaseData(); buildSlides(); } catch (e) {}
-            }, 60 * 1000);
-            setInterval(loadTvDailyQr, 15 * 60 * 1000);
+            // Automatische Rekord-Aktualisierung alle 20 Sekunden (kein Reload mehr nötig)
+            setInterval(refreshTvDataSilently, 20 * 1000);
+            // Automatische Tages-QR-Prüfung alle 5 Minuten
+            setInterval(loadTvDailyQr, 5 * 60 * 1000);
         });
     </script>
 </body>

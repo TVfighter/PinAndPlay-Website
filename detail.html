@@ -15,40 +15,129 @@
 
         <div class="detail-header">
             <div class="detail-header-left">
-                <button class="btn-back" onclick="goBackFromDetail()" title="Zurück">←</button>
+                <a id="detail-back-link" href="/" class="btn-back" onclick="goBackFromDetail(event)" title="Zurück">←</a>
                 <div>
                     <h2 id="detail-title" style="margin: 0;">Lade Flipper...</h2>
                     <span id="detail-loaner-badge" class="badge-loaner hidden" style="margin-top: 4px;">Leihgabe (Fremdeigentum)</span>
                 </div>
             </div>
             <div class="detail-header-actions">
+                <!-- NORMALE HEADER-AKTIONEN -->
                 <span id="detail-inactive-badge" class="badge-inactive-warn hidden">Derzeit außer Betrieb</span>
                 <button class="btn-power" id="detail-power" onclick="handlePowerClick()">ON</button>
                 <button class="btn-status-tech hidden" id="detail-status-btn" onclick="toggleMachineStatus()" title="Zwischen Spielbereit und Wartung umschalten">Status: Spielbereit</button>
-                <a id="detail-manual-btn" class="btn-yellow hidden" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">Manual (PDF)</a>
+                <a id="detail-manual-btn" class="btn-yellow hidden" target="_blank" rel="noopener noreferrer">Manual (PDF)</a>
+                <button class="btn-yellow hidden" id="detail-edit-btn" onclick="enterInlineEditMode()">✏️ Editieren</button>
                 <button class="btn-yellow hidden" id="detail-tech-toggle" onclick="toggleTechSubview()">Technik-Ansicht</button>
-                <button class="btn-report" id="detail-report-btn" onclick="openReportForm()">Defekt melden</button>
+                <a id="detail-report-btn" href="#" class="btn-report" onclick="handleReportLinkClick(event)">Defekt melden</a>
+
+                <!-- INLINE-EDITIERMODUS AKTIONEN -->
+                <button id="ie-save-btn" class="btn-green hidden" onclick="saveInlineEdit()">✓ Speichern</button>
+                <button id="ie-cancel-btn" class="btn-report hidden" onclick="cancelInlineEdit()">✕ Abbrechen</button>
             </div>
         </div>
 
         <div class="detail-top-section">
             <div class="detail-left">
                 <div class="placeholder-img-large" id="detail-img-box"></div>
+                <!-- INLINE FOTO-UPLOAD (NUR IM EDIT-MODUS SICHTBAR) -->
+                <div id="ie-img-controls" class="hidden" style="margin-top:10px; padding:10px 12px; background:var(--elev); border:1px solid var(--border); border-radius:6px;">
+                    <label style="display:block; font-size:13px; color:var(--gold-l); margin-bottom:6px;"><strong>Flipper-Foto tauschen (VPS-Upload)</strong></label>
+                    <input type="file" id="ie-img-file" accept="image/*" onchange="onInlineImgSelected()" style="width:100%; margin:0 0 6px 0; font-size:13px;">
+                    <label id="ie-remove-img-wrap" class="hidden" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#ff7b72; cursor:pointer;">
+                        <input type="checkbox" id="ie-remove-img" onchange="onInlineImgRemoveToggle()" style="width:15px; height:15px; margin:0;"> Aktuelles Foto entfernen
+                    </label>
+                </div>
             </div>
+
             <div class="detail-right">
-                <div class="info-box">
+                <!-- NORMALE INFOBOX MIT KLICKBAREN INFOS & TOP-SCORES-DROPDOWN -->
+                <div id="detail-info-view" class="info-box">
                     <strong>Highscore:</strong> <span id="detail-score"></span>
-                    <button id="detail-add-score-btn" class="btn-add-score" onclick="goToScoreSubmit()" title="Neuen Highscore eintragen">+</button><br>
+                    <button type="button" id="detail-hs-toggle" class="hs-mini-toggle hidden" onclick="toggleMiniHighscores()">Weitere ▾</button>
+                    <a id="detail-add-score-btn" href="/highscores/eintragen" class="btn-add-score" onclick="goToScoreSubmit(event)" title="Neuen Highscore eintragen">+</a>
+                    <div id="detail-hs-mini-list" class="hs-mini-list hidden"></div>
+                    <br>
                     <strong>Baujahr:</strong> <span id="detail-year"></span><br>
                     <strong>Hersteller:</strong> <span id="detail-maker"></span><br>
                     <strong>Designer:</strong> <span id="detail-designer"></span><br>
                     <strong>Produktionsanzahl:</strong> <span id="detail-prod"></span>
+                </div>
+
+                <!-- INLINE-EDITIER-INFOBOX (NUR IM EDIT-MODUS SICHTBAR) -->
+                <div id="detail-info-edit" class="info-box report-form hidden" style="line-height: 1.4;">
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <div style="flex:2; min-width:160px;">
+                            <label style="font-size:12px;"><strong>Name *</strong></label>
+                            <input type="text" id="ie-name" style="margin-bottom:8px; padding:7px 9px;">
+                        </div>
+                        <div style="flex:1; min-width:80px;">
+                            <label style="font-size:12px;"><strong>Kürzel</strong></label>
+                            <input type="text" id="ie-short" maxlength="10" oninput="this.value=this.value.toUpperCase()" style="margin-bottom:8px; padding:7px 9px;">
+                        </div>
+                    </div>
+
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <div style="flex:1; min-width:90px;">
+                            <label style="font-size:12px;"><strong>Baujahr</strong></label>
+                            <input type="text" id="ie-year" style="margin-bottom:8px; padding:7px 9px;">
+                        </div>
+                        <div style="flex:1.4; min-width:120px;">
+                            <label style="font-size:12px;"><strong>Hersteller</strong></label>
+                            <input type="text" id="ie-maker" list="ie-makers-list" style="margin-bottom:8px; padding:7px 9px;">
+                        </div>
+                    </div>
+
+                    <label style="font-size:12px;"><strong>Designer (per Komma trennen)</strong></label>
+                    <input type="text" id="ie-designers" list="ie-designers-list" style="margin-bottom:8px; padding:7px 9px;">
+
+                    <label style="font-size:12px;"><strong>Produktionsanzahl</strong></label>
+                    <input type="text" id="ie-prod" style="margin-bottom:8px; padding:7px 9px;">
+
+                    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+                        <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text); cursor:pointer;">
+                            <input type="checkbox" id="ie-aktiv" style="width:16px; height:16px; margin:0;"> Spielbereit
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text); cursor:pointer;">
+                            <input type="checkbox" id="ie-loaner" style="width:16px; height:16px; margin:0;"> Leihgabe
+                        </label>
+                    </div>
+
+                    <div style="padding:8px 10px; background:var(--card); border:1px solid var(--border); border-radius:5px; margin-bottom:10px;">
+                        <label style="font-size:12px; display:block; margin-bottom:4px;"><strong>Manual (PDF-Upload oder Link)</strong></label>
+                        <input type="file" id="ie-manual-file" accept="application/pdf,.pdf" style="margin:0 0 6px 0; padding:5px; font-size:12px;">
+                        <input type="text" id="ie-manual-url" placeholder="Dateiname oder https://..." style="margin:0 0 5px 0; padding:6px 8px; font-size:12px;">
+                        <label id="ie-remove-manual-wrap" class="hidden" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#ff7b72; cursor:pointer;">
+                            <input type="checkbox" id="ie-remove-manual" style="width:14px; height:14px; margin:0;"> Manual entfernen
+                        </label>
+                    </div>
+
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <div style="width:105px;">
+                            <label style="font-size:11px;"><strong>HS-Zeichen</strong></label>
+                            <input type="number" id="ie-hs-len" min="0" max="20" style="margin:0; padding:5px 7px; font-size:13px;">
+                        </div>
+                        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text); cursor:pointer; margin-top:14px;">
+                            <input type="checkbox" id="ie-hs-num" style="width:15px; height:15px; margin:0;"> 0–9
+                        </label>
+                        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text); cursor:pointer; margin-top:14px;">
+                            <input type="checkbox" id="ie-hs-spec" style="width:15px; height:15px; margin:0;"> Sonderz.
+                        </label>
+                    </div>
                 </div>
             </div>
         </div>
 
         <!-- UNTERER BEREICH A: USER-ANSICHT (GEORGS TEXT) -->
         <div id="detail-desc" class="georg-text-container"></div>
+
+        <!-- UNTERER BEREICH EDIT: GEORGS TEXT DIREKT AN ORIGINAL-POSITION EDITIEREN -->
+        <div id="detail-inline-georg-wrap" class="hidden" style="margin-top: 20px;">
+            <label for="ie-desc" style="display:block; font-weight:bold; color:var(--gold-l); margin-bottom:8px;">
+                Beschreibungstext (User-Ansicht / Georgs Text):
+            </label>
+            <textarea id="ie-desc" class="inline-georg-editor" placeholder="Beschreibungstext des Flippers..."></textarea>
+        </div>
 
         <!-- UNTERER BEREICH B: TECHNIK-ANSICHT -->
         <div id="detail-tech-section" class="hidden" style="margin-top: 26px;">
@@ -106,6 +195,18 @@
             </div>
         </div>
         <div class="report-form">
+            <!-- PRIORITÄT & NOTIZ FÜR ACCOUNTS MIT AUTO-VERIFY / TECHNIK-RECHT -->
+            <div id="report-tech-fields" class="hidden" style="background:var(--elev); border:1px solid var(--gold-b); border-radius:6px; padding:12px; margin-bottom:14px;">
+                <label><strong>Priorität (Meldung wird direkt verifiziert)</strong></label>
+                <select id="report-prio" style="margin-bottom:10px;">
+                    <option value="1">Prio 1 — Hoch (Unspielbar / Abgeschaltet)</option>
+                    <option value="2" selected>Prio 2 — Mittel (Spielspaß negativ)</option>
+                    <option value="3">Prio 3 — Niedrig (Kaum spürbar / Kosmetisch)</option>
+                </select>
+                <label><strong>Techniker-Notiz (Optional)</strong></label>
+                <textarea id="report-cause" rows="2" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..." style="margin-bottom:0;"></textarea>
+            </div>
+
             <label><strong>Beschreibung des Defekts *</strong></label>
             <textarea id="report-desc" rows="6" placeholder="Bitte beschreibe das Problem am Flipper möglichst genau..."></textarea>
 
@@ -138,7 +239,7 @@
                 <label><strong>Beschreibung *</strong></label>
                 <textarea id="mr-desc" rows="4" placeholder="Sichtbares Problem..."></textarea>
 
-                <label><strong>Technische Ursache (Optional)</strong></label>
+                <label><strong>Techniker-Notiz (Optional)</strong></label>
                 <textarea id="mr-cause" rows="3" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..."></textarea>
 
                 <label><strong id="mr-file-label">Foto vom Defekt (Optional)</strong></label><br>
@@ -203,11 +304,30 @@
         </div>
     </div>
 
+    <datalist id="ie-makers-list">
+        <option value="Williams"></option>
+        <option value="Bally"></option>
+        <option value="Stern Pinball"></option>
+        <option value="Jersey Jack Pinball"></option>
+        <option value="Gottlieb"></option>
+        <option value="Data East"></option>
+        <option value="Sega"></option>
+        <option value="Chicago Gaming"></option>
+        <option value="Spooky Pinball"></option>
+        <option value="Dutch Pinball"></option>
+    </datalist>
+    <datalist id="ie-designers-list"></datalist>
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/app.js"></script>
     <script>
+        const PENDING_FILTER_KEY = 'pinplay_pending_filter';
+
         let currentPinball = null;
         let showTechView = false;
+        let isInlineEditMode = false;
+        let inlinePreviewBlobUrl = null;
+        let miniHsExpanded = false;
         let techTab = 'offen';
         let repFilters = { u: true, 1: true, 2: true, 3: true };
         let hsFilters = { unverif: true, verif: true };
@@ -239,19 +359,52 @@
             ]
         };
 
-        function goBackFromDetail() {
+        function goBackFromDetail(event) {
+            if (event && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey)) return;
+            if (event) event.preventDefault();
             navigateBackTo(getNavOrigin('/'));
         }
 
-        function goToScoreSubmit() {
-            if (!currentPinball || !ensureWritePermission()) return;
+        function setFilterForIndex(query) {
+            try {
+                localStorage.setItem(PENDING_FILTER_KEY, JSON.stringify({ q: String(query || '').trim(), ts: Date.now() }));
+            } catch (e) {}
+        }
+
+        function makeInfoFilterLink(value, titlePrefix) {
+            const clean = String(value || '').trim();
+            if (!clean || clean === '-' || clean === 'Unbekannt') return escHtml(clean || '-');
+            const jsArg = escJsArg(clean);
+            return `<a href="/" class="info-filter-link" title="${escHtml(titlePrefix)}: Nach „${escHtml(clean)}“ filtern" onmousedown="setFilterForIndex('${jsArg}')" onclick="setFilterForIndex('${jsArg}')">${escHtml(clean)}</a>`;
+        }
+
+        function toggleMiniHighscores() {
+            miniHsExpanded = !miniHsExpanded;
+            document.getElementById('detail-hs-mini-list').classList.toggle('hidden', !miniHsExpanded);
+            const btn = document.getElementById('detail-hs-toggle');
+            if (btn) btn.innerText = miniHsExpanded ? 'Weitere ▲' : 'Weitere ▾';
+        }
+
+        function goToScoreSubmit(event) {
+            if (event && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey)) return;
+            if (event) event.preventDefault();
+            if (!currentPinball) return;
+            const target = `/highscores/eintragen/${currentPinball.id}`;
+            if (!ensureWritePermission({ type: 'navigate', returnUrl: target, label: `Highscore für „${currentPinball.name}“ eintragen` })) return;
             saveCurrentScrollPos();
             setNavOrigin(window.location.pathname);
-            window.location.href = `/highscores/eintragen/${currentPinball.id}`;
+            window.location.href = target;
+        }
+
+        function handleReportLinkClick(event) {
+            if (event && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey)) return;
+            if (event) event.preventDefault();
+            openReportForm();
         }
 
         function toggleTechSubview() {
             if (!hasPinballTechViewAccess() || !currentPinball) return;
+            if (isInlineEditMode) cancelInlineEdit();
             showTechView = !showTechView;
             window.history.replaceState({}, '', getFlipperUrl(currentPinball.id, showTechView));
             renderPage();
@@ -275,27 +428,256 @@
             showActionToast(next ? '✓ Als Leihgabe markiert.' : 'Als Pin&Play-Eigentum markiert.', 'info');
         }
 
+        // --- INLINE-EDITIERMODUS (INKL. GEORGS TEXT AN ORIGINALSTELLE & CANCEL) ---
+
+        function enterInlineEditMode() {
+            if (!currentPinball || !hasPerm('manage_flippers')) return;
+            isInlineEditMode = true;
+
+            document.getElementById('ie-designers-list').innerHTML = designersDB
+                .map((d) => `<option value="${escHtml(d.name)}"></option>`).join('');
+
+            document.getElementById('ie-name').value = currentPinball.name || '';
+            document.getElementById('ie-short').value = currentPinball.short || '';
+            document.getElementById('ie-year').value = currentPinball.year === '-' ? '' : currentPinball.year;
+            document.getElementById('ie-maker').value = currentPinball.maker === '-' ? '' : currentPinball.maker;
+            document.getElementById('ie-designers').value = currentPinball.designer === 'Unbekannt' ? '' : currentPinball.designer;
+            document.getElementById('ie-prod').value = currentPinball.prod === '-' ? '' : currentPinball.prod;
+            document.getElementById('ie-aktiv').checked = currentPinball.isAktiv;
+            document.getElementById('ie-loaner').checked = currentPinball.isLoaner;
+            document.getElementById('ie-manual-url').value = currentPinball.manual || '';
+            document.getElementById('ie-manual-file').value = '';
+            document.getElementById('ie-remove-manual').checked = false;
+            document.getElementById('ie-remove-manual-wrap').classList.toggle('hidden', !currentPinball.manual);
+            document.getElementById('ie-hs-len').value = String(currentPinball.hsMaxLength ?? 3);
+            document.getElementById('ie-hs-num').checked = currentPinball.hsAllowNumbers;
+            document.getElementById('ie-hs-spec').checked = currentPinball.hsAllowSpecial;
+            document.getElementById('ie-desc').value = currentPinball.desc || '';
+
+            document.getElementById('ie-img-file').value = '';
+            document.getElementById('ie-remove-img').checked = false;
+            document.getElementById('ie-remove-img-wrap').classList.toggle('hidden', !currentPinball.imgUrl);
+
+            renderPage();
+        }
+
+        function onInlineImgSelected() {
+            const file = document.getElementById('ie-img-file').files[0];
+            if (inlinePreviewBlobUrl) { URL.revokeObjectURL(inlinePreviewBlobUrl); inlinePreviewBlobUrl = null; }
+            if (file) {
+                document.getElementById('ie-remove-img').checked = false;
+                inlinePreviewBlobUrl = URL.createObjectURL(file);
+                document.getElementById('detail-img-box').innerHTML = `<img src="${inlinePreviewBlobUrl}" alt="Vorschau">`;
+            }
+        }
+
+        function onInlineImgRemoveToggle() {
+            const remove = document.getElementById('ie-remove-img').checked;
+            if (remove) {
+                document.getElementById('ie-img-file').value = '';
+                if (inlinePreviewBlobUrl) { URL.revokeObjectURL(inlinePreviewBlobUrl); inlinePreviewBlobUrl = null; }
+                document.getElementById('detail-img-box').innerHTML = '<span style="color:var(--muted); font-size:14px;">Foto wird beim Speichern entfernt</span>';
+            } else if (currentPinball?.imgUrl) {
+                document.getElementById('detail-img-box').innerHTML = `<img src="${currentPinball.imgUrl}" alt="${escHtml(currentPinball.name)}">`;
+            }
+        }
+
+        function cancelInlineEdit() {
+            isInlineEditMode = false;
+            if (inlinePreviewBlobUrl) { URL.revokeObjectURL(inlinePreviewBlobUrl); inlinePreviewBlobUrl = null; }
+            document.getElementById('ie-img-file').value = '';
+            document.getElementById('ie-manual-file').value = '';
+            renderPage();
+            showActionToast('Änderungen verworfen.', 'info');
+        }
+
+        async function saveInlineEdit() {
+            if (!currentPinball || !hasPerm('manage_flippers')) return;
+            const name = document.getElementById('ie-name').value.trim();
+            if (!name) { showActionToast('Bitte gib einen Flippernamen ein!', 'error'); return; }
+
+            const imgFile = document.getElementById('ie-img-file').files[0];
+            const manualFile = document.getElementById('ie-manual-file').files[0];
+            const removeImg = document.getElementById('ie-remove-img').checked;
+            const removeManual = document.getElementById('ie-remove-manual').checked;
+
+            const btn = document.getElementById('ie-save-btn');
+            btn.disabled = true; btn.classList.add('btn-busy');
+            btn.innerText = (imgFile || manualFile) ? '⏳ Lade hoch & speichere...' : '⏳ Speichere...';
+
+            try {
+                const designerNames = document.getElementById('ie-designers').value
+                    .split(',').map((s) => s.trim()).filter(Boolean);
+                let designerIds = [];
+                if (designerNames.length > 0) {
+                    const { data: dIds, error: dErr } = await db.rpc('ensure_designers', { p_names: designerNames });
+                    if (dErr) throw dErr;
+                    designerIds = dIds || [];
+                }
+
+                let bildVal = currentPinball.rawImg || '';
+                if (imgFile) {
+                    const up = await uploadMediaFile('flipper', imgFile);
+                    if (currentPinball.rawImg && currentPinball.rawImg !== up.filename) {
+                        await deleteMediaFile(currentPinball.rawImg, 'flipper');
+                    }
+                    bildVal = up.filename;
+                } else if (removeImg && currentPinball.rawImg) {
+                    await deleteMediaFile(currentPinball.rawImg, 'flipper');
+                    bildVal = '';
+                }
+
+                let manualVal = document.getElementById('ie-manual-url').value.trim();
+                if (manualFile) {
+                    const upM = await uploadMediaFile('manuals', manualFile);
+                    if (currentPinball.manual && currentPinball.manual !== upM.filename) {
+                        await deleteMediaFile(currentPinball.manual, 'manuals');
+                    }
+                    manualVal = upM.filename;
+                } else if (removeManual) {
+                    if (currentPinball.manual) await deleteMediaFile(currentPinball.manual, 'manuals');
+                    manualVal = '';
+                }
+
+                const hsLenRaw = parseInt(document.getElementById('ie-hs-len').value, 10);
+                const payload = {
+                    name,
+                    abbreviation: document.getElementById('ie-short').value.trim().toUpperCase() || name.substring(0, 3).toUpperCase(),
+                    'manufacture year': document.getElementById('ie-year').value.trim(),
+                    manufacturer: document.getElementById('ie-maker').value.trim(),
+                    production: document.getElementById('ie-prod').value.trim(),
+                    designer_id: designerIds,
+                    aktiv: document.getElementById('ie-aktiv').checked,
+                    is_loaner: document.getElementById('ie-loaner').checked,
+                    'georgs text': document.getElementById('ie-desc').value,
+                    bild: bildVal,
+                    manual: manualVal,
+                    hs_max_length: (!isNaN(hsLenRaw) && hsLenRaw >= 0) ? hsLenRaw : 3,
+                    hs_allow_numbers: document.getElementById('ie-hs-num').checked,
+                    hs_allow_special: document.getElementById('ie-hs-spec').checked
+                };
+
+                const { error } = await db.from('flipper').update(payload).eq('id', currentPinball.id);
+                if (error) throw error;
+
+                if (inlinePreviewBlobUrl) { URL.revokeObjectURL(inlinePreviewBlobUrl); inlinePreviewBlobUrl = null; }
+                isInlineEditMode = false;
+                showActionToast(`✓ „${name}“ gespeichert!`, 'success');
+                await reloadMachine();
+            } catch (err) {
+                showActionToast('Fehler beim Speichern: ' + err.message, 'error', 5000);
+            } finally {
+                btn.disabled = false; btn.classList.remove('btn-busy'); btn.innerText = '✓ Speichern';
+            }
+        }
+
+        // --- RENDERING ---
+
+        function renderDetailInfoBox() {
+            const p = currentPinball;
+            document.getElementById('detail-title').innerText = p.name;
+            document.getElementById('detail-score').innerText = p.score;
+            document.getElementById('detail-year').innerHTML = makeInfoFilterLink(p.year, 'Baujahr');
+            document.getElementById('detail-maker').innerHTML = makeInfoFilterLink(p.maker, 'Hersteller');
+            document.getElementById('detail-prod').innerHTML = makeInfoFilterLink(p.prod, 'Produktion');
+
+            const dList = (Array.isArray(p.designerList) && p.designerList.length > 0)
+                ? p.designerList
+                : String(p.designer || '').split(',').map((s) => s.trim()).filter(Boolean);
+            document.getElementById('detail-designer').innerHTML = dList.length > 0 && dList[0] !== 'Unbekannt'
+                ? dList.map((d) => makeInfoFilterLink(d, 'Designer')).join(', ')
+                : 'Unbekannt';
+
+            // Weitere Plätze Dropdown nach dem Grand Champion (#2 bis #6)
+            const verified = highscoresDB
+                .filter((h) => h.pinballId === p.id && h.verifiziert)
+                .sort((a, b) => b.score - a.score);
+            const runnerUps = verified.slice(1, 6);
+            const toggleBtn = document.getElementById('detail-hs-toggle');
+            const miniList = document.getElementById('detail-hs-mini-list');
+
+            if (runnerUps.length > 0) {
+                toggleBtn.classList.remove('hidden');
+                toggleBtn.innerText = miniHsExpanded ? 'Weitere ▲' : 'Weitere ▾';
+                miniList.classList.toggle('hidden', !miniHsExpanded);
+                miniList.innerHTML = runnerUps.map((entry, idx) => {
+                    const rank = idx + 2;
+                    const rankHtml = rank <= 3
+                        ? `<span class="rank-badge rank-${rank}" style="min-width:24px; height:20px; font-size:11px;">${rank}.</span>`
+                        : `<strong style="color:var(--muted); min-width:24px; display:inline-block; text-align:center;">${rank}.</strong>`;
+                    return `
+                        <div class="hs-mini-row">
+                            <div style="display:flex; align-items:center; gap:7px;">
+                                ${rankHtml}
+                                <strong>${escHtml(getFormattedPlayerDisplay(entry.initials))}</strong>
+                            </div>
+                            <strong style="color:var(--gold-l); font-variant-numeric:tabular-nums;">${formatScore(entry.score)}</strong>
+                        </div>`;
+                }).join('') + `<div style="text-align:right; margin-top:6px;"><a href="/highscores" class="info-filter-link" style="font-size:12px;">Alle Highscores →</a></div>`;
+            } else {
+                miniHsExpanded = false;
+                toggleBtn.classList.add('hidden');
+                miniList.classList.add('hidden');
+            }
+
+            const imgBox = document.getElementById('detail-img-box');
+            if (!isInlineEditMode) {
+                const html = p.imgUrl ? `<img src="${p.imgUrl}" alt="${escHtml(p.name)}">` : '';
+                if (imgBox.innerHTML !== html) imgBox.innerHTML = html;
+            }
+        }
+
         function renderPage() {
             if (!currentPinball) return;
             const canTechView = hasPinballTechViewAccess();
             if (!canTechView) showTechView = false;
+            if (!hasPerm('manage_flippers')) isInlineEditMode = false;
 
             document.getElementById('detail-closed-banner').innerHTML = getClosedBannerHtml();
             document.title = `Pin&Play - ${currentPinball.name}`;
-            populatePinballInfoBox(currentPinball, 'detail');
+            document.getElementById('detail-back-link').href = getNavOrigin('/');
+            document.getElementById('detail-add-score-btn').href = `/highscores/eintragen/${currentPinball.id}`;
+            document.getElementById('detail-report-btn').href = `/F/${currentPinball.id}/melden`;
             document.getElementById('report-pin-name').innerText = currentPinball.name;
             document.getElementById('detail-desc').innerText = currentPinball.desc || 'Keine Beschreibung hinterlegt.';
 
+            renderDetailInfoBox();
+
             const canPwr = hasPerm('power_off');
-            const canLoanerEdit = canPwr || hasPerm('manage_parts') || hasPerm('manage_flippers');
+            const canEditPin = hasPerm('manage_flippers');
+            const canLoanerEdit = canPwr || hasPerm('manage_parts') || canEditPin;
+
             const pwrBtn = document.getElementById('detail-power');
             const statusBtn = document.getElementById('detail-status-btn');
             const manualBtn = document.getElementById('detail-manual-btn');
+            const editBtn = document.getElementById('detail-edit-btn');
             const techToggle = document.getElementById('detail-tech-toggle');
             const repBtn = document.getElementById('detail-report-btn');
             const addHsBtn = document.getElementById('detail-add-score-btn');
             const inactBadge = document.getElementById('detail-inactive-badge');
             const loanerBadge = document.getElementById('detail-loaner-badge');
+
+            // Inline-Edit-Steuerelemente vs. Normal-Steuerelemente
+            document.getElementById('ie-save-btn').classList.toggle('hidden', !isInlineEditMode);
+            document.getElementById('ie-cancel-btn').classList.toggle('hidden', !isInlineEditMode);
+            document.getElementById('ie-img-controls').classList.toggle('hidden', !isInlineEditMode);
+            document.getElementById('detail-info-view').classList.toggle('hidden', isInlineEditMode);
+            document.getElementById('detail-info-edit').classList.toggle('hidden', !isInlineEditMode);
+            document.getElementById('detail-inline-georg-wrap').classList.toggle('hidden', !isInlineEditMode);
+
+            if (isInlineEditMode) {
+                inactBadge.classList.add('hidden');
+                loanerBadge.classList.add('hidden');
+                pwrBtn.style.display = 'none';
+                statusBtn.classList.add('hidden');
+                manualBtn.classList.add('hidden');
+                editBtn.classList.add('hidden');
+                techToggle.classList.add('hidden');
+                repBtn.style.display = 'none';
+                document.getElementById('detail-desc').classList.add('hidden');
+                document.getElementById('detail-tech-section').classList.add('hidden');
+                return;
+            }
 
             inactBadge.classList.toggle('hidden', currentPinball.isAktiv || canPwr);
             loanerBadge.classList.toggle('hidden', !(currentPinball.isLoaner && hasAnyTechCenterAccess()));
@@ -326,6 +708,9 @@
                 }
             }
 
+            // Edit-Knopf in der Techniker-Flipperansicht bei entsprechender Berechtigung
+            editBtn.classList.toggle('hidden', !(showTechView && canEditPin));
+
             if (canTechView) {
                 techToggle.classList.remove('hidden');
                 techToggle.innerText = showTechView ? 'User-Ansicht' : 'Technik-Ansicht';
@@ -339,7 +724,7 @@
             loanerBtn.style.borderColor = currentPinball.isLoaner ? '#a855f7' : 'var(--border-l)';
             loanerBtn.style.color = currentPinball.isLoaner ? '#d8b4fe' : 'var(--text)';
 
-            repBtn.style.display = (currentPinball.isAktiv || hasPerm('manage_reports')) ? 'inline-block' : 'none';
+            repBtn.style.display = (currentPinball.isAktiv || hasPerm('manage_reports')) ? 'inline-flex' : 'none';
             addHsBtn.style.display = (currentPinball.isAktiv || hasPerm('verify_highscores')) ? 'inline-flex' : 'none';
 
             document.getElementById('detail-desc').classList.toggle('hidden', showTechView);
@@ -371,14 +756,24 @@
             showActionToast(`✓ Status auf „${currentPinball.status}“ geändert!`, 'success');
         }
 
-        // --- USER DEFEKT MELDEN ---
+        // --- USER DEFEKT MELDEN (INKL. PRIO FÜR AUTO-VERIFY / TECHNIKER) ---
 
         function openReportForm() {
-            if (!currentPinball || !ensureWritePermission()) return;
+            if (!currentPinball) return;
+            if (!ensureWritePermission({
+                type: 'navigate',
+                returnUrl: `/F/${currentPinball.id}/melden`,
+                label: `Defekt für „${currentPinball.name}“ melden`
+            })) return;
+
             if (!hasPerm('manage_reports') && !currentPinball.isAktiv) {
                 showActionToast('Inaktive Flipper können derzeit nicht gemeldet werden.', 'error');
                 return;
             }
+
+            const canSetPrio = hasPerm('auto_verify_reports') || hasPerm('manage_reports');
+            document.getElementById('report-tech-fields').classList.toggle('hidden', !canSetPrio);
+
             document.getElementById('view-detail').classList.add('hidden');
             document.getElementById('view-report').classList.remove('hidden');
             window.history.replaceState({}, '', `/F/${currentPinball.id}/melden`);
@@ -392,7 +787,13 @@
         }
 
         async function submitUserDefect() {
-            if (isSubmittingDefect || !currentPinball || !ensureWritePermission()) return;
+            if (isSubmittingDefect || !currentPinball) return;
+            if (!ensureWritePermission({
+                type: 'navigate',
+                returnUrl: `/F/${currentPinball.id}/melden`,
+                label: `Defekt für „${currentPinball.name}“ melden`
+            })) return;
+
             const desc = document.getElementById('report-desc').value.trim();
             const email = document.getElementById('report-email').value.trim();
             const file = document.getElementById('report-file').files[0];
@@ -401,6 +802,10 @@
 
             if (!desc) { showActionToast('Bitte gib eine Beschreibung ein!', 'error'); return; }
 
+            const autoVerify = hasPerm('auto_verify_reports') || hasPerm('manage_reports');
+            const prioVal = autoVerify ? parseInt(document.getElementById('report-prio').value, 10) : null;
+            const causeVal = autoVerify ? document.getElementById('report-cause').value.trim() : '';
+
             isSubmittingDefect = true;
             btn.disabled = true; btn.classList.add('btn-busy');
             btn.innerText = file ? '⏳ Komprimiere Foto & sende...' : '⏳ Sende Meldung...';
@@ -408,11 +813,11 @@
 
             try {
                 const fotoUrl = await uploadIncomingPhoto('reports', file);
-                const autoVerify = hasPerm('auto_verify_reports');
                 const { error } = await db.from('reports').insert([{
                     flipper_id: currentPinball.id,
                     meldung: desc,
-                    intensitaet: null,
+                    ursache: causeVal,
+                    intensitaet: prioVal,
                     status: 'offen',
                     email,
                     verifiziert: autoVerify,
@@ -423,11 +828,12 @@
 
                 await reloadMachine();
                 btn.classList.remove('btn-busy');
-                btn.innerText = autoVerify ? '✓ Direkt verifiziert gemeldet!' : '✓ Defekt gemeldet!';
+                btn.innerText = autoVerify ? `✓ Direkt verifiziert (Prio ${prioVal}) gemeldet!` : '✓ Defekt gemeldet!';
                 st.style.color = '#3fb950'; st.innerText = btn.innerText;
-                showActionToast(autoVerify ? '✓ Defekt direkt verifiziert eingetragen!' : '✓ Defekt erfolgreich gemeldet!', 'success');
+                showActionToast(btn.innerText, 'success');
 
                 document.getElementById('report-desc').value = '';
+                document.getElementById('report-cause').value = '';
                 document.getElementById('report-email').value = '';
                 document.getElementById('report-file').value = '';
                 setTimeout(() => {
@@ -568,7 +974,7 @@
                             <strong style="font-size:19px; color:var(--gold-l); margin-left:6px;">${formatEuro(pinBucket.total)}</strong><br>
                             <span style="font-size:12px; color:var(--muted);">${ownerNote}</span>
                         </div>
-                        <a href="/lager/ausgaben" class="btn-yellow" style="text-decoration:none;">Alle Flipper-Ausgaben ↗</a>
+                        <a href="/lager/ausgaben" class="btn-yellow">Alle Flipper-Ausgaben ↗</a>
                     </div>
                     ${rowsHtml}`;
                 return;
@@ -599,7 +1005,7 @@
                             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                                 <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
                                     ${h.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">Unverifiziert</span>'}
-                                    <strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(h.initials, currentPinball.id))}</strong>
+                                    <strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(h.initials))}</strong>
                                     — <strong style="font-size:16px;">${formatScore(h.score)} Punkte</strong>
                                     <span style="color:var(--muted); font-size:13px;">(${new Date(h.date).toLocaleDateString('de-DE')})</span>
                                 </div>
@@ -655,7 +1061,7 @@
                     if (r.status === 'offen') acts += `<button class="btn-green" onclick="openResolveModal(${r.id})">Behoben</button>`;
                 }
                 if (hasPerm('request_parts') && r.status === 'offen') {
-                    acts += `<button class="btn-yellow" onclick="window.location.href='/lager/anfordern/${currentPinball.id}/${r.id}'">+ Ersatzteil</button>`;
+                    acts += `<a href="/lager/anfordern/${currentPinball.id}/${r.id}" class="btn-yellow">+ Ersatzteil</a>`;
                 }
                 if (canManageRep) acts += `<button class="btn-report" onclick="deleteReport(${r.id}, '${safeF1}', '${safeF2}')">Löschen</button>`;
 
@@ -665,13 +1071,14 @@
                             <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                                 <span class="badge-prio badge-prio-${r.prio}">${pLabel}</span>
                                 ${r.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
+                                ${r.createdByName ? `<span class="perm-tag-pill" style="color:var(--gold-l);">👤 ${escHtml(r.createdByName)}</span>` : ''}
                                 ${r.mergeCount >= 2 ? `<span class="badge-merged">🔗 ${r.mergeCount} Meldungen</span>` : ''}
                                 ${r.status === 'behoben' ? `<span class="badge-resolved">Behoben am ${formatDateTime(r.behobenAm || r.date)}</span>` : ''}
                             </div>
                             <span style="color:var(--muted); font-size:13px;">Gemeldet am ${formatDateTime(r.date)}</span>
                         </div>
                         <div class="report-body-text">${escHtml(r.text)}</div>
-                        ${r.ursache ? `<div class="report-cause-box"><strong>Ursache:</strong><br>${escHtml(r.ursache)}</div>` : ''}
+                        ${r.ursache ? `<div class="report-cause-box"><strong>Techniker-Notiz:</strong><br>${escHtml(r.ursache)}</div>` : ''}
                         ${(r.status === 'behoben' && r.loesungsweg) ? `<div class="report-solution-box"><strong>Lösungsweg:</strong><br>${escHtml(r.loesungsweg)}</div>` : ''}
                         ${r.email ? `<div class="report-meta-email">E-Mail: <strong style="color:var(--text);">${escHtml(r.email)}</strong></div>` : ''}
                         <div id="p-def-${r.id}" style="margin:8px 0; display:none;"></div>
@@ -684,7 +1091,7 @@
             }).join('');
         }
 
-        // --- MODALS (ALLE MEDIEN ÜBER VPS-MEDIEN-API) ---
+        // --- MODALS ---
 
         function openReportModal(id) {
             editRepId = id;
@@ -833,7 +1240,7 @@
             if (activeVhsBlobUrl) { URL.revokeObjectURL(activeVhsBlobUrl); activeVhsBlobUrl = null; }
 
             document.getElementById('vhs-summary').innerHTML = `
-                Spieler: <strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(h.initials, currentPinball.id))}</strong><br>
+                Spieler: <strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(h.initials))}</strong><br>
                 Punkte: <strong style="font-size:18px; color:#7ee787;">${formatScore(h.score)} Punkte</strong><br>
                 Datum: <span style="color:var(--muted); font-size:13px;">${formatDateTime(h.date)}</span>`;
             const box = document.getElementById('vhs-photo');
@@ -910,6 +1317,7 @@
             const subMode = (segs[2] || '').toLowerCase();
 
             await initSharedApp(() => {
+                if (isInlineEditMode) return;
                 currentPinball = pinballs.find((p) => p.id === pinId);
                 if (currentPinball) renderPage();
             });

@@ -172,12 +172,11 @@
         let editingFlipperId = null;
         let visibleTechPins = [];
 
-        function openFlipperTech(pinId, tab = 'offen') {
-            saveCurrentScrollPos();
-            setNavOrigin('/technik');
-            sessionStorage.setItem('pinplay_detail_tab', tab);
-            window.location.href = getFlipperUrl(pinId, hasPinballTechViewAccess());
-        }
+        function prepFlipperTechNav(tab = 'offen') {
+         saveCurrentScrollPos();
+         setNavOrigin('/technik');
+         sessionStorage.setItem('pinplay_detail_tab', tab);
+     }
 
         function onTechSearchInput() {
             const val = document.getElementById('tech-search').value;
@@ -223,19 +222,20 @@
         }
 
         function getCountsHtml(pinId) {
-            const open = reportsDB.filter((r) => r.pinballId === pinId && r.status === 'offen');
-            if (open.length === 0) return '<span style="color:var(--muted);">-</span>';
-            const r = open.filter((x) => x.prio === 1).length;
-            const g = open.filter((x) => x.prio === 2).length;
-            const b = open.filter((x) => x.prio === 3).length;
-            const u = open.filter((x) => !x.prio).length;
-            const out = [];
-            if (r) out.push(`<span class="count-r" title="${r}x Prio 1">${r}</span>`);
-            if (g) out.push(`<span class="count-g" title="${g}x Prio 2">${g}</span>`);
-            if (b) out.push(`<span class="count-b" title="${b}x Prio 3">${b}</span>`);
-            if (u) out.push(`<span class="count-u" title="${u}x Unverifiziert">${u}</span>`);
-            return `<div class="meldungen-counts" onclick="openFlipperTech(${pinId}, 'offen')">${out.join('')}</div>`;
-        }
+         const open = reportsDB.filter((r) => r.pinballId === pinId && r.status === 'offen');
+         if (open.length === 0) return '<span style="color:var(--muted);">-</span>';
+         const r = open.filter((x) => x.prio === 1).length;
+         const g = open.filter((x) => x.prio === 2).length;
+         const b = open.filter((x) => x.prio === 3).length;
+         const u = open.filter((x) => !x.prio).length;
+         const out = [];
+         if (r) out.push(`<span class="count-r" title="${r}x Prio 1">${r}</span>`);
+         if (g) out.push(`<span class="count-g" title="${g}x Prio 2">${g}</span>`);
+         if (b) out.push(`<span class="count-b" title="${b}x Prio 3">${b}</span>`);
+         if (u) out.push(`<span class="count-u" title="${u}x Unverifiziert">${u}</span>`);
+         const url = getFlipperUrl(pinId, hasPinballTechViewAccess());
+         return `<a href="${url}" class="meldungen-counts" style="text-decoration:none;" onclick="prepFlipperTechNav('offen')">${out.join('')}</a>`;
+     }
 
         function getReportWeight(pinId) {
             const open = reportsDB.filter((r) => r.pinballId === pinId && r.status === 'offen');
@@ -252,89 +252,92 @@
         }
 
         function renderDashboard() {
-            renderTechSubnav('tech-subnav', 'dashboard');
-            document.getElementById('tech-closed-banner').innerHTML = getClosedBannerHtml();
+         renderTechSubnav('tech-subnav', 'dashboard');
+         document.getElementById('tech-closed-banner').innerHTML = getClosedBannerHtml();
 
-            const canPwr = hasPerm('power_off');
-            const canRep = hasPerm('view_reports');
-            const canEditPins = hasPerm('manage_flippers');
-            if (!canEditPins) isEditMode = false;
+         const canPwr = hasPerm('power_off');
+         const canRep = hasPerm('view_reports');
+         const canEditPins = hasPerm('manage_flippers');
+         if (!canEditPins) isEditMode = false;
 
-            const editBtn = document.getElementById('toggle-edit-btn');
-            editBtn.classList.toggle('hidden', !canEditPins);
-            editBtn.innerText = isEditMode ? '✓ Fertig' : '✏️ Editieren';
-            editBtn.className = (isEditMode ? 'btn-green' : 'btn-yellow') + (!canEditPins ? ' hidden' : '');
+         const editBtn = document.getElementById('toggle-edit-btn');
+         editBtn.classList.toggle('hidden', !canEditPins);
+         editBtn.innerText = isEditMode ? '✓ Fertig' : '✏️ Editieren';
+         editBtn.className = (isEditMode ? 'btn-green' : 'btn-yellow') + (!canEditPins ? ' hidden' : '');
 
-            document.getElementById('add-flipper-btn').classList.toggle('hidden', !isEditMode);
-            document.getElementById('bulk-on-btn').classList.toggle('hidden', !canPwr || isEditMode);
-            document.getElementById('bulk-off-btn').classList.toggle('hidden', !canPwr || isEditMode);
+         document.getElementById('add-flipper-btn').classList.toggle('hidden', !isEditMode);
+         document.getElementById('bulk-on-btn').classList.toggle('hidden', !canPwr || isEditMode);
+         document.getElementById('bulk-off-btn').classList.toggle('hidden', !canPwr || isEditMode);
 
-            const closedBtn = document.getElementById('toggle-closed-btn');
-            closedBtn.classList.toggle('hidden', !canPwr || isEditMode);
-            if (canPwr) {
-                closedBtn.innerText = isPinPlayClosed ? '🔓 Pin&Play öffnen' : '🔒 Pin&Play schließen';
-                closedBtn.style.borderColor = isPinPlayClosed ? 'var(--green)' : 'var(--red)';
-                closedBtn.style.color = isPinPlayClosed ? '#7ee787' : '#ff7b72';
-            }
+         const closedBtn = document.getElementById('toggle-closed-btn');
+         closedBtn.classList.toggle('hidden', !canPwr || isEditMode);
+         if (canPwr) {
+             closedBtn.innerText = isPinPlayClosed ? '🔓 Pin&Play öffnen' : '🔒 Pin&Play schließen';
+             closedBtn.style.borderColor = isPinPlayClosed ? 'var(--green)' : 'var(--red)';
+             closedBtn.style.color = isPinPlayClosed ? '#7ee787' : '#ff7b72';
+         }
 
-            document.getElementById('th-last-col').innerText = isEditMode ? 'Bearbeiten' : 'Handbuch';
+         document.getElementById('th-last-col').innerText = isEditMode ? 'Bearbeiten' : 'Handbuch';
 
-            ['short', 'name', 'status', 'reports', 'power'].forEach((c) => {
-                const el = document.getElementById(`si-${c}`);
-                if (el) el.innerText = sortCol === c ? (sortAsc ? '▲' : '▼') : '';
-            });
+         ['short', 'name', 'status', 'reports', 'power'].forEach((c) => {
+             const el = document.getElementById(`si-${c}`);
+             if (el) el.innerText = sortCol === c ? (sortAsc ? '▲' : '▼') : '';
+         });
 
-            const query = (document.getElementById('tech-search').value || '').trim();
-            document.getElementById('tech-search-clear').classList.toggle('hidden', !query);
+         const query = (document.getElementById('tech-search').value || '').trim();
+         document.getElementById('tech-search-clear').classList.toggle('hidden', !query);
 
-            const sorted = pinballs
-                .filter((p) => matchesPinballSearch(p, query))
-                .sort((a, b) => {
-                    let cmp = 0;
-                    if (sortCol === 'short') cmp = a.short.localeCompare(b.short, 'de');
-                    else if (sortCol === 'name') cmp = a.name.localeCompare(b.name, 'de');
-                    else if (sortCol === 'status') cmp = (a.isAktiv === b.isAktiv) ? 0 : (a.isAktiv ? -1 : 1);
-                    else if (sortCol === 'reports') cmp = getReportWeight(b.id) - getReportWeight(a.id);
-                    else if (sortCol === 'power') cmp = (a.power === b.power) ? 0 : (a.power === 'ON' ? -1 : 1);
-                    return sortAsc ? cmp : -cmp;
-                });
+         const sorted = pinballs
+             .filter((p) => matchesPinballSearch(p, query))
+             .sort((a, b) => {
+                 let cmp = 0;
+                 if (sortCol === 'short') cmp = a.short.localeCompare(b.short, 'de');
+                 else if (sortCol === 'name') cmp = a.name.localeCompare(b.name, 'de');
+                 else if (sortCol === 'status') cmp = (a.isAktiv === b.isAktiv) ? 0 : (a.isAktiv ? -1 : 1);
+                 else if (sortCol === 'reports') cmp = getReportWeight(b.id) - getReportWeight(a.id);
+                 else if (sortCol === 'power') cmp = (a.power === b.power) ? 0 : (a.power === 'ON' ? -1 : 1);
+                 return sortAsc ? cmp : -cmp;
+             });
 
-            visibleTechPins = sorted;
-            const tbody = document.getElementById('tech-table-body');
-            if (!sorted.length) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);"><i>Kein Flipper passt zur Suche.</i></td></tr>';
-                return;
-            }
+         visibleTechPins = sorted;
+         const tbody = document.getElementById('tech-table-body');
+         if (!sorted.length) {
+             tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);"><i>Kein Flipper passt zur Suche.</i></td></tr>';
+             return;
+         }
 
-            const defTab = canRep ? 'offen' : 'highscore';
-            tbody.innerHTML = sorted.map((p) => {
-                const pCol = p.power === 'ON' ? '#3fb950' : '#ff7b72';
-                const pDis = !canPwr && (p.power === 'ON' || !p.isAktiv);
-                const pAttr = pDis
-                    ? `disabled style="opacity:0.5; cursor:not-allowed; color:${pCol};"`
-                    : `style="color:${pCol};"`;
-                const loanerTag = p.isLoaner ? ' <span class="badge-loaner" style="margin-left:5px;">Leihgabe</span>' : '';
+         const defTab = canRep ? 'offen' : 'highscore';
+         const useTechUrl = hasPinballTechViewAccess();
 
-                const lastCell = isEditMode
-                    ? `<div style="display:flex; gap:6px; flex-wrap:nowrap;">
-                           <button class="btn-yellow" style="padding:6px 10px; font-size:12px;" onclick="openFlipperModal(${p.id})" title="Flipper bearbeiten">✏️</button>
-                           <button class="btn-report" style="padding:6px 10px; font-size:12px;" onclick="deleteFlipper(${p.id})" title="Flipper löschen">🗑️</button>
-                       </div>`
-                    : (p.manualUrl
-                        ? `<a href="${escHtml(p.manualUrl)}" target="_blank" rel="noopener noreferrer" class="btn-yellow" style="text-decoration:none; display:inline-block; padding:6px 11px;">PDF</a>`
-                        : '<span style="color:var(--muted);">-</span>');
+         tbody.innerHTML = sorted.map((p) => {
+             const pCol = p.power === 'ON' ? '#3fb950' : '#ff7b72';
+             const pDis = !canPwr && (p.power === 'ON' || !p.isAktiv);
+             const pAttr = pDis
+                 ? `disabled style="opacity:0.5; cursor:not-allowed; color:${pCol};"`
+                 : `style="color:${pCol};"`;
+             const loanerTag = p.isLoaner ? ' <span class="badge-loaner" style="margin-left:5px;">Leihgabe</span>' : '';
+             const detailHref = getFlipperUrl(p.id, useTechUrl);
 
-                return `
-                    <tr id="tech-row-${p.id}">
-                        <td><strong style="color:var(--gold-l);">${escHtml(p.short)}</strong></td>
-                        <td><span class="clickable-name" onclick="openFlipperTech(${p.id}, '${defTab}')">${escHtml(p.name)}</span>${loanerTag}</td>
-                        <td><span class="status-color-box ${p.isAktiv ? 'status-box-green' : 'status-box-orange'}" title="${p.status}"></span></td>
-                        <td>${canRep ? getCountsHtml(p.id) : '<span style="color:var(--muted);">-</span>'}</td>
-                        <td><button id="pwr-${p.id}" class="btn-switch" onclick="handleRowPower(${p.id})" ${pAttr}>${p.power}</button></td>
-                        <td>${lastCell}</td>
-                    </tr>`;
-            }).join('');
-        }
+             const lastCell = isEditMode
+                 ? `<div style="display:flex; gap:6px; flex-wrap:nowrap;">
+                        <button class="btn-yellow" style="padding:6px 10px; font-size:12px;" onclick="openFlipperModal(${p.id})" title="Flipper bearbeiten">✏️</button>
+                        <button class="btn-report" style="padding:6px 10px; font-size:12px;" onclick="deleteFlipper(${p.id})" title="Flipper löschen">🗑️</button>
+                    </div>`
+                 : (p.manualUrl
+                     ? `<a href="${escHtml(p.manualUrl)}" target="_blank" rel="noopener noreferrer" class="btn-yellow" style="padding:6px 11px;">PDF</a>`
+                     : '<span style="color:var(--muted);">-</span>');
+
+             return `
+                 <tr id="tech-row-${p.id}">
+                     <td><strong style="color:var(--gold-l);">${escHtml(p.short)}</strong></td>
+                     <td><a href="${detailHref}" class="clickable-name" onclick="prepFlipperTechNav('${defTab}')">${escHtml(p.name)}</a>${loanerTag}</td>
+                     <td><span class="status-color-box ${p.isAktiv ? 'status-box-green' : 'status-box-orange'}" title="${p.status}"></span></td>
+                     <td>${canRep ? getCountsHtml(p.id) : '<span style="color:var(--muted);">-</span>'}</td>
+                     <td><button id="pwr-${p.id}" class="btn-switch" onclick="handleRowPower(${p.id})" ${pAttr}>${p.power}</button></td>
+                     <td>${lastCell}</td>
+                 </tr>`;
+         }).join('');
+     }
 
         async function handleRowPower(id) {
             await togglePinballPower(id, document.getElementById(`pwr-${id}`), () => renderDashboard());

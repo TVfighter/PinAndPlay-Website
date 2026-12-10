@@ -13,11 +13,12 @@
     <div id="view-qr-kiosk" class="container hidden" style="text-align: center; max-width: 650px; margin-top: 36px; padding: 34px;">
         <img src="/logo.png" alt="Pin & Play" style="height: 64px; margin-bottom: 14px;">
         <h2 style="font-size: 26px; margin: 0 0 10px 0;">Tages-Check-In für Spieler</h2>
-        <p style="color: var(--muted); font-size: 16px; margin-bottom: 24px;">
-            Scanne diesen QR-Code mit deiner Smartphone-Kamera, um heute Highscores, Defekte und Feedback einzureichen.
+        <p style="color: var(--muted); font-size: 16px; margin-bottom: 22px;">
+            Scanne diesen QR-Code oder gib den Code unten auf <strong>i.pinandplay.de/checkin</strong> ein.
         </p>
         <div id="kiosk-qr-box" style="background: #fff; padding: 20px; border-radius: 12px; display: inline-block; border: 4px solid var(--gold);"></div>
-        <div id="kiosk-date-label" style="margin-top: 20px; font-size: 14px; color: var(--gold-l); font-weight: bold;"></div>
+        <div style="margin-top: 16px; font-size: 26px; font-weight: 900; letter-spacing: 5px; color: #fff;" id="kiosk-code-label"></div>
+        <div id="kiosk-date-label" style="margin-top: 10px; font-size: 14px; color: var(--gold-l); font-weight: bold;"></div>
         <div style="margin-top: 24px;">
             <button class="btn-switch" onclick="exitKioskMode()">Kiosk-Ansicht beenden</button>
         </div>
@@ -27,24 +28,27 @@
     <div id="view-qr-main" class="container" style="max-width: 820px;">
         <div class="detail-header">
             <div class="detail-header-left">
-                <button class="btn-back" onclick="navigateBackTo('/')" title="Zurück">←</button>
+                <a href="/" class="btn-back" onclick="if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateBackTo('/');}" title="Zurück">←</a>
                 <h2 style="margin: 0;">Tages-QR-Code &amp; Displays</h2>
             </div>
         </div>
 
         <div style="background: var(--elev); border: 1px solid var(--gold-b); border-radius: 8px; padding: 22px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 22px;">
             <div style="flex: 1; min-width: 260px;">
-                <h3 style="margin-top: 0;">Heutiger Tages-QR-Code (Spamschutz)</h3>
+                <h3 style="margin-top: 0;">Heutiger Tages-QR-Code (Kompaktformat)</h3>
                 <p style="color: var(--muted); font-size: 14px; line-height: 1.55;">
-                    Besucher ohne eingeloggten Account scannen diesen Code einmalig vor Ort, um Flipper einzuschalten sowie Highscores, Defekte und Feedback abzusenden. Der Code wechselt jede Nacht um <strong>05:00 Uhr</strong> automatisch.
+                    Besucher ohne Account scannen diesen Code einmalig vor Ort oder tippen den kurzen 7-stelligen Code unter <strong>/checkin</strong> ein. Der Code wechselt jede Nacht um <strong>05:00 Uhr</strong> automatisch.
                 </p>
-                <div style="margin-bottom: 14px; font-size: 14px;">
-                    Aktueller Tages-Token: <strong id="daily-token-text" style="color: var(--gold-l); letter-spacing: 1px;">Lade...</strong>
+                <div style="margin-bottom: 8px; font-size: 15px;">
+                    Heutiger Code: <strong id="daily-token-text" style="color: var(--gold-l); font-size: 18px; letter-spacing: 2.5px;">Lade...</strong>
+                </div>
+                <div style="margin-bottom: 14px; font-size: 12px; color: var(--muted);">
+                    URL: <code id="daily-url-text" style="color: var(--text);">...</code>
                 </div>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                     <button class="btn-yellow" onclick="enterKioskMode()">Vollbild-Kiosk starten</button>
                     <button class="btn-switch" onclick="copyQrLink()">Check-In-Link kopieren</button>
-                    <button class="btn-green" onclick="window.open('/tv', '_blank')">100"-TV Highscores ↗</button>
+                    <a href="/tv" target="_blank" rel="noopener noreferrer" class="btn-green">100"-TV Highscores ↗</a>
                 </div>
             </div>
             <div id="tech-qr-preview" style="background: #fff; padding: 14px; border-radius: 8px; border: 2px solid var(--gold);"></div>
@@ -62,16 +66,20 @@
                 const { data: token, error } = await db.rpc('get_daily_qr_token');
                 if (error || !token) return;
 
-                document.getElementById('daily-token-text').innerText = token;
-                currentQrUrl = `${window.location.origin}/checkin/${token}`;
+                const clean = String(token).trim().toUpperCase();
+                currentQrUrl = getCompactCheckinUrl(clean);
+
+                document.getElementById('daily-token-text').innerText = clean;
+                document.getElementById('daily-url-text').innerText = currentQrUrl;
+                document.getElementById('kiosk-code-label').innerText = clean;
 
                 const prev = document.getElementById('tech-qr-preview');
                 prev.innerHTML = '';
-                new QRCode(prev, { text: currentQrUrl, width: 150, height: 150 });
+                new QRCode(prev, { text: currentQrUrl, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.L });
 
                 const kiosk = document.getElementById('kiosk-qr-box');
                 kiosk.innerHTML = '';
-                new QRCode(kiosk, { text: currentQrUrl, width: 280, height: 280 });
+                new QRCode(kiosk, { text: currentQrUrl, width: 260, height: 260, correctLevel: QRCode.CorrectLevel.L });
 
                 const today = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
                 document.getElementById('kiosk-date-label').innerText = `Gültig für: ${today} (bis 05:00 Uhr morgens)`;
@@ -81,7 +89,7 @@
         function copyQrLink() {
             if (!currentQrUrl) return;
             navigator.clipboard.writeText(currentQrUrl);
-            showActionToast('✓ Check-In-Link kopiert!', 'success');
+            showActionToast(`✓ Kopiert: ${currentQrUrl}`, 'success');
         }
 
         function enterKioskMode() {
@@ -111,7 +119,7 @@
             }
             if (getPathSegments()[1] === 'kiosk') enterKioskMode();
             loadAndRenderDailyQr();
-            setInterval(loadAndRenderDailyQr, 15 * 60 * 1000);
+            setInterval(loadAndRenderDailyQr, 5 * 60 * 1000);
         });
     </script>
 </body>

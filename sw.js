@@ -1,8 +1,9 @@
-const CACHE_NAME = 'pinplay-static-v24';
+const CACHE_NAME = 'pinplay-static-v25';
 const PRECACHE = [
     '/logo.png',
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-    'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js'
+    'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
+    'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'
 ];
 
 self.addEventListener('install', (e) => {
@@ -24,14 +25,12 @@ self.addEventListener('fetch', (e) => {
     const url = new URL(req.url);
     if (!url.protocol.startsWith('http')) return;
 
-    // HTML-Seiten, VPS-Medien-API, große PDF-Manuals und Supabase-API niemals über Cache abfangen
     if (req.mode === 'navigate' || req.destination === 'document') return;
     if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/media/manuals/') || url.pathname.startsWith('/manuals/')) return;
     if (url.hostname.includes('supabase.co')) return;
 
     const isLocal = url.origin === self.location.origin;
 
-    // Lokales CSS & JS immer Network-First mit no-cache
     if (isLocal && (url.pathname.endsWith('.css') || url.pathname.endsWith('.js'))) {
         e.respondWith(
             fetch(req, { cache: 'no-cache' })
@@ -46,7 +45,6 @@ self.addEventListener('fetch', (e) => {
         return;
     }
 
-    // Flipper-Bilder (/media/flipper/), Logo & CDN: Cache-First mit Hintergrund-Aktualisierung
     e.respondWith(
         caches.open(CACHE_NAME).then(async (cache) => {
             const cached = await cache.match(req, { ignoreSearch: isLocal });

@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pin&amp;Play - Check-In &amp; Login</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header id="main-header"></header>
+
+    <div class="container" style="max-width: 620px;">
+        <div class="detail-header">
+            <div class="detail-header-left">
+                <button class="btn-back" onclick="cancelCheckin()" title="Zurück">←</button>
+                <h2 style="margin: 0;">Check-In &amp; Login</h2>
+            </div>
+        </div>
+
+        <div id="ci-pending-banner" class="prev-score-banner hidden" style="border-left-color: var(--green); background: rgba(46, 160, 67, 0.12);"></div>
+        <div id="ci-closed-note" class="closed-notice-banner hidden"></div>
+
+        <!-- 3 AUSWAHL-TABS -->
+        <div class="checkin-tabs">
+            <button id="ctab-code" class="checkin-tab-btn" onclick="switchCheckinTab('code')">⌨️ Code eintippen</button>
+            <button id="ctab-scan" class="checkin-tab-btn" onclick="switchCheckinTab('scan')">📷 QR scannen</button>
+            <button id="ctab-login" class="checkin-tab-btn" onclick="switchCheckinTab('login')">🔑 Account Login</button>
+        </div>
+
+        <!-- TAB 1: TAGES-CODE MANUELL EINTIPPEN -->
+        <div id="csec-code" class="report-form hidden">
+            <p style="font-size:14px; color:var(--muted); margin-top:0; line-height:1.5;">
+                Gib den aktuellen <strong>7-stelligen Tages-Code</strong> ein (steht unter dem Tages-QR-Code am Eingang bzw. auf dem TV-Display).
+            </p>
+            <label><strong>Tages-Code</strong></label>
+            <input type="text" id="ci-manual-code" class="code-entry-input" maxlength="16" placeholder="S9INSS3" autocomplete="off"
+                oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')"
+                onkeydown="if(event.key==='Enter') submitManualCode()">
+            <button id="ci-manual-btn" class="btn-green" style="width:100%; padding:14px;" onclick="submitManualCode()">Einchecken</button>
+            <p id="ci-manual-err" style="color:#ff7b72; font-weight:bold; text-align:center; display:none; margin-top:12px;"></p>
+        </div>
+
+        <!-- TAB 2: QR-CODE DIREKT MIT KAMERA SCANNEN -->
+        <div id="csec-scan" class="hidden" style="text-align:center;">
+            <p style="font-size:14px; color:var(--muted); margin-top:0;">
+                Halte deine Kamera auf den Tages-QR-Code im Pin&amp;Play.
+            </p>
+            <div class="qr-scanner-viewport">
+                <video id="qr-video" playsinline muted></video>
+                <div class="qr-scanner-frame"></div>
+            </div>
+            <canvas id="qr-canvas" class="hidden"></canvas>
+            <div id="qr-scan-status" style="font-size:13px; color:var(--gold-l); font-weight:bold; margin-bottom:12px;">
+                Starte Kamera...
+            </div>
+            <button type="button" class="btn-switch" onclick="restartQrScanner()">↻ Kamera neu starten</button>
+        </div>
+
+        <!-- TAB 3: ACCOUNT LOGIN -->
+        <div id="csec-login" class="report-form hidden">
+            <p style="font-size:14px; color:var(--muted); margin-top:0;">
+                Melde dich mit deinem Pin&amp;Play-Account an (kein Tages-QR-Code nötig).
+            </p>
+            <label><strong>E-Mail</strong></label>
+            <input type="email" id="ci-login-email" placeholder="name@pinplay.lokal" autocomplete="username">
+            <label><strong>Passwort</strong></label>
+            <input type="password" id="ci-login-pwd" autocomplete="current-password" onkeydown="if(event.key==='Enter') submitAccountLogin()">
+            <button id="ci-login-btn" class="btn-green" style="width:100%; padding:14px;" onclick="submitAccountLogin()">Einloggen</button>
+            <p id="ci-login-err" style="color:#ff7b72; font-weight:bold; text-align:center; display:none; margin-top:12px;"></p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <script src="/app.js"></script>
+    <script>
+        let currentTab = 'code';
+        let mediaStream = null;
+        let scanRaf = null;
+        let isValidatingCode = false;
+        let nativeDetector = null;
+
+        function cancelCheckin() {
+            stopQrScanner();
+            const pending = getPendingAction();
+            const target = pending?.returnUrl || sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY) || '/';
+            clearPendingAction();
+            navigateBackTo(target);
+        }
+
+        function switchCheckinTab(tab) {
+            currentTab = tab;
+            ['code', 'scan', 'login'].forEach((k) => {
+                document.getElementById(`ctab-${k}`).classList.toggle('active', k === tab);
+                document.getElementById(`csec-${k}`).classList.toggle('hidden', k !== tab);
+            });
+            if (tab === 'scan') startQrScanner();
+            else stopQrScanner();
+
+            if (tab === 'code') document.getElementById('ci-manual-code')?.focus();
+            if (tab === 'login') document.getElementById('ci-login-email')?.focus();
+        }
+
+        function extractCodeFromQrText(raw) {
+            const text = String(raw || '').trim();
+            if (!text) return '';
+            const shortMatch = text.match(/\/(?:c|checkin)\/([A-Za-z0-9]+)/i);
+            if (shortMatch && shortMatch[1]) return shortMatch[1].toUpperCase();
+            const queryMatch = text.match(/[?&]token=([A-Za-z0-9]+)/i);
+            if (queryMatch && queryMatch[1]) return queryMatch[1].toUpperCase();
+            const bare = text.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+            return (bare.length >= 6 && bare.length <= 16) ? bare : '';
+        }
+
+        async function verifyAndCompleteToken(rawCode, source = 'manual') {
+            if (isValidatingCode) return;
+            const code = extractCodeFromQrText(rawCode);
+            const errEl = document.getElementById('ci-manual-err');
+            const scanStatus = document.getElementById('qr-scan-status');
+
+            if (!code) {
+                if (source === 'manual') {
+                    errEl.innerText = 'Bitte gib einen gültigen Tages-Code ein.';
+                    errEl.style.display = 'block';
+                }
+                return;
+            }
+
+            isValidatingCode = true;
+            const btn = document.getElementById('ci-manual-btn');
+            if (btn) { btn.disabled = true; btn.classList.add('btn-busy'); btn.innerText = '⏳ Prüfe Tages-Code...'; }
+            if (source === 'scan') scanStatus.innerText = `Code „${code}“ erkannt — prüfe...`;
+
+            try {
+                const { data, error } = await db.rpc('check_my_daily_token', { p_token: code });
+                if (error || data !== true) {
+                    throw new Error('Ungültiger oder abgelaufener Tages-Code.');
+                }
+
+                stopQrScanner();
+                localStorage.setItem(DAILY_TOKEN_KEY, code);
+                sessionStorage.setItem(JUST_CHECKED_IN_KEY, '1');
+                localStorage.removeItem(CACHE_KEY_STATE);
+
+                const pending = getPendingAction();
+                const targetUrl = pending?.returnUrl || sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY) || '/';
+                sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+                window.location.href = targetUrl;
+            } catch (err) {
+                isValidatingCode = false;
+                if (btn) { btn.disabled = false; btn.classList.remove('btn-busy'); btn.innerText = 'Einchecken'; }
+                if (source === 'manual') {
+                    errEl.innerText = err.message;
+                    errEl.style.display = 'block';
+                } else {
+                    scanStatus.innerText = '⚠️ ' + err.message + ' — bitte richtigen Tages-QR-Code scannen.';
+                }
+            }
+        }
+
+        function submitManualCode() {
+            document.getElementById('ci-manual-err').style.display = 'none';
+            verifyAndCompleteToken(document.getElementById('ci-manual-code').value, 'manual');
+        }
+
+        async function startQrScanner() {
+            stopQrScanner();
+            const status = document.getElementById('qr-scan-status');
+            const video = document.getElementById('qr-video');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                status.innerText = 'Kamera wird von diesem Browser nicht unterstützt — bitte Code im Reiter „Code eintippen“ eingeben.';
+                return;
+            }
+
+            try {
+                status.innerText = 'Öffne Rückkamera...';
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                    audio: false
+                });
+                video.srcObject = mediaStream;
+                await video.play();
+                status.innerText = 'Kamera aktiv — suche nach Tages-QR-Code...';
+
+                if ('BarcodeDetector' in window && !nativeDetector) {
+                    try { nativeDetector = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { nativeDetector = null; }
+                }
+
+                const canvas = document.getElementById('qr-canvas');
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+                const tick = async () => {
+                    if (!mediaStream || currentTab !== 'scan') return;
+                    if (video.readyState >= 2 && !isValidatingCode) {
+                        try {
+                            let foundRaw = '';
+                            if (nativeDetector) {
+                                const codes = await nativeDetector.detect(video);
+                                if (codes && codes.length > 0) foundRaw = codes[0].rawValue || '';
+                            } else if (typeof window.jsQR === 'function') {
+                                canvas.width = video.videoWidth || 400;
+                                canvas.height = video.videoHeight || 400;
+                                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                                const decoded = window.jsQR(imgData.data, imgData.width, imgData.height);
+                                if (decoded && decoded.data) foundRaw = decoded.data;
+                            }
+                            if (foundRaw) {
+                                const code = extractCodeFromQrText(foundRaw);
+                                if (code) {
+                                    await verifyAndCompleteToken(code, 'scan');
+                                    return;
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                    scanRaf = requestAnimationFrame(tick);
+                };
+                scanRaf = requestAnimationFrame(tick);
+            } catch (err) {
+                status.innerText = 'Kamera-Zugriff verweigert oder nicht verfügbar. Nutze alternativ „Code eintippen“.';
+            }
+        }
+
+        function stopQrScanner() {
+            if (scanRaf) { cancelAnimationFrame(scanRaf); scanRaf = null; }
+            if (mediaStream) {
+                mediaStream.getTracks().forEach((t) => t.stop());
+                mediaStream = null;
+            }
+            const video = document.getElementById('qr-video');
+            if (video) video.srcObject = null;
+        }
+
+        function restartQrScanner() { startQrScanner(); }
+
+        async function submitAccountLogin() {
+            const email = document.getElementById('ci-login-email').value.trim();
+            const pwd = document.getElementById('ci-login-pwd').value;
+            const errEl = document.getElementById('ci-login-err');
+            const btn = document.getElementById('ci-login-btn');
+
+            if (!email || !pwd) {
+                errEl.innerText = 'Bitte E-Mail und Passwort eingeben.';
+                errEl.style.display = 'block';
+                return;
+            }
+
+            errEl.style.display = 'none';
+            btn.disabled = true; btn.classList.add('btn-busy'); btn.innerText = '⏳ Logge ein...';
+
+            const { data, error } = await db.auth.signInWithPassword({ email, password: pwd });
+            if (error) {
+                btn.disabled = false; btn.classList.remove('btn-busy'); btn.innerText = 'Einloggen';
+                errEl.innerText = 'Login fehlgeschlagen: ' + error.message;
+                errEl.style.display = 'block';
+                return;
+            }
+
+            isLoggedIn = true;
+            localStorage.setItem('pinplay_logged_in', 'true');
+            localStorage.removeItem(CACHE_KEY_STATE);
+            await loadCurrentUserAccount(data?.user?.id);
+
+            const pending = getPendingAction();
+            const savedRedirect = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
+            sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+
+            if (pending?.returnUrl) {
+                window.location.href = pending.returnUrl;
+                return;
+            }
+            if (savedRedirect) {
+                window.location.href = savedRedirect;
+                return;
+            }
+            window.location.href = hasAnyTechCenterAccess() ? getDefaultTechUrl() : '/';
+        }
+
+        window.addEventListener('beforeunload', stopQrScanner);
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            await initSharedApp();
+
+            const pending = getPendingAction();
+            const isLoginRoute = window.location.pathname.replace(/\/$/, '') === '/login';
+
+            if (pending && pending.label) {
+                const banner = document.getElementById('ci-pending-banner');
+                banner.innerHTML = `➡️ <strong>Ausstehende Aktion:</strong> ${escHtml(pending.label)} — wird nach Check-In oder Login automatisch ausgeführt.`;
+                banner.classList.remove('hidden');
+            }
+
+            if (pending?.requireAccount) {
+                const note = document.getElementById('ci-closed-note');
+                note.innerHTML = '<span>🔒 Für diese Aktion ist ein <strong>Account-Login</strong> erforderlich (ein Tages-QR-Code reicht hier nicht aus).</span>';
+                note.classList.remove('hidden');
+                switchCheckinTab('login');
+                return;
+            }
+
+            if (isLoginRoute || hasValidDailyToken) {
+                switchCheckinTab('login');
+            } else {
+                switchCheckinTab('code');
+            }
+        });
+    </script>
+</body>
+</html>

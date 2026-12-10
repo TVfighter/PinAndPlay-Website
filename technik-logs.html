@@ -12,33 +12,49 @@
     <div class="container">
         <div class="detail-header">
             <div class="detail-header-left">
-                <button class="btn-back" onclick="navigateBackTo('/')" title="Zurück zur Übersicht">←</button>
+                <a href="/" class="btn-back" onclick="if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateBackTo('/');}" title="Zurück zur Übersicht">←</a>
                 <h2 style="margin: 0;">Technik-Center: Änderungs-Logs</h2>
             </div>
             <div class="detail-header-actions">
                 <span id="log-count-label" style="font-size:13px; color:var(--muted);"></span>
+                <button class="btn-yellow" onclick="exportLogsAsTxt()" title="Gefilterte Logs als Textdatei herunterladen">⬇ Als .txt exportieren</button>
                 <button class="btn-switch" onclick="loadLogs()">↻ Aktualisieren</button>
             </div>
         </div>
 
         <div id="tech-subnav" class="tech-subnav-bar"></div>
 
-        <div class="report-controls" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-            <input type="text" id="log-search" placeholder="Suche nach Text, Flipper, Teil oder Aktion..." oninput="renderLogs()" style="flex:1; min-width:200px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
-           <select id="log-cat" class="bold-sort-select" style="min-width:175px; margin:0;" onchange="renderLogs()">
-                <option value="all">Alle Kategorien</option>
-                <option value="meldung">Meldungen</option>
-                <option value="highscore">Highscores</option>
-                <option value="flipper">Flipper (Power/Status/Edit)</option>
-                <option value="betrieb">Betrieb (Geöffnet/Geschlossen)</option>
-                <option value="ersatzteil">Lager &amp; Bestand</option>
-                <option value="turnier">Turniere</option>
-                <option value="account">Accounts &amp; Initialen</option>
-                <option value="feedback">Feedback</option>
-            </select>
-            <select id="log-user" class="bold-sort-select" style="min-width:175px; margin:0;" onchange="renderLogs()">
-                <option value="all">Alle Benutzer</option>
-            </select>
+        <div class="report-controls">
+            <!-- SUCHE -->
+            <div style="margin-bottom: 12px;">
+                <input type="text" id="log-search" placeholder="Suche nach Text, Flipper, Teil, Benutzer oder Aktion..." oninput="renderLogs()" style="width:100%; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
+            </div>
+
+            <!-- ZEITSPANNE (STANDARD: LETZTE 24 STUNDEN) -->
+            <div class="log-filter-section">
+                <div class="log-filter-label">Zeitspanne:</div>
+                <div id="log-range-pills" class="log-pill-group"></div>
+            </div>
+
+            <!-- KATEGORIEN (EINZELN AN-/ABWÄHLBARE KNÖPFE) -->
+            <div class="log-filter-section">
+                <div class="log-filter-label">
+                    <span>Kategorien:</span>
+                    <span style="color:var(--gold-l); text-transform:none; cursor:pointer; text-decoration:underline; font-weight:normal;" onclick="setAllCats(true)">Alle</span>
+                    <span style="color:var(--muted); text-transform:none; cursor:pointer; text-decoration:underline; font-weight:normal;" onclick="setAllCats(false)">Keine</span>
+                </div>
+                <div id="log-cat-pills" class="log-pill-group"></div>
+            </div>
+
+            <!-- BENUTZER (EINZELN AN-/ABWÄHLBARE KNÖPFE) -->
+            <div class="log-filter-section" style="margin-bottom: 0;">
+                <div class="log-filter-label">
+                    <span>Benutzer:</span>
+                    <span style="color:var(--gold-l); text-transform:none; cursor:pointer; text-decoration:underline; font-weight:normal;" onclick="setAllUsers(true)">Alle</span>
+                    <span style="color:var(--muted); text-transform:none; cursor:pointer; text-decoration:underline; font-weight:normal;" onclick="setAllUsers(false)">Keine</span>
+                </div>
+                <div id="log-user-pills" class="log-pill-group"></div>
+            </div>
         </div>
 
         <div id="logs-list"><p style="padding: 15px;">Lade Aktivitäts-Logs...</p></div>
@@ -48,61 +64,136 @@
     <script src="/app.js"></script>
     <script>
         let logsDB = [];
+        let lastFilteredLogs = [];
+        let selectedRangeKey = '24h';
+        let disabledCats = new Set();
+        let disabledUsers = new Set();
+
+        const TIME_RANGES = [
+            { key: '24h', label: 'Letzte 24h', hours: 24 },
+            { key: '3d',  label: '3 Tage', hours: 72 },
+            { key: '7d',  label: '7 Tage', hours: 168 },
+            { key: '30d', label: '30 Tage', hours: 720 },
+            { key: 'all', label: 'Alle', hours: null }
+        ];
 
         const CAT_META = {
-            meldung: { label: 'Meldung', color: '#ef4444' },
-            highscore: { label: 'Highscore', color: '#f97316' },
-            flipper: { label: 'Flipper', color: '#22c55e' },
-            betrieb: { label: 'Betrieb', color: '#facc15' },
-            ersatzteil: { label: 'Lager', color: '#14b8a6' },
-            turnier: { label: 'Turnier', color: '#ec4899' },
-            account: { label: 'Account', color: '#a855f7' },
-            feedback: { label: 'Feedback', color: '#38bdf8' }
+            meldung:    { label: 'Meldung',    color: '#ef4444' },
+            highscore:  { label: 'Highscore',  color: '#f97316' },
+            flipper:    { label: 'Flipper',    color: '#22c55e' },
+            betrieb:    { label: 'Betrieb',    color: '#facc15' },
+            ersatzteil: { label: 'Lager',      color: '#14b8a6' },
+            turnier:    { label: 'Turnier',    color: '#ec4899' },
+            account:    { label: 'Account',    color: '#a855f7' },
+            feedback:   { label: 'Feedback',   color: '#38bdf8' }
         };
 
-        function populateUserFilter() {
-            const sel = document.getElementById('log-user');
-            const prev = sel.value || 'all';
-            const users = Array.from(new Set(logsDB.map((l) => (l.actor_name || 'Besucher').trim()).filter(Boolean)))
+        function getKnownUsers() {
+            return Array.from(new Set(logsDB.map((l) => (l.actor_name || 'Besucher').trim()).filter(Boolean)))
                 .sort((a, b) => a.localeCompare(b, 'de'));
-            sel.innerHTML = '<option value="all">Alle Benutzer</option>'
-                + users.map((u) => `<option value="${escHtml(u)}">${escHtml(u)}</option>`).join('');
-            sel.value = users.includes(prev) ? prev : 'all';
+        }
+
+        function selectRange(rangeKey) {
+            selectedRangeKey = rangeKey;
+            renderRangePills();
+            loadLogs();
+        }
+
+        function renderRangePills() {
+            document.getElementById('log-range-pills').innerHTML = TIME_RANGES.map((r) => {
+                const active = r.key === selectedRangeKey;
+                return `<button type="button" class="log-pill-btn ${active ? '' : 'inactive'}" style="--pill-color: var(--gold);" onclick="selectRange('${r.key}')">${r.label}</button>`;
+            }).join('');
+        }
+
+        function toggleCat(catKey) {
+            if (disabledCats.has(catKey)) disabledCats.delete(catKey);
+            else disabledCats.add(catKey);
+            renderCatPills();
+            renderLogs();
+        }
+
+        function setAllCats(enableAll) {
+            disabledCats.clear();
+            if (!enableAll) Object.keys(CAT_META).forEach((k) => disabledCats.add(k));
+            renderCatPills();
+            renderLogs();
+        }
+
+        function renderCatPills() {
+            document.getElementById('log-cat-pills').innerHTML = Object.entries(CAT_META).map(([key, meta]) => {
+                const inactive = disabledCats.has(key);
+                return `<button type="button" class="log-pill-btn ${inactive ? 'inactive' : ''}" style="--pill-color: ${meta.color};" onclick="toggleCat('${key}')">${meta.label}</button>`;
+            }).join('');
+        }
+
+        function toggleUser(userName) {
+            if (disabledUsers.has(userName)) disabledUsers.delete(userName);
+            else disabledUsers.add(userName);
+            renderUserPills();
+            renderLogs();
+        }
+
+        function setAllUsers(enableAll) {
+            disabledUsers.clear();
+            if (!enableAll) getKnownUsers().forEach((u) => disabledUsers.add(u));
+            renderUserPills();
+            renderLogs();
+        }
+
+        function renderUserPills() {
+            const users = getKnownUsers();
+            const box = document.getElementById('log-user-pills');
+            if (!users.length) {
+                box.innerHTML = '<span style="font-size:12px; color:var(--muted);">Keine Benutzer in diesem Zeitraum.</span>';
+                return;
+            }
+            box.innerHTML = users.map((u) => {
+                const inactive = disabledUsers.has(u);
+                return `<button type="button" class="log-pill-btn ${inactive ? 'inactive' : ''}" style="--pill-color: #d4af37;" onclick="toggleUser('${escJsArg(u)}')">${escHtml(u)}</button>`;
+            }).join('');
         }
 
         async function loadLogs() {
-            const { data, error } = await db
-                .from('activity_logs')
-                .select('*')
-                .order('created_at', { ascending: false })
-                .limit(300);
+            const range = TIME_RANGES.find((r) => r.key === selectedRangeKey) || TIME_RANGES[0];
+            let query = db.from('activity_logs').select('*').order('created_at', { ascending: false });
+
+            if (range.hours !== null) {
+                const sinceIso = new Date(Date.now() - range.hours * 3600 * 1000).toISOString();
+                query = query.gte('created_at', sinceIso).limit(1000);
+            } else {
+                query = query.limit(1000);
+            }
+
+            const { data, error } = await query;
             if (error) {
                 document.getElementById('logs-list').innerHTML = `<p style="color:#ff7b72;">Fehler beim Laden der Logs: ${escHtml(error.message)}</p>`;
                 return;
             }
             logsDB = data || [];
-            populateUserFilter();
+            renderUserPills();
             renderLogs();
         }
 
         function renderLogs() {
             renderTechSubnav('tech-subnav', 'logs');
             const q = (document.getElementById('log-search').value || '').trim().toLowerCase();
-            const cat = document.getElementById('log-cat').value;
-            const usr = document.getElementById('log-user').value;
             const box = document.getElementById('logs-list');
 
             const filtered = logsDB.filter((l) => {
-                if (cat !== 'all' && l.category !== cat) return false;
-                if (usr !== 'all' && (l.actor_name || 'Besucher').trim() !== usr) return false;
+                if (disabledCats.has(l.category)) return false;
+                const actor = (l.actor_name || 'Besucher').trim();
+                if (disabledUsers.has(actor)) return false;
                 if (!q) return true;
-                return `${l.summary} ${l.actor_name} ${l.category} ${l.action}`.toLowerCase().includes(q);
+                return `${l.summary} ${actor} ${l.category} ${l.action}`.toLowerCase().includes(q);
             });
 
-            document.getElementById('log-count-label').innerText = `${filtered.length} von ${logsDB.length} Einträgen`;
+            lastFilteredLogs = filtered;
+            const rangeLabel = (TIME_RANGES.find((r) => r.key === selectedRangeKey) || TIME_RANGES[0]).label;
+            document.getElementById('log-count-label').innerText = `${filtered.length} von ${logsDB.length} (${rangeLabel})`;
 
             if (!filtered.length) {
-                box.innerHTML = '<p style="color:var(--muted); padding:10px;"><i>Keine passenden Log-Einträge vorhanden.</i></p>';
+                box.innerHTML = '<p style="color:var(--muted); padding:10px;"><i>Keine passenden Log-Einträge in diesem Zeitraum vorhanden.</i></p>';
                 return;
             }
 
@@ -122,7 +213,42 @@
             }).join('');
         }
 
+        function exportLogsAsTxt() {
+            if (!lastFilteredLogs.length) {
+                showActionToast('Keine gefilterten Logs zum Exportieren vorhanden.', 'info');
+                return;
+            }
+            const rangeLabel = (TIME_RANGES.find((r) => r.key === selectedRangeKey) || TIME_RANGES[0]).label;
+            const nowStr = new Date().toLocaleString('de-DE');
+            const headerLines = [
+                `Pin&Play Aktivitäts-Logs Export`,
+                `Exportiert am: ${nowStr}`,
+                `Zeitspanne: ${rangeLabel} | Einträge: ${lastFilteredLogs.length}`,
+                '--------------------------------------------------------------------------------'
+            ];
+
+            const rows = lastFilteredLogs.map((l) => {
+                const ts = new Date(l.created_at).toLocaleString('de-DE', {
+                    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                });
+                const cat = (CAT_META[l.category]?.label || l.category || '-').toUpperCase();
+                const actor = (l.actor_name || 'Besucher').trim();
+                return `[${ts}] [${cat}] [${actor}] ${l.summary}`;
+            });
+
+            const content = [...headerLines, ...rows].join('\n') + '\n';
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8;' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `pinplay-logs-${selectedRangeKey}-${new Date().toISOString().slice(0, 10)}.txt`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+            showActionToast(`✓ ${lastFilteredLogs.length} Log-Einträge als .txt exportiert!`, 'success');
+        }
+
         window.addEventListener('DOMContentLoaded', async () => {
+            renderRangePills();
+            renderCatPills();
             await initSharedApp(() => {
                 if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
                 if (!hasPerm('view_logs')) { window.location.href = '/'; return; }

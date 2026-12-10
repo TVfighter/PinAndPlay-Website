@@ -13,11 +13,11 @@
     <div id="view-highscores" class="container">
         <div class="detail-header">
             <div class="detail-header-left">
-                <button class="btn-back" onclick="navigateBackTo('/')" title="Zurück zur Übersicht">←</button>
+                <a href="/" class="btn-back" onclick="if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateBackTo('/');}" title="Zurück zur Übersicht">←</a>
                 <h2 style="margin: 0;">Pin&amp;Play Highscores</h2>
             </div>
             <div class="detail-header-actions">
-                <button class="btn-green" onclick="openSubmitFromHeader()">+ Highscore eintragen</button>
+                <a href="/highscores/eintragen" class="btn-green" onclick="handleHeaderSubmitClick(event)">+ Highscore eintragen</a>
             </div>
         </div>
 
@@ -36,7 +36,7 @@
 
         <h3 style="margin-top: 32px; border-bottom: 1px solid var(--border); padding-bottom: 8px;">Alle verifizierten Scores an einem Gerät</h3>
         <div style="margin-bottom: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-            <label for="lb-select"><strong>Flipper wählen:</strong></label>
+            <label for="lb-select"><strong>Flipper:</strong></label>
             <select id="lb-select" onchange="renderMachineLeaderboard()" style="padding: 9px 12px; border-radius: 5px; border: 1px solid var(--border-l); background: var(--input); color: var(--text); font-size: 15px; flex: 1; min-width: 220px; max-width: 360px;"></select>
             <span id="lb-inactive-badge" class="badge-inactive-warn hidden">Derzeit außer Betrieb</span>
         </div>
@@ -44,7 +44,7 @@
             <thead>
                 <tr>
                     <th style="width: 75px;">Platz</th>
-                    <th>Initialen / Spieler</th>
+                    <th>Initialen</th>
                     <th>Punktzahl</th>
                     <th>Datum</th>
                 </tr>
@@ -53,7 +53,7 @@
         </table>
     </div>
 
-    <!-- HIGHSCORE EINTRAGEN (/highscores/eintragen oder /highscores/eintragen/<ID>) -->
+    <!-- HIGHSCORE EINTRAGEN (/highscores/eintragen) -->
     <div id="view-submit" class="container hidden" style="max-width: 720px;">
         <div class="detail-header">
             <div class="detail-header-left">
@@ -62,15 +62,15 @@
             </div>
         </div>
         <div class="report-form">
-            <label><strong>Flipper auswählen</strong></label>
+            <label><strong>Flipper</strong></label>
             <select id="hs-pin-select" onchange="onPinChange()"></select>
 
-            <label><strong>Deine Initialen / Kürzel *</strong></label>
+            <label><strong>Initialen</strong></label>
             <input type="text" id="hs-initials" maxlength="3" placeholder="ABC" oninput="onInitialsInput()" autocomplete="off">
             <div id="hs-rules-hint" class="hs-rules-hint"></div>
             <div id="hs-prev-info" class="prev-score-banner">Gib oben dein Kürzel ein, um deinen bisherigen Rekord zu sehen.</div>
 
-            <label><strong>Neuer Highscore (Punktzahl mit Tausenderpunkten) *</strong></label>
+            <label><strong>Highscore</strong></label>
             <input type="text" id="hs-score" inputmode="numeric" autocomplete="off" placeholder="z. B. 125.000.000" oninput="onScoreInput(this)">
             <div id="hs-rank-preview" class="rank-preview-banner hidden"></div>
 
@@ -101,15 +101,22 @@
     <script>
         let isSubmitting = false;
 
-        function openFlipper(id, openTechHs = false) {
+        function prepFlipperNav(openTechHs = false) {
             saveCurrentScrollPos();
             setNavOrigin('/highscores');
-            if (openTechHs) {
-                sessionStorage.setItem('pinplay_detail_tab', 'highscore');
-                window.location.href = getFlipperUrl(id, true);
-            } else {
-                window.location.href = getFlipperUrl(id, false);
-            }
+            if (openTechHs) sessionStorage.setItem('pinplay_detail_tab', 'highscore');
+        }
+
+        function handleHeaderSubmitClick(event) {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            openSubmitFromHeader();
+        }
+
+        function handleRowSubmitClick(event, pinId) {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            openSubmitView(pinId);
         }
 
         function renderOverview(keepPinId = null) {
@@ -131,17 +138,17 @@
                 sel.appendChild(opt);
 
                 const top = highscoresDB.filter((h) => h.pinballId === p.id && h.verifiziert).sort((a, b) => b.score - a.score)[0];
-                const holder = top ? `<strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(top.initials, p.id))}</strong>` : '<span style="color:var(--muted);">-</span>';
+                const holder = top ? `<strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(top.initials))}</strong>` : '<span style="color:var(--muted);">-</span>';
                 const score = top ? `<strong>${formatScore(top.score)}</strong>` : '<span style="color:var(--muted);">Noch kein Rekord</span>';
                 const addBtn = (canVerify || p.isAktiv)
-                    ? `<button class="btn-add-score" onclick="openSubmitView(${p.id})" title="Highscore eintragen">+</button>`
+                    ? `<a href="/highscores/eintragen/${p.id}" class="btn-add-score" style="text-decoration:none;" onclick="handleRowSubmitClick(event, ${p.id})" title="Highscore eintragen">+</a>`
                     : `<span class="badge-inactive-icon" title="Derzeit außer Betrieb">!</span>`;
                 const unvBadge = showUnv
-                    ? `<span class="badge-unverified-hs" onclick="openFlipper(${p.id}, true)">${unvCount} unverifiziert</span>` : '';
+                    ? `<a href="${getFlipperUrl(p.id, true)}" class="badge-unverified-hs" style="text-decoration:none;" onclick="prepFlipperNav(true)">${unvCount} unverifiziert</a>` : '';
 
                 return `
                     <tr class="${showUnv ? 'unverified-hs-row' : ''}">
-                        <td><span class="clickable-name" onclick="openFlipper(${p.id}, false)">${escHtml(p.name)}</span>${unvBadge}</td>
+                        <td><a href="${getFlipperUrl(p.id, false)}" class="clickable-name" onclick="prepFlipperNav(false)">${escHtml(p.name)}</a>${unvBadge}</td>
                         <td>${holder}</td>
                         <td>${score}</td>
                         <td><button class="btn-yellow" onclick="selectMachine(${p.id})">Alle Scores</button>${addBtn}</td>
@@ -177,7 +184,7 @@
                 return `
                     <tr>
                         <td>${rank}</td>
-                        <td><strong style="${i === 0 ? 'color:var(--gold-l);' : ''}">${escHtml(getFormattedPlayerDisplay(s.initials, pinId))}</strong></td>
+                        <td><strong style="${i === 0 ? 'color:var(--gold-l);' : ''}">${escHtml(getFormattedPlayerDisplay(s.initials))}</strong></td>
                         <td>${formatScore(s.score)}</td>
                         <td>${new Date(s.date).toLocaleDateString('de-DE')}</td>
                     </tr>`;
@@ -193,7 +200,8 @@
         }
 
         function openSubmitView(presetPinId = null, updateHistory = true) {
-            if (!ensureWritePermission()) return;
+            const targetUrl = presetPinId ? `/highscores/eintragen/${presetPinId}` : '/highscores/eintragen';
+            if (!ensureWritePermission({ type: 'navigate', returnUrl: targetUrl, label: 'Highscore eintragen' })) return;
 
             const canInactive = hasPerm('verify_highscores');
             const list = canInactive ? pinballs : pinballs.filter((p) => p.isAktiv);
@@ -204,14 +212,17 @@
             const targetId = (presetPinId && list.some((p) => p.id === Number(presetPinId))) ? Number(presetPinId) : list[0].id;
             sel.value = targetId;
 
+            try { sessionStorage.setItem('pinplay_hs_last_pin', String(targetId)); } catch (e) {}
+
             if (updateHistory) {
                 saveCurrentScrollPos();
                 setNavOrigin('/highscores');
-                window.history.replaceState({}, '', `/highscores/eintragen/${targetId}`);
             }
+            window.history.replaceState({}, '', '/highscores/eintragen');
 
             document.getElementById('hs-score').value = '';
             document.getElementById('hs-file').value = '';
+            document.getElementById('hs-rank-preview').classList.add('hidden');
             configureAutoVerifyUI();
             onPinChange();
 
@@ -281,7 +292,6 @@
                 inp.maxLength = maxLen;
                 inp.placeholder = maxLen <= 3 ? 'ABC' : `Max. ${maxLen} Zeichen`;
 
-                // Automatisch gespeicherte Account-Initialen eintragen
                 if (isLoggedIn && currentUserAccount) {
                     const myTag = getAccountInitialsForPinball(currentUserAccount, pin);
                     if (myTag) inp.value = sanitizeInitials(myTag, pin);
@@ -316,7 +326,6 @@
             return isNaN(num) ? 0 : num;
         }
 
-        // Live-Tausenderpunkte bei Eingabe (mit sauberer Cursor-Position)
         function onScoreInput(inputEl) {
             const raw = inputEl.value;
             const pos = inputEl.selectionStart || raw.length;
@@ -352,13 +361,13 @@
 
             const foreignOwner = isInitialsReservedByOther(initials, pinId);
             if (foreignOwner) {
-                box.innerHTML = `<span style="color:#ff7b72; font-weight:bold;">🔒 Das Kürzel „${escHtml(initials)}“ ist für den Account „${escHtml(foreignOwner.displayName)}“ reserviert. Nur der Account-Inhaber darf damit eintragen.</span>`;
+                box.innerHTML = `<span style="color:#ff7b72; font-weight:bold;">🔒 Das Kürzel „${escHtml(initials)}“ ist für einen Account reserviert. Nur der Account-Inhaber darf damit eintragen.</span>`;
                 return;
             }
 
             const verif = highscoresDB.filter((h) => h.pinballId === pinId && h.verifiziert && isSamePlayerIdentity(h.initials, initials, pinId));
             const pend = highscoresDB.filter((h) => h.pinballId === pinId && !h.verifiziert && isSamePlayerIdentity(h.initials, initials, pinId));
-            const label = escHtml(getFormattedPlayerDisplay(initials, pinId));
+            const label = escHtml(getFormattedPlayerDisplay(initials));
 
             let html = verif.length > 0
                 ? `Bisheriger Rekord für <strong style="color:var(--gold-l);">${label}</strong>: <strong>${formatScore(Math.max(...verif.map((x) => x.score)))} Punkte</strong>`
@@ -369,7 +378,6 @@
             box.innerHTML = html;
         }
 
-        // Live-Platzierung berechnen & anzeigen
         function updateRankPreview() {
             const box = document.getElementById('hs-rank-preview');
             const scoreVal = getParsedScoreValue();
@@ -396,12 +404,10 @@
                 }
             }
 
-            // Alle verifizierten Scores anderer Spieler (der eigene niedrigere wird ja ersetzt)
             const otherScores = highscoresDB.filter(
                 (h) => h.pinballId === pinId && h.verifiziert && !(initials && isSamePlayerIdentity(h.initials, initials, pinId))
             );
-            const higherCount = otherScores.filter((h) => h.score > scoreVal).length;
-            const rank = higherCount + 1;
+            const rank = otherScores.filter((h) => h.score > scoreVal).length + 1;
             const total = otherScores.length + 1;
 
             box.classList.remove('hidden');
@@ -409,17 +415,16 @@
             box.style.borderColor = 'var(--green)';
             box.style.color = '#a2f2a9';
 
-            if (rank === 1) {
-                box.innerHTML = `👑 Mit <strong>${formatScore(scoreVal)} Punkten</strong> wärst du auf <strong>Platz 1 von ${total}</strong> — neuer Grand Champion!`;
-            } else {
-                box.innerHTML = `🏅 Mit <strong>${formatScore(scoreVal)} Punkten</strong> wärst du auf <strong>Platz ${rank} von ${total}</strong> in der Rangliste.`;
-            }
+            box.innerHTML = rank === 1
+                ? `👑 Mit <strong>${formatScore(scoreVal)} Punkten</strong> wärst du auf <strong>Platz 1 von ${total}</strong> — neuer Grand Champion!`
+                : `🏅 Mit <strong>${formatScore(scoreVal)} Punkten</strong> wärst du auf <strong>Platz ${rank} von ${total}</strong> in der Rangliste.`;
         }
 
         async function submitHighscore() {
-            if (isSubmitting || !ensureWritePermission()) return;
-
+            if (isSubmitting) return;
             const pinId = Number(document.getElementById('hs-pin-select').value);
+            if (!ensureWritePermission({ type: 'navigate', returnUrl: `/highscores/eintragen/${pinId}`, label: 'Highscore eintragen' })) return;
+
             const pin = pinballs.find((p) => p.id === pinId);
             if (!pin) return;
 
@@ -442,7 +447,7 @@
 
             const foreignOwner = isInitialsReservedByOther(initials, pinId);
             if (foreignOwner) {
-                showActionToast(`Die Initialen „${initials}“ gehören zum Account „${foreignOwner.displayName}“!`, 'error', 4500);
+                showActionToast(`Die Initialen „${initials}“ gehören zu einem geschützten Account!`, 'error', 4500);
                 return;
             }
 
@@ -455,7 +460,6 @@
                 return;
             }
 
-            // Doppel- & Rekord-Prüfung
             const dup = pin.hsMaxLength === 0
                 ? highscoresDB.some((h) => h.pinballId === pinId && h.score === scoreVal)
                 : highscoresDB.some((h) => h.pinballId === pinId && isSamePlayerIdentity(h.initials, initials, pinId) && h.score === scoreVal);
@@ -488,6 +492,10 @@
                     await removeOldLowerPlayerScores(pinId, initials, rows[0].id, scoreVal);
                 }
 
+                document.getElementById('hs-rank-preview').classList.add('hidden');
+                document.getElementById('hs-score').value = '';
+                document.getElementById('hs-file').value = '';
+
                 btn.classList.remove('btn-busy');
                 btn.innerText = autoVerify ? '✓ Highscore direkt eingetragen!' : '✓ Highscore eingereicht!';
                 st.style.color = '#3fb950';
@@ -496,11 +504,10 @@
 
                 await loadAllDatabaseData();
                 setTimeout(() => {
+                    closeSubmitView();
                     st.style.display = 'none';
                     btn.disabled = false;
                     isSubmitting = false;
-                    configureAutoVerifyUI();
-                    closeSubmitView();
                 }, 1200);
             } catch (err) {
                 isSubmitting = false;
@@ -514,11 +521,19 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
-            const segs = getPathSegments(); // ['highscores', 'eintragen', '<id>']
+            const segs = getPathSegments();
             const isSubmit = segs[1] === 'eintragen';
-            const presetId = segs[2] ? Number(segs[2]) : null;
+            let presetId = segs[2] ? Number(segs[2]) : null;
+            if (isSubmit && !presetId) {
+                const savedPin = Number(sessionStorage.getItem('pinplay_hs_last_pin') || 0);
+                if (savedPin > 0) presetId = savedPin;
+            }
+            if (isSubmit && segs[2]) {
+                window.history.replaceState({}, '', '/highscores/eintragen');
+            }
 
             await initSharedApp(() => {
+                if (isSubmitting) return;
                 if (document.getElementById('view-submit').classList.contains('hidden')) renderOverview(presetId);
                 else { configureAutoVerifyUI(); updatePreviousInfo(); updateRankPreview(); }
             });

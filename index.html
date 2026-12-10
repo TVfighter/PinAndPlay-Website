@@ -14,7 +14,7 @@
 
         <div class="detail-header" style="margin-bottom: 14px;">
             <h2 style="margin: 0;">Aktuelle Flipper</h2>
-            <button class="btn-green" onclick="openFeedbackView()">+ Feedback geben</button>
+            <a href="/feedback" class="btn-green" onclick="handleFeedbackLinkClick(event)">+ Feedback geben</a>
         </div>
 
         <div class="search-bar-row">
@@ -30,8 +30,8 @@
         </div>
     </div>
 
-    <!-- MITSCROLLENDE ALPHABET-DRAG-LEISTE (SCHLANKES DESIGN, UNSICHTBARE BREITE GREIFZONE) -->
-    <div id="alpha-scrubber" class="alpha-scrubber alpha-hidden hidden" aria-label="Alphabet-Schnellauswahl"></div>
+    <!-- MITSCROLLENDE ALPHABET-DRAG-LEISTE (IPAD-SICHER, SCHLANKES DESIGN) -->
+    <div id="alpha-scrubber" class="alpha-scrubber alpha-hidden hidden" style="-webkit-user-select:none; -webkit-touch-callout:none;" aria-label="Alphabet-Schnellauswahl"></div>
     <div id="alpha-bubble" class="alpha-bubble hidden">A</div>
 
     <div id="view-feedback" class="container hidden">
@@ -60,13 +60,15 @@
     <script src="/app.js"></script>
     <script>
         const INDEX_SEARCH_KEY = 'pinplay_search_index';
+        const PENDING_FILTER_KEY = 'pinplay_pending_filter';
         const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 
         let renderedPins = [];
         let existingLettersSet = new Set();
         let isScrubbing = false;
         let currentScrubLetter = null;
-        let scrubPointerDownTime = 0;
+        let scrubStartTime = 0;
+        let lastTouchTs = 0;
         let quickTapTimer = null;
         let scrollAnimFrame = null;
         let scrollAnimTargetY = null;
@@ -79,10 +81,32 @@
             return /^[A-Z]$/.test(first) ? first : '#';
         }
 
-        function openPinball(id) {
-            saveCurrentScrollPos();
-            setNavOrigin('/');
-            window.location.href = getFlipperUrl(id, false);
+        function findNearestExistingLetter(letter) {
+            if (!letter || existingLettersSet.size === 0) return null;
+            if (existingLettersSet.has(letter)) return letter;
+            const startIdx = ALPHABET.indexOf(letter);
+            if (startIdx === -1) return null;
+
+            for (let dist = 1; dist < ALPHABET.length; dist++) {
+                const up = startIdx - dist;
+                const down = startIdx + dist;
+                if (down < ALPHABET.length && existingLettersSet.has(ALPHABET[down])) return ALPHABET[down];
+                if (up >= 0 && existingLettersSet.has(ALPHABET[up])) return ALPHABET[up];
+            }
+            return null;
+        }
+
+        function onFlipperCardClick(event) {
+            if (event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+                saveCurrentScrollPos();
+                setNavOrigin('/');
+            }
+        }
+
+        function handleFeedbackLinkClick(event) {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            openFeedbackView();
         }
 
         function onIndexSearchInput() {
@@ -132,10 +156,10 @@
                 const style = p.isAktiv ? '' : 'opacity:0.45; filter:grayscale(65%);';
                 const img = p.imgUrl ? `<img src="${p.imgUrl}" alt="${escHtml(p.name)}" loading="lazy">` : '';
                 return `
-                    <div class="flipper-card" id="pin-card-${p.id}" data-letter="${letter}" data-active="${p.isAktiv ? '1' : '0'}" onclick="openPinball(${p.id})" style="${style}">
+                    <a href="${getFlipperUrl(p.id, false)}" class="flipper-card" id="pin-card-${p.id}" data-letter="${letter}" data-active="${p.isAktiv ? '1' : '0'}" onclick="onFlipperCardClick(event)" style="${style}">
                         <div class="placeholder-img">${img}</div>
                         <h3>${escHtml(p.name)}${label}</h3>
-                    </div>
+                    </a>
                 `;
             }).join('');
 
@@ -167,7 +191,7 @@
             showActionToast(`🎲 Zufalls-Flipper: ${chosen.name}`, 'info', 3800);
         }
 
-        // --- ALPHABET-DRAG-LEISTE ---
+        // --- ALPHABET-DRAG-LEISTE (IPAD-SAFE, NÄCHSTER BUCHSTABE, ZENTRIERTES SCROLLEN) ---
 
         function updateAlphaScrubberVisibility() {
             const bar = document.getElementById('alpha-scrubber');
@@ -205,20 +229,20 @@
                 const current = window.scrollY || 0;
                 const diff = scrollAnimTargetY - current;
                 if (Math.abs(diff) < 2) {
-                    window.scrollTo({ top: scrollAnimTargetY, behavior: 'instant' });
+                    window.scrollTo(0, scrollAnimTargetY);
                     scrollAnimTargetY = null;
                     scrollAnimFrame = null;
                     return;
                 }
-                window.scrollTo({ top: current + diff * 0.28, behavior: 'instant' });
+                window.scrollTo(0, current + diff * 0.28);
                 scrollAnimFrame = requestAnimationFrame(step);
             };
             scrollAnimFrame = requestAnimationFrame(step);
         }
 
-        function highlightAndScrollLetter(letter) {
-            if (!letter || !existingLettersSet.has(letter)) return;
-            if (letter === currentScrubLetter) return;
+        function highlightAndScrollLetter(rawLetter) {
+            const letter = findNearestExistingLetter(rawLetter);
+            if (!letter || letter === currentScrubLetter) return;
             currentScrubLetter = letter;
 
             const bubble = document.getElementById('alpha-bubble');
@@ -239,8 +263,19 @@
             });
 
             if (matching.length > 0) {
-                const target = matching.find((c) => c.dataset.active === '1') || matching[0];
-                const targetY = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 24);
+                const activeMatching = matching.filter((c) => c.dataset.active === '1');
+                const focusCards = activeMatching.length > 0 ? activeMatching : matching;
+                const firstRect = focusCards[0].getBoundingClientRect();
+                const lastRect = focusCards[focusCards.length - 1].getBoundingClientRect();
+                const groupTop = firstRect.top + window.scrollY;
+                const groupBottom = lastRect.bottom + window.scrollY;
+                const groupHeight = groupBottom - groupTop;
+
+                // Gehighlightete Flipper vertikal mittig auf dem Bildschirm zentrieren
+                const centerPoint = groupHeight <= window.innerHeight * 0.72
+                    ? (groupTop + groupBottom) / 2
+                    : (groupTop + firstRect.height / 2);
+                const targetY = Math.max(0, centerPoint - (window.innerHeight / 2));
                 fastSmoothScrollTo(targetY);
             }
         }
@@ -267,48 +302,80 @@
         (function initAlphaScrubberEvents() {
             const bar = document.getElementById('alpha-scrubber');
 
-            bar.addEventListener('pointerdown', (e) => {
-                if (bar.classList.contains('alpha-hidden')) return;
-                const letter = getLetterFromClientY(e.clientY);
-                if (!letter || !existingLettersSet.has(letter)) return;
-
-                e.preventDefault();
+            function beginScrub(clientY) {
+                if (bar.classList.contains('alpha-hidden') || existingLettersSet.size === 0) return false;
                 if (quickTapTimer) { clearTimeout(quickTapTimer); quickTapTimer = null; }
                 isScrubbing = true;
-                scrubPointerDownTime = Date.now();
+                scrubStartTime = Date.now();
                 bar.classList.add('scrubbing');
-                try { bar.setPointerCapture(e.pointerId); } catch (err) {}
-                highlightAndScrollLetter(letter);
-            });
+                highlightAndScrollLetter(getLetterFromClientY(clientY));
+                return true;
+            }
 
-            bar.addEventListener('pointermove', (e) => {
+            function moveScrub(clientY) {
                 if (!isScrubbing) return;
-                e.preventDefault();
-                const letter = getLetterFromClientY(e.clientY);
-                if (letter && existingLettersSet.has(letter)) {
-                    highlightAndScrollLetter(letter);
-                }
-            });
+                highlightAndScrollLetter(getLetterFromClientY(clientY));
+            }
 
-            const finishScrub = () => {
+            function finishScrub() {
                 if (!isScrubbing) return;
                 isScrubbing = false;
-                const heldMs = Date.now() - scrubPointerDownTime;
+                const heldMs = Date.now() - scrubStartTime;
                 if (heldMs < 180) {
                     quickTapTimer = setTimeout(clearAlphaHighlight, 550);
                 } else {
                     clearAlphaHighlight();
                 }
-            };
+            }
 
-            bar.addEventListener('pointerup', finishScrub);
-            bar.addEventListener('pointercancel', finishScrub);
+            // Touch-Events (zuverlässig auf iPadOS Safari, iOS & Android)
+            bar.addEventListener('touchstart', (e) => {
+                if (!e.touches || !e.touches.length) return;
+                if (bar.classList.contains('alpha-hidden')) return;
+                lastTouchTs = Date.now();
+                e.preventDefault();
+                beginScrub(e.touches[0].clientY);
+            }, { passive: false });
+
+            bar.addEventListener('touchmove', (e) => {
+                if (!isScrubbing || !e.touches || !e.touches.length) return;
+                lastTouchTs = Date.now();
+                e.preventDefault();
+                moveScrub(e.touches[0].clientY);
+            }, { passive: false });
+
+            bar.addEventListener('touchend', (e) => {
+                if (!isScrubbing) return;
+                lastTouchTs = Date.now();
+                e.preventDefault();
+                finishScrub();
+            }, { passive: false });
+
+            bar.addEventListener('touchcancel', finishScrub, { passive: true });
+
+            // Maus-Events für PC / Trackpad (ignoriert synthetische Events kurz nach Touch)
+            bar.addEventListener('mousedown', (e) => {
+                if (e.button !== 0 || (Date.now() - lastTouchTs) < 600) return;
+                if (bar.classList.contains('alpha-hidden')) return;
+                e.preventDefault();
+                beginScrub(e.clientY);
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isScrubbing || (Date.now() - lastTouchTs) < 600) return;
+                moveScrub(e.clientY);
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (!isScrubbing || (Date.now() - lastTouchTs) < 600) return;
+                finishScrub();
+            });
         })();
 
         // --- FEEDBACK ANSICHT ---
 
         function openFeedbackView() {
-            if (!ensureWritePermission()) return;
+            if (!ensureWritePermission({ type: 'navigate', returnUrl: '/feedback', label: 'Allgemeines Feedback geben' })) return;
             saveCurrentScrollPos();
             document.getElementById('view-overview').classList.add('hidden');
             document.getElementById('alpha-scrubber').classList.add('hidden');
@@ -327,7 +394,7 @@
         }
 
         async function submitGeneralFeedback() {
-            if (!ensureWritePermission()) return;
+            if (!ensureWritePermission({ type: 'navigate', returnUrl: '/feedback', label: 'Feedback absenden' })) return;
             const desc = document.getElementById('feedback-desc').value.trim();
             const email = document.getElementById('feedback-email').value.trim();
             const fileInput = document.getElementById('feedback-file');
@@ -374,8 +441,25 @@
             }
         }
 
+        function consumePendingFilterFromDetail() {
+            try {
+                const raw = localStorage.getItem(PENDING_FILTER_KEY);
+                if (!raw) return '';
+                localStorage.removeItem(PENDING_FILTER_KEY);
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.q && (Date.now() - (parsed.ts || 0)) < 15000) {
+                    return String(parsed.q);
+                }
+            } catch (e) {}
+            return '';
+        }
+
         window.addEventListener('DOMContentLoaded', async () => {
-            if (wasBackNavigation) {
+            const incomingFilter = consumePendingFilterFromDetail();
+            if (incomingFilter) {
+                document.getElementById('index-search').value = incomingFilter;
+                try { sessionStorage.setItem(INDEX_SEARCH_KEY, incomingFilter); } catch (e) {}
+            } else if (wasBackNavigation) {
                 const savedSearch = sessionStorage.getItem(INDEX_SEARCH_KEY) || '';
                 document.getElementById('index-search').value = savedSearch;
             } else {

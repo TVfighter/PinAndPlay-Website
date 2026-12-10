@@ -2,16 +2,19 @@ const DAILY_TOKEN_KEY = 'pinplay_daily_token';
 const BACK_NAV_FLAG_KEY = 'pinplay_is_back_nav';
 const POST_LOGIN_REDIRECT_KEY = 'pinplay_post_login_redirect';
 const NAV_ORIGIN_KEY = 'pinplay_nav_origin';
-const CACHE_KEY_STATE = 'pinplay_state_cache_v12';
+const PENDING_ACTION_KEY = 'pinplay_pending_action';
+const JUST_CHECKED_IN_KEY = 'pinplay_just_checked_in';
+const CACHE_KEY_STATE = 'pinplay_state_cache_v13';
 const CACHE_TTL_MS = 15 * 1000;
 const LIVE_SYNC_INTERVAL_MS = 15 * 1000;
 const ROOT_ACCOUNT_EMAIL = 'technik@pinandplay.de';
 
-// Check-In-Token sofort aus sauberer URL (/checkin/TOKEN) oder Alt-URL (?token=...) übernehmen
+// Check-In-Token sofort aus /C/<CODE>, /checkin/<CODE> oder Alt-URL (?token=...) übernehmen
 (function extractDailyToken() {
-    const pathMatch = window.location.pathname.match(/^\/checkin\/([^/]+)\/?$/i);
+    const pathMatch = window.location.pathname.match(/^\/(?:c|checkin)\/([^/]+)\/?$/i);
     if (pathMatch && pathMatch[1]) {
         localStorage.setItem(DAILY_TOKEN_KEY, decodeURIComponent(pathMatch[1]).trim().toUpperCase());
+        sessionStorage.setItem(JUST_CHECKED_IN_KEY, '1');
         window.history.replaceState({}, '', '/');
         return;
     }
@@ -19,6 +22,7 @@ const ROOT_ACCOUNT_EMAIL = 'technik@pinandplay.de';
     const legacyToken = params.get('token');
     if (legacyToken && legacyToken.trim()) {
         localStorage.setItem(DAILY_TOKEN_KEY, legacyToken.trim().toUpperCase());
+        sessionStorage.setItem(JUST_CHECKED_IN_KEY, '1');
         window.history.replaceState({}, '', window.location.pathname);
     }
 })();
@@ -31,7 +35,7 @@ const wasBackNavigation = (function detectBackNav() {
     return browserBack || customBack;
 })();
 
-// Supabase Client (Custom-Header nur setzen, wenn wirklich ein Token vorliegt)
+// Supabase Client
 const supabaseUrl = 'https://gwvxctkowtiyfrhoozhj.supabase.co';
 const supabaseKey = 'sb_publishable__H6Yjq1-Tift6S7NHxSGcw_ihus2Zbw';
 const currentDailyToken = (localStorage.getItem(DAILY_TOKEN_KEY) || '').trim();
@@ -52,6 +56,8 @@ let partsBatchesDB = [];
 let partsCatalogDB = [];
 let partsTagsDB = [];
 let accountsDB = [];
+let rolesDB = [];
+let seenItemsSet = new Set();
 let activeTournamentsDB = [];
 let currentUserAccount = null;
 let isLoggedIn = false;
@@ -90,7 +96,11 @@ function getPartQrUrl(id) {
     return `${window.location.origin.toUpperCase()}/T/${id}`;
 }
 
-// Alle Bilder & Manuals kommen direkt von der VPS (/media/flipper/ & /media/manuals/)
+function getCompactCheckinUrl(token) {
+    const clean = String(token || '').trim().toUpperCase();
+    return `${window.location.origin.toUpperCase()}/C/${clean}`;
+}
+
 function getFlipperImageUrl(rawValue) {
     const trimmed = String(rawValue || '').trim();
     if (!trimmed) return null;
@@ -240,10 +250,185 @@ function getDefaultTechUrl() {
     return '/technik/logs';
 }
 
-function ensureWritePermission() {
+// --- CHECK-IN WEITERLEITUNG, POPUP & AUTOMATISCHE FORTSETZUNG ---
+
+function setPendingAction(actionObj) {
+    try { sessionStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(actionObj)); } catch (e) {}
+}
+
+function getPendingAction() {
+    try {
+        const raw = sessionStorage.getItem(PENDING_ACTION_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function clearPendingAction() {
+    try { sessionStorage.removeItem(PENDING_ACTION_KEY); } catch (e) {}
+}
+
+function redirectToCheckin(pendingAction = null) {
+    if (pendingAction) {
+        setPendingAction(pendingAction);
+    } else {
+        try { sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, window.location.pathname); } catch (e) {}
+    }
+    window.location.href = '/checkin';
+}
+
+function redirectToLoginWithReturn() {
+    redirectToCheckin({
+        type: 'navigate',
+        returnUrl: window.location.pathname,
+        requireAccount: true,
+        label: 'Anmeldung für diesen Bereich'
+    });
+}
+
+function ensureWritePermission(pendingAction = null) {
     if (hasPerm('no_qr') || hasValidDailyToken) return true;
-    showActionToast('Zugangssperre: Bitte scanne zuerst den aktuellen Tages-QR-Code vor Ort im Pin&Play!', 'error', 4500);
+    redirectToCheckin(pendingAction || {
+        type: 'navigate',
+        returnUrl: window.location.pathname,
+        label: 'Aktion ausführen'
+    });
     return false;
+}
+
+function showCheckinPopup(title, bodyText, isError = false) {
+    let modal = document.getElementById('pinplay-checkin-popup');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'pinplay-checkin-popup';
+        modal.className = 'modal-overlay';
+        modal.innerHTML = `
+            <div class="modal-box" style="max-width: 440px; text-align: center;">
+                <div class="detail-header" style="justify-content:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:14px;">
+                    <h3 id="cp-title" style="margin:0;"></h3>
+                </div>
+                <p id="cp-body" style="font-size:15px; line-height:1.55; color:var(--text); margin:0 0 18px 0;"></p>
+                <button class="btn-green" style="width:100%; padding:12px;" onclick="document.getElementById('pinplay-checkin-popup').classList.add('hidden')">Alles klar</button>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    }
+    const titleEl = document.getElementById('cp-title');
+    titleEl.innerText = title;
+    titleEl.style.color = isError ? '#ff7b72' : '#7ee787';
+    document.getElementById('cp-body').innerText = bodyText;
+    modal.classList.remove('hidden');
+}
+
+async function handlePostCheckinFlow() {
+    const justCheckedIn = sessionStorage.getItem(JUST_CHECKED_IN_KEY) === '1';
+    if (justCheckedIn) sessionStorage.removeItem(JUST_CHECKED_IN_KEY);
+
+    const pending = getPendingAction();
+
+    // Fall 1: Benutzer war gerade über URL/QR eingecheckt, Token aber ungültig
+    if (justCheckedIn && !hasValidDailyToken && !hasPerm('no_qr')) {
+        showCheckinPopup('Check-In fehlgeschlagen', 'Der Tages-Code ist ungültig oder bereits abgelaufen. Bitte scanne den aktuellen Code vor Ort im Pin&Play.', true);
+        return;
+    }
+
+    // Fall 2: Ausstehende Aktion nach Check-In / Login automatisch ausführen
+    if (pending && (hasPerm('no_qr') || hasValidDailyToken)) {
+        if (pending.type === 'power_on' && pending.pinballId) {
+            clearPendingAction();
+            const pin = pinballs.find((p) => p.id === Number(pending.pinballId));
+            if (isPinPlayClosed && !isLoggedIn) {
+                showCheckinPopup(
+                    'Pin&Play aktuell geschlossen',
+                    'Du bist eingecheckt, aber das Pin&Play ist aktuell geschlossen. Flipper können von Besuchern erst ab 05:00 Uhr wieder eingeschaltet werden.',
+                    true
+                );
+                return;
+            }
+            if (pin && pin.power === 'OFF' && (pin.isAktiv || hasPerm('power_off'))) {
+                const { error } = await db.from('flipper').update({ an: true }).eq('id', pin.id);
+                if (!error) {
+                    pin.power = 'ON';
+                    saveStateToCache();
+                    if (typeof currentPageUpdateCallback === 'function') currentPageUpdateCallback();
+                    if (justCheckedIn) {
+                        showCheckinPopup('✓ Eingecheckt & Flipper eingeschaltet!', `Willkommen im Pin&Play! „${pin.name}“ wurde automatisch für dich eingeschaltet.`);
+                    } else {
+                        showActionToast(`✓ „${pin.name}“ wurde automatisch eingeschaltet!`, 'success', 4200);
+                    }
+                    return;
+                }
+                showActionToast('Fehler beim Einschalten: ' + error.message, 'error', 4500);
+            }
+        } else if (pending.type === 'navigate') {
+            clearPendingAction();
+            if (justCheckedIn) {
+                showCheckinPopup('✓ Erfolgreich eingecheckt!', 'Dein Tages-Check-In ist bis 05:00 Uhr morgens aktiv. Du kannst jetzt direkt weitermachen.');
+            }
+            return;
+        }
+    }
+
+    // Fall 3: Regulärer Check-In ohne ausstehende Aktion
+    if (justCheckedIn && hasValidDailyToken) {
+        showCheckinPopup('✓ Erfolgreich eingecheckt!', 'Dein Tages-Check-In im Pin&Play ist bis 05:00 Uhr morgens aktiv. Du kannst jetzt Flipper einschalten, Highscores eintragen, Defekte melden und Feedback senden.');
+    }
+}
+
+// --- GESEHEN-TRACKING (FÜR NEUIGKEITEN / AUTO-VERIFIZIERTES) ---
+
+function isFeedItemSeen(itemType, itemId, createdAtIso) {
+    if (!isLoggedIn || !currentUserAccount) return true;
+    const cutoffMs = new Date(currentUserAccount.feed_seen_cutoff || 0).getTime() || 0;
+    const itemMs = new Date(createdAtIso || 0).getTime() || 0;
+    if (itemMs <= cutoffMs) return true;
+    return seenItemsSet.has(`${itemType}:${itemId}`);
+}
+
+async function markFeedItemSeen(itemType, itemId) {
+    if (!isLoggedIn || !currentUserAccount) return;
+    const key = `${itemType}:${itemId}`;
+    seenItemsSet.add(key);
+    saveStateToCache();
+    renderSharedHeader();
+    try {
+        await db.from('user_seen_items').upsert(
+            [{ user_id: currentUserAccount.user_id, item_type: itemType, item_id: Number(itemId) }],
+            { onConflict: 'user_id,item_type,item_id' }
+        );
+    } catch (e) {}
+}
+
+async function markAllFeedSeen() {
+    if (!isLoggedIn || !currentUserAccount) return;
+    const { error } = await db.rpc('mark_all_feed_seen');
+    if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+    currentUserAccount.feed_seen_cutoff = new Date().toISOString();
+    seenItemsSet.clear();
+    saveStateToCache();
+    renderSharedHeader();
+    showActionToast('✓ Alle Neuigkeiten als gesehen markiert.', 'success');
+}
+
+function getUnseenNewsCount() {
+    if (!isLoggedIn || !currentUserAccount) return 0;
+    let count = 0;
+    if (hasPerm('view_reports')) {
+        count += reportsDB.filter((r) =>
+            (r.status === 'offen' && !r.verifiziert)
+            || (r.verifiziert && !isFeedItemSeen('report', r.id, r.date))
+        ).length;
+    }
+    if (hasPerm('verify_highscores')) {
+        count += highscoresDB.filter((h) =>
+            !h.verifiziert || !isFeedItemSeen('highscore', h.id, h.date)
+        ).length;
+    }
+    if (hasPerm('view_feedback')) {
+        count += feedbackDB.filter((f) => !isFeedItemSeen('feedback', f.id, f.date)).length;
+    }
+    return count;
 }
 
 // --- BUCHHALTUNG: AUSGABEN PRO FLIPPER ---
@@ -277,10 +462,7 @@ function computePinballAccounting() {
         return perPin.get(key);
     };
 
-    let grandTotal = 0;
-    let loanerTotal = 0;
-    let ownTotal = 0;
-    let lagerTotal = 0;
+    let grandTotal = 0, loanerTotal = 0, ownTotal = 0, lagerTotal = 0;
 
     relevantOrders.forEach((o) => {
         const lineSub = getOrderRawLineTotal(o);
@@ -318,7 +500,7 @@ function computePinballAccounting() {
     return { perPin, grandTotal, ownTotal, loanerTotal, lagerTotal };
 }
 
-// --- ACCOUNT-INITIALEN ---
+// --- ACCOUNT-INITIALEN (OHNE NAMENS-KLAMMER BEI HIGHSCORES) ---
 
 function resolveAccountTag(rawInput, pinballId = null) {
     const norm = String(rawInput || '').trim().toUpperCase();
@@ -356,12 +538,9 @@ function isSamePlayerIdentity(nameA, nameB, pinballId = null) {
     return !!(accA && accB && accA.userId === accB.userId);
 }
 
-function getFormattedPlayerDisplay(rawInitials, pinballId = null) {
-    const upper = String(rawInitials || '').trim().toUpperCase();
-    const acc = resolveAccountTag(upper, pinballId);
-    if (!acc || !acc.displayName) return upper;
-    if (upper === acc.displayName.toUpperCase()) return acc.displayName;
-    return `${upper} (${acc.displayName})`;
+// Reine Initialen anzeigen — kein (Georg) / (Valentin) mehr bei Highscores
+function getFormattedPlayerDisplay(rawInitials) {
+    return String(rawInitials || '').trim().toUpperCase();
 }
 
 function isInitialsReservedByOther(rawInitials, pinballId) {
@@ -498,7 +677,7 @@ function showActionToast(message, type = 'success', durationMs = 3500) {
     });
 })();
 
-// --- HEADER (NICHT STICKY, OHNE EINKLAPP-FUNKTION, LAGER + TURNIER) ---
+// --- HEADER MIT MITTELKLICK-LINKS, LOGIN-KNOPF & TURNIER-REGEL ---
 
 function getActiveTopSection() {
     const seg = (getPathSegments()[0] || '').toLowerCase();
@@ -508,6 +687,7 @@ function getActiveTopSection() {
     if (seg === 'lager' || seg === 'ersatzteile' || seg === 't') return 'lager';
     if (seg === 'qr' || seg === 'accounts') return 'verwaltung';
     if (seg === 'konto') return 'konto';
+    if (seg === 'checkin' || seg === 'login') return 'checkin';
     return 'overview';
 }
 
@@ -537,39 +717,43 @@ function renderSharedHeader() {
     const cls = (key) => (active === key ? 'btn-nav-page btn-nav-active' : 'btn-nav-page');
 
     const hasActiveTourney = activeTournamentsDB.some((t) => t.status === 'active');
-    const showTourneyTab = hasActiveTourney || hasPerm('manage_tournaments');
-    const tourneyHtml = showTourneyTab
-        ? `<button class="${cls('turnier')}" onclick="window.location.href='/turnier'">Turnier${hasActiveTourney ? '<span class="badge-live-dot" title="Turnier aktiv"></span>' : ''}</button>`
+    const canSeeLiveTourney = hasActiveTourney && (isLoggedIn || hasValidDailyToken);
+    const tourneyTopHtml = canSeeLiveTourney
+        ? `<a href="/turnier" class="${cls('turnier')}">Turnier<span class="badge-live-dot" title="Turnier aktiv"></span></a>`
         : '';
 
     let navHtml = '';
     if (isLoggedIn) {
         if (hasAnyTechCenterAccess()) {
-            const unverifReps = hasPerm('view_reports') ? reportsDB.filter((r) => r.status === 'offen' && !r.verifiziert).length : 0;
-            const unverifHs = hasPerm('verify_highscores') ? highscoresDB.filter((h) => !h.verifiziert).length : 0;
-            const badge = (unverifReps + unverifHs) > 0 ? `<span class="badge-nav-count">${unverifReps + unverifHs}</span>` : '';
-            navHtml += `<button class="${cls('technik')}" onclick="window.location.href='${getDefaultTechUrl()}'">Technik${badge}</button>`;
+            const newsCnt = getUnseenNewsCount();
+            const badge = newsCnt > 0 ? `<span class="badge-nav-count">${newsCnt}</span>` : '';
+            navHtml += `<a href="${getDefaultTechUrl()}" class="${cls('technik')}">Technik${badge}</a>`;
         }
 
         if (hasPerm('request_parts') || hasPerm('manage_parts') || hasPerm('view_reports')) {
             const openParts = partsOrdersDB.filter((p) => p.status === 'benoetigt').length;
             const badge = openParts > 0 ? `<span class="badge-nav-count count-gold">${openParts}</span>` : '';
-            navHtml += `<button class="${cls('lager')}" onclick="window.location.href='/lager'">Lager${badge}</button>`;
+            navHtml += `<a href="/lager" class="${cls('lager')}">Lager${badge}</a>`;
         }
 
         const manageItems = [];
         const seg = (getPathSegments()[0] || '').toLowerCase();
+        // Turnier liegt unter Verwaltung, solange kein Turnier aktiv ist
+        if (!hasActiveTourney && hasPerm('manage_tournaments')) {
+            manageItems.push(`<a href="/turnier" class="nav-dropdown-item ${seg === 'turnier' ? 'item-active' : ''}"><span>Turnier</span></a>`);
+        }
         if (hasPerm('manage_qr')) {
-            manageItems.push(`<button class="nav-dropdown-item ${seg === 'qr' ? 'item-active' : ''}" onclick="window.location.href='/qr'"><span>Tages-QR</span></button>`);
-            manageItems.push(`<button class="nav-dropdown-item" onclick="window.open('/tv', '_blank')"><span>TV-Display</span><span>↗</span></button>`);
+            manageItems.push(`<a href="/qr" class="nav-dropdown-item ${seg === 'qr' ? 'item-active' : ''}"><span>Tages-QR</span></a>`);
+            manageItems.push(`<a href="/tv" target="_blank" rel="noopener noreferrer" class="nav-dropdown-item"><span>TV-Display</span><span>↗</span></a>`);
         }
         if (hasPerm('manage_accounts')) {
-            manageItems.push(`<button class="nav-dropdown-item ${seg === 'accounts' ? 'item-active' : ''}" onclick="window.location.href='/accounts'"><span>Accounts</span></button>`);
+            manageItems.push(`<a href="/accounts" class="nav-dropdown-item ${seg === 'accounts' ? 'item-active' : ''}"><span>Accounts</span></a>`);
         }
         if (manageItems.length > 0) {
+            const manageActive = active === 'verwaltung' || (!hasActiveTourney && active === 'turnier');
             navHtml += `
                 <div class="nav-dropdown">
-                    <button class="${cls('verwaltung')}" onclick="toggleHeaderDropdown('header-manage-menu', event)">Verwaltung ▾</button>
+                    <button type="button" class="${manageActive ? 'btn-nav-page btn-nav-active' : 'btn-nav-page'}" onclick="toggleHeaderDropdown('header-manage-menu', event)">Verwaltung ▾</button>
                     <div id="header-manage-menu" class="nav-dropdown-menu hidden" onclick="event.stopPropagation()">
                         ${manageItems.join('')}
                     </div>
@@ -581,17 +765,20 @@ function renderSharedHeader() {
         const role = escHtml((currentUserAccount && currentUserAccount.role_label) || 'Eingeloggt');
         navHtml += `
             <div class="nav-dropdown">
-                <button class="btn-nav-util" onclick="toggleHeaderDropdown('header-account-menu', event)">${name} ▾</button>
+                <button type="button" class="btn-nav-util" onclick="toggleHeaderDropdown('header-account-menu', event)">${name} ▾</button>
                 <div id="header-account-menu" class="nav-dropdown-menu hidden" onclick="event.stopPropagation()">
                     <div class="nav-dropdown-header">
                         <strong>${name}</strong>
                         <span>${role}</span>
                     </div>
-                    <button class="nav-dropdown-item ${active === 'konto' ? 'item-active' : ''}" onclick="window.location.href='/konto'"><span>Initialen</span></button>
-                    <button class="nav-dropdown-item item-danger" onclick="doLogout()"><span>Logout</span></button>
+                    <a href="/konto" class="nav-dropdown-item ${active === 'konto' ? 'item-active' : ''}"><span>Initialen</span></a>
+                    <button type="button" class="nav-dropdown-item item-danger" onclick="doLogout()"><span>Logout</span></button>
                 </div>
             </div>
         `;
+    } else {
+        const loginLabel = hasValidDailyToken ? 'Login' : 'Check-In / Login';
+        navHtml += `<a href="/checkin" class="${active === 'checkin' ? 'btn-nav-page btn-nav-active' : 'btn-nav-util'}">${loginLabel}</a>`;
     }
 
     header.innerHTML = `
@@ -599,15 +786,15 @@ function renderSharedHeader() {
             <img src="/logo.png" alt="Pin & Play Retro Gaming" class="logo-img">
         </a>
         <div class="quick-actions">
-            <button class="${cls('overview')}" onclick="window.location.href='/'">Übersicht</button>
-            <button class="${cls('highscores')}" onclick="window.location.href='/highscores'">Highscores</button>
-            ${tourneyHtml}
+            <a href="/" class="${cls('overview')}">Übersicht</a>
+            <a href="/highscores" class="${cls('highscores')}">Highscores</a>
+            ${tourneyTopHtml}
             ${navHtml}
         </div>
     `;
 }
 
-// --- VOLLFARBIGE TECHNIK-CENTER-NAVIGATION (AUSGABEN LIEGT JETZT UNTER LAGER) ---
+// --- VOLLFARBIGE TECHNIK-CENTER-NAVIGATION ---
 
 function renderTechSubnav(containerId, activeKey) {
     const el = document.getElementById(containerId);
@@ -630,8 +817,7 @@ function renderTechSubnav(containerId, activeKey) {
     const canFb = hasPerm('view_feedback');
     const canLogs = hasPerm('view_logs');
 
-    const unverif = (canRep ? reportsDB.filter((r) => r.status === 'offen' && !r.verifiziert).length : 0)
-        + (canHs ? highscoresDB.filter((h) => !h.verifiziert).length : 0);
+    const newsCnt = getUnseenNewsCount();
     const openCnt = canRep ? reportsDB.filter((r) => r.status === 'offen').length : 0;
     const resCnt = canRep ? reportsDB.filter((r) => r.status === 'behoben').length : 0;
     const hsCnt = canHs ? highscoresDB.length : 0;
@@ -642,8 +828,8 @@ function renderTechSubnav(containerId, activeKey) {
     if (canDash) {
         html += `<a href="/technik" class="tech-tab-link tcolor-dashboard ${activeKey === 'dashboard' ? 'tab-active' : ''}">Flipper</a>`;
     }
-    if (canRep || canHs) {
-        html += `<a href="/technik/eingang" class="tech-tab-link tcolor-eingang ${activeKey === 'eingang' ? 'tab-active' : ''}">Eingang (${unverif})</a>`;
+    if (canRep || canHs || canFb) {
+        html += `<a href="/technik/eingang" class="tech-tab-link tcolor-eingang ${activeKey === 'eingang' ? 'tab-active' : ''}">Neuigkeiten (${newsCnt})</a>`;
     }
 
     const subItems = [];
@@ -708,96 +894,12 @@ async function togglePinPlayClosed(turnClosed) {
 function getClosedBannerHtml() {
     if (!isPinPlayClosed) return '';
     if (isLoggedIn) {
-        return `<div class="closed-notice-banner"><span>🔒 <strong>Pin&amp;Play ist für heute geschlossen</strong> (Besucher können Flipper bis 05:00 Uhr nicht einschalten — dein Account ist davon ausgenommen).</span></div>`;
+        return `<div class="closed-notice-banner"><span>🔒 <strong>Pin&amp;Play ist aktuell geschlossen</strong> (Besucher können Flipper bis 05:00 Uhr nicht einschalten — dein Account ist davon ausgenommen).</span></div>`;
     }
-    return `<div class="closed-notice-banner"><span>🔒 <strong>Das Pin&amp;Play ist aktuell geschlossen.</strong> Flipper können erst nach dem nächsten Tageswechsel (ab 05:00 Uhr) wieder eingeschaltet werden.</span></div>`;
+    return `<div class="closed-notice-banner"><span>🔒 <strong>Das Pin&amp;Play ist aktuell geschlossen.</strong> Flipper können von Besuchern erst ab 05:00 Uhr wieder eingeschaltet werden.</span></div>`;
 }
 
-// --- LOGIN / LOGOUT ---
-
-function ensureLoginModalExists() {
-    if (document.getElementById('global-login-modal')) return;
-    const modal = document.createElement('div');
-    modal.id = 'global-login-modal';
-    modal.className = 'modal-overlay hidden';
-    modal.innerHTML = `
-        <div class="modal-box" style="max-width: 400px;">
-            <div class="detail-header">
-                <h2 style="margin: 0;">Account Login</h2>
-                <button class="btn-switch" onclick="closeLoginModal()">Schließen</button>
-            </div>
-            <div class="report-form">
-                <label><strong>Benutzerkennung (E-Mail)</strong></label>
-                <input type="email" id="login-email" placeholder="name@pinplay.lokal">
-                <label><strong>Passwort</strong></label>
-                <input type="password" id="login-pwd" onkeydown="if(event.key==='Enter') doLogin()">
-                <button class="btn-green" style="width: 100%; padding: 14px;" onclick="doLogin()">Einloggen</button>
-                <p id="login-error" style="color: #ff7b72; display: none; margin-top: 14px; font-weight: bold;"></p>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(modal);
-}
-
-function checkLoginRoute() {
-    ensureLoginModalExists();
-    const modal = document.getElementById('global-login-modal');
-    const isLoginPath = window.location.pathname.replace(/\/$/, '') === '/login' || window.location.hash === '#login';
-    if (!isLoginPath) return;
-
-    if (isLoggedIn) {
-        const saved = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
-        if (saved) {
-            sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
-            window.location.href = saved;
-            return;
-        }
-        window.history.replaceState({}, '', '/');
-        if (hasAnyTechCenterAccess()) window.location.href = getDefaultTechUrl();
-    } else {
-        modal.classList.remove('hidden');
-    }
-}
-
-function closeLoginModal() {
-    const modal = document.getElementById('global-login-modal');
-    if (modal) modal.classList.add('hidden');
-    if (window.location.pathname.replace(/\/$/, '') === '/login' || window.location.hash === '#login') {
-        window.history.replaceState({}, '', '/');
-    }
-}
-
-function redirectToLoginWithReturn() {
-    try { sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, window.location.pathname); } catch (e) {}
-    window.location.href = '/login';
-}
-
-async function doLogin() {
-    const email = document.getElementById('login-email').value.trim();
-    const pwd = document.getElementById('login-pwd').value;
-    const errEl = document.getElementById('login-error');
-
-    const { data, error } = await db.auth.signInWithPassword({ email, password: pwd });
-    if (error) {
-        errEl.innerText = 'Login fehlgeschlagen: ' + error.message;
-        errEl.style.display = 'block';
-        return;
-    }
-
-    errEl.style.display = 'none';
-    isLoggedIn = true;
-    localStorage.setItem('pinplay_logged_in', 'true');
-    localStorage.removeItem(CACHE_KEY_STATE);
-    await loadCurrentUserAccount(data?.user?.id);
-
-    const saved = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY);
-    if (saved) {
-        sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
-        window.location.href = saved;
-        return;
-    }
-    window.location.href = hasAnyTechCenterAccess() ? getDefaultTechUrl() : '/';
-}
+// --- LOGOUT (LOGIN LÄUFT ÜBER /checkin) ---
 
 async function doLogout() {
     if (!confirm('Möchtest du dich wirklich ausloggen?')) return;
@@ -807,18 +909,21 @@ async function doLogout() {
     window.location.href = '/';
 }
 
-window.addEventListener('hashchange', checkLoginRoute);
+// Alt-Hash #login automatisch auf /checkin umleiten
+window.addEventListener('hashchange', () => {
+    if (window.location.hash === '#login') window.location.href = '/checkin';
+});
 
-// --- CACHE, ROBUSTER ERST-LOAD & 15-SEKUNDEN-SYNC ---
+// --- CACHE, ERST-LOAD & 15-SEKUNDEN-SYNC ---
 
 function saveStateToCache() {
     if (!Array.isArray(pinballs) || pinballs.length === 0) return;
     try {
         localStorage.setItem(CACHE_KEY_STATE, JSON.stringify({
             pinballs, designersDB, reportsDB, highscoresDB, feedbackDB, playerTagsDB,
-            partsOrdersDB, partsBatchesDB, partsCatalogDB, partsTagsDB, accountsDB,
-            activeTournamentsDB, currentUserAccount, hasValidDailyToken, isPinPlayClosed,
-            timestamp: Date.now()
+            partsOrdersDB, partsBatchesDB, partsCatalogDB, partsTagsDB, accountsDB, rolesDB,
+            seenItemsArr: Array.from(seenItemsSet), activeTournamentsDB, currentUserAccount,
+            hasValidDailyToken, isPinPlayClosed, timestamp: Date.now()
         }));
     } catch (e) {}
 }
@@ -840,6 +945,8 @@ function restoreStateFromCache() {
         partsCatalogDB = p.partsCatalogDB || [];
         partsTagsDB = p.partsTagsDB || [];
         accountsDB = p.accountsDB || [];
+        rolesDB = p.rolesDB || [];
+        seenItemsSet = new Set(Array.isArray(p.seenItemsArr) ? p.seenItemsArr : []);
         activeTournamentsDB = p.activeTournamentsDB || [];
         currentUserAccount = p.currentUserAccount || null;
         hasValidDailyToken = p.hasValidDailyToken === true;
@@ -895,12 +1002,18 @@ function startLiveSyncPolling() {
 async function initSharedApp(onBackgroundUpdate = null) {
     currentPageUpdateCallback = onBackgroundUpdate;
     ensureBackToTopButton();
+    if (window.location.hash === '#login') {
+        window.location.href = '/checkin';
+        return;
+    }
+
     isLoggedIn = localStorage.getItem('pinplay_logged_in') === 'true';
     const cacheStatus = restoreStateFromCache();
     renderSharedHeader();
-    checkLoginRoute();
 
-    if (cacheStatus.loaded) {
+    const needsFreshCheckin = sessionStorage.getItem(JUST_CHECKED_IN_KEY) === '1' || !!getPendingAction();
+
+    if (cacheStatus.loaded && !needsFreshCheckin) {
         if (isLoggedIn && !currentUserAccount) {
             await loadCurrentUserAccount();
             renderSharedHeader();
@@ -908,6 +1021,7 @@ async function initSharedApp(onBackgroundUpdate = null) {
         if (!hasValidDailyToken && (hasPerm('no_qr') || localStorage.getItem(DAILY_TOKEN_KEY))) {
             await verifyDailyTokenStatus();
             saveStateToCache();
+            renderSharedHeader();
         }
         startLiveSyncPolling();
         setTimeout(restoreScrollPositionIfNeeded, 20);
@@ -934,6 +1048,7 @@ async function initSharedApp(onBackgroundUpdate = null) {
     }
     await verifyDailyTokenStatus();
     renderSharedHeader();
+    await handlePostCheckinFlow();
     setTimeout(restoreScrollPositionIfNeeded, 20);
     startLiveSyncPolling();
 }
@@ -947,7 +1062,8 @@ async function syncSessionInBackground() {
             if (!isLoggedIn) {
                 localStorage.removeItem('pinplay_logged_in');
                 currentUserAccount = null;
-                feedbackDB = []; reportsDB = []; partsOrdersDB = []; partsBatchesDB = []; partsCatalogDB = []; partsTagsDB = []; accountsDB = [];
+                feedbackDB = []; reportsDB = []; partsOrdersDB = []; partsBatchesDB = [];
+                partsCatalogDB = []; partsTagsDB = []; accountsDB = []; rolesDB = []; seenItemsSet.clear();
             } else {
                 localStorage.setItem('pinplay_logged_in', 'true');
                 await loadCurrentUserAccount(data.session.user.id);
@@ -989,7 +1105,9 @@ async function loadAllDatabaseData() {
         canParts ? db.from('parts_order_batches').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_catalog').select('*').order('part_name', { ascending: true }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_tags').select('*').order('name', { ascending: true }) : Promise.resolve({ data: [] }),
-        canAcc ? db.from('user_accounts').select('*').order('display_name', { ascending: true }) : Promise.resolve({ data: [] })
+        canAcc ? db.from('user_accounts').select('*').order('display_name', { ascending: true }) : Promise.resolve({ data: [] }),
+        canAcc ? db.from('roles').select('*').order('id', { ascending: true }) : Promise.resolve({ data: [] }),
+        isLoggedIn ? db.from('user_seen_items').select('item_type, item_id') : Promise.resolve({ data: [] })
     ]);
 
     const dbPins = settledData(res[0], null);
@@ -1005,6 +1123,8 @@ async function loadAllDatabaseData() {
     const dbCatalog = settledData(res[10], []);
     const dbPartTags = settledData(res[11], []);
     const dbAccs = settledData(res[12], []);
+    const dbRoles = settledData(res[13], []);
+    const dbSeen = settledData(res[14], []);
 
     designersDB = dbDes.map((d) => ({ id: d.designer_id, name: d.designer || '' }));
 
@@ -1037,6 +1157,8 @@ async function loadAllDatabaseData() {
             status: normalizeReportStatus(r.status),
             verifiziert: r.verifiziert === true,
             email: r.email || '',
+            createdByUserId: r.created_by_user_id || null,
+            createdByName: r.created_by_name || '',
             foto_url: r.foto_url || '',
             text: r.meldung || '',
             ursache: r.ursache || '',
@@ -1099,16 +1221,19 @@ async function loadAllDatabaseData() {
 
     partsTagsDB = dbPartTags.map((t) => ({ id: t.id, name: t.name || '' }));
     accountsDB = dbAccs;
+    rolesDB = dbRoles;
+    seenItemsSet = new Set(dbSeen.map((x) => `${x.item_type}:${x.item_id}`));
 
     if (Array.isArray(dbPins) && dbPins.length > 0) {
         pinballs = dbPins.map((p) => {
-            const designers = p.designer_id
-                ? p.designer_id.map((id) => dbDes.find((d) => d.designer_id == id)?.designer).filter(Boolean).join(', ')
-                : 'Unbekannt';
+            const designerList = p.designer_id
+                ? p.designer_id.map((id) => dbDes.find((d) => d.designer_id == id)?.designer).filter(Boolean)
+                : [];
+            const designers = designerList.length ? designerList.join(', ') : 'Unbekannt';
             const isAktiv = p.aktiv === true;
             const verified = highscoresDB.filter((h) => h.pinballId === p.id && h.verifiziert).sort((a, b) => b.score - a.score);
             const topScore = verified.length > 0
-                ? `${formatScore(verified[0].score)} (${getFormattedPlayerDisplay(verified[0].initials, p.id)})`
+                ? `${formatScore(verified[0].score)} (${getFormattedPlayerDisplay(verified[0].initials)})`
                 : 'Noch kein Rekord';
             const maxLen = (p.hs_max_length !== null && p.hs_max_length !== undefined && p.hs_max_length !== '') ? Number(p.hs_max_length) : 3;
             const rawImg = p.bild || p.foto_url || p.foto || '';
@@ -1120,6 +1245,7 @@ async function loadAllDatabaseData() {
                 year: p['manufacture year'] || '-',
                 maker: p.manufacturer || '-',
                 designer: designers,
+                designerList,
                 designerIds: Array.isArray(p.designer_id) ? p.designer_id : [],
                 prod: p.production || '-',
                 score: topScore,
@@ -1142,7 +1268,7 @@ async function loadAllDatabaseData() {
     saveStateToCache();
 }
 
-// --- VPS-MEDIEN-API (UPLOAD, LÖSCHEN & GESCHÜTZTER ABRUF — KEIN SUPABASE STORAGE MEHR) ---
+// --- VPS-MEDIEN-API ---
 
 async function getCurrentJwt() {
     try {
@@ -1204,10 +1330,8 @@ async function uploadMediaFile(folder, file) {
     });
 
     const json = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-        throw new Error(json.error || `Upload fehlgeschlagen (HTTP ${resp.status})`);
-    }
-    return json; // { path, filename, url }
+    if (!resp.ok) throw new Error(json.error || `Upload fehlgeschlagen (HTTP ${resp.status})`);
+    return json;
 }
 
 async function uploadIncomingPhoto(folder, file) {
@@ -1315,14 +1439,30 @@ async function togglePinballPower(pinballId, btnEl, onDone = null) {
 
     const canPowerOff = hasPerm('power_off');
     if (!isLoggedIn && isPinPlayClosed) {
-        showActionToast('Das Pin&Play ist aktuell geschlossen. Flipper können erst ab 05:00 Uhr wieder eingeschaltet werden.', 'error', 4800);
+        redirectToCheckin({
+            type: 'power_on',
+            pinballId: pin.id,
+            pinballName: pin.name,
+            returnUrl: window.location.pathname,
+            requireAccount: true,
+            label: `„${pin.name}“ einschalten (nur mit Account bei geschlossenem Pin&Play)`
+        });
         return;
     }
     if (!canPowerOff && !pin.isAktiv) {
         showActionToast('Sicherheitssperre: Inaktive Flipper können nicht eingeschaltet werden!', 'error');
         return;
     }
-    if (!canPowerOff && !ensureWritePermission()) return;
+    if (!canPowerOff && !hasPerm('no_qr') && !hasValidDailyToken) {
+        redirectToCheckin({
+            type: 'power_on',
+            pinballId: pin.id,
+            pinballName: pin.name,
+            returnUrl: window.location.pathname,
+            label: `„${pin.name}“ einschalten`
+        });
+        return;
+    }
 
     const isOn = pin.power === 'ON';
     if (isOn && !canPowerOff) {
