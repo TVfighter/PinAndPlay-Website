@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pin&amp;Play - Flipper Details</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -22,7 +23,6 @@
                 </div>
             </div>
             <div class="detail-header-actions">
-                <!-- NORMALE HEADER-AKTIONEN -->
                 <span id="detail-inactive-badge" class="badge-inactive-warn hidden">Derzeit außer Betrieb</span>
                 <button class="btn-power" id="detail-power" onclick="handlePowerClick()">ON</button>
                 <button class="btn-status-tech hidden" id="detail-status-btn" onclick="toggleMachineStatus()" title="Zwischen Spielbereit und Wartung umschalten">Status: Spielbereit</button>
@@ -40,7 +40,6 @@
         <div class="detail-top-section">
             <div class="detail-left">
                 <div class="placeholder-img-large" id="detail-img-box"></div>
-                <!-- INLINE FOTO-UPLOAD (NUR IM EDIT-MODUS SICHTBAR) -->
                 <div id="ie-img-controls" class="hidden" style="margin-top:10px; padding:10px 12px; background:var(--elev); border:1px solid var(--border); border-radius:6px;">
                     <label style="display:block; font-size:13px; color:var(--gold-l); margin-bottom:6px;"><strong>Flipper-Foto tauschen (VPS-Upload)</strong></label>
                     <input type="file" id="ie-img-file" accept="image/*" onchange="onInlineImgSelected()" style="width:100%; margin:0 0 6px 0; font-size:13px;">
@@ -51,7 +50,7 @@
             </div>
 
             <div class="detail-right">
-                <!-- NORMALE INFOBOX MIT KLICKBAREN INFOS & TOP-SCORES-DROPDOWN -->
+                <!-- NORMALE INFOBOX MIT TIMELINE-, HERSTELLER- & FILTER-LINKS -->
                 <div id="detail-info-view" class="info-box">
                     <strong>Highscore:</strong> <span id="detail-score"></span>
                     <button type="button" id="detail-hs-toggle" class="hs-mini-toggle hidden" onclick="toggleMiniHighscores()">Weitere ▾</button>
@@ -64,7 +63,7 @@
                     <strong>Produktionsanzahl:</strong> <span id="detail-prod"></span>
                 </div>
 
-                <!-- INLINE-EDITIER-INFOBOX (NUR IM EDIT-MODUS SICHTBAR) -->
+                <!-- INLINE-EDITIER-INFOBOX -->
                 <div id="detail-info-edit" class="info-box report-form hidden" style="line-height: 1.4;">
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         <div style="flex:2; min-width:160px;">
@@ -195,20 +194,23 @@
             </div>
         </div>
         <div class="report-form">
-            <!-- PRIORITÄT & NOTIZ FÜR ACCOUNTS MIT AUTO-VERIFY / TECHNIK-RECHT -->
-            <div id="report-tech-fields" class="hidden" style="background:var(--elev); border:1px solid var(--gold-b); border-radius:6px; padding:12px; margin-bottom:14px;">
+            <div id="report-prio-wrap" class="hidden" style="background:var(--elev); border:1px solid var(--gold-b); border-radius:6px; padding:12px; margin-bottom:14px;">
                 <label><strong>Priorität (Meldung wird direkt verifiziert)</strong></label>
-                <select id="report-prio" style="margin-bottom:10px;">
+                <select id="report-prio" style="margin-bottom:0;">
                     <option value="1">Prio 1 — Hoch (Unspielbar / Abgeschaltet)</option>
                     <option value="2" selected>Prio 2 — Mittel (Spielspaß negativ)</option>
                     <option value="3">Prio 3 — Niedrig (Kaum spürbar / Kosmetisch)</option>
                 </select>
-                <label><strong>Techniker-Notiz (Optional)</strong></label>
-                <textarea id="report-cause" rows="2" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..." style="margin-bottom:0;"></textarea>
             </div>
 
             <label><strong>Beschreibung des Defekts *</strong></label>
-            <textarea id="report-desc" rows="6" placeholder="Bitte beschreibe das Problem am Flipper möglichst genau..."></textarea>
+            <textarea id="report-desc" rows="5" placeholder="Bitte beschreibe das Problem am Flipper möglichst genau..." oninput="updateUserReportNoteSlot()"></textarea>
+
+            <!-- WACKELFREIER SLOT: ERSCHEINT ERST NACH EINGABE IM DEFEKT-FELD -->
+            <div id="report-note-slot" class="tech-note-slot note-hidden hidden">
+                <label><strong>Techniker-Notiz (Optional)</strong></label>
+                <textarea id="report-cause" rows="2" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..."></textarea>
+            </div>
 
             <label><strong>Deine E-Mail (Für Rückfragen, freiwillig)</strong></label>
             <input type="email" id="report-email" placeholder="email@beispiel.de">
@@ -221,13 +223,17 @@
         </div>
     </div>
 
-    <!-- MODAL 1: MELDUNG ANLEGEN / BEARBEITEN / VERIFIZIEREN -->
+    <!-- MODAL 1: MELDUNG ANLEGEN / BEARBEITEN / VERIFIZIEREN (INKL. DUPLIKAT-VORSCHLÄGE) -->
     <div id="modal-report" class="modal-overlay hidden">
-        <div class="modal-box">
+        <div class="modal-box" style="max-width: 640px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
                 <h3 id="mr-title" style="margin: 0;">Meldung bearbeiten</h3>
                 <button class="btn-switch" onclick="closeReportModal()">Abbrechen</button>
             </div>
+
+            <!-- POTENTIELLE GLEICHE DEFEKTE BEIM VERIFIZIEREN -->
+            <div id="mr-dup-box" class="dup-suggest-box hidden"></div>
+
             <div class="report-form">
                 <label><strong>Priorität</strong></label>
                 <select id="mr-prio">
@@ -237,10 +243,13 @@
                 </select>
 
                 <label><strong>Beschreibung *</strong></label>
-                <textarea id="mr-desc" rows="4" placeholder="Sichtbares Problem..."></textarea>
+                <textarea id="mr-desc" rows="4" placeholder="Sichtbares Problem..." oninput="updateModalReportNoteSlot()"></textarea>
 
-                <label><strong>Techniker-Notiz (Optional)</strong></label>
-                <textarea id="mr-cause" rows="3" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..."></textarea>
+                <!-- WACKELFREIER SLOT: ERSCHEINT ERST NACH EINGABE IM BESCHREIBUNGSFELD -->
+                <div id="mr-note-slot" class="tech-note-slot">
+                    <label><strong>Techniker-Notiz (Optional)</strong></label>
+                    <textarea id="mr-cause" rows="2" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..."></textarea>
+                </div>
 
                 <label><strong id="mr-file-label">Foto vom Defekt (Optional)</strong></label><br>
                 <input type="file" id="mr-file" accept="image/*" style="margin-bottom: 14px; border: none; padding: 0;">
@@ -322,6 +331,8 @@
     <script src="/app.js"></script>
     <script>
         const PENDING_FILTER_KEY = 'pinplay_pending_filter';
+        const PENDING_MAKER_KEY = 'pinplay_pending_maker';
+        const PENDING_TIMELINE_YEAR_KEY = 'pinplay_pending_timeline_year';
 
         let currentPinball = null;
         let showTechView = false;
@@ -332,6 +343,7 @@
         let repFilters = { u: true, 1: true, 2: true, 3: true };
         let hsFilters = { unverif: true, verif: true };
         let visibleDetailReportIds = [];
+        let pendingFocusReportId = null;
 
         let editRepId = null;
         let resolveRepId = null;
@@ -371,11 +383,38 @@
             } catch (e) {}
         }
 
+        function setMakerForIndex(makerName) {
+            try {
+                localStorage.setItem(PENDING_MAKER_KEY, JSON.stringify({ val: String(makerName || '').trim(), ts: Date.now() }));
+            } catch (e) {}
+        }
+
+        function setTimelineYear(yearVal) {
+            try {
+                setNavOrigin(window.location.pathname);
+                localStorage.setItem(PENDING_TIMELINE_YEAR_KEY, JSON.stringify({ year: String(yearVal || '').trim(), ts: Date.now() }));
+            } catch (e) {}
+        }
+
         function makeInfoFilterLink(value, titlePrefix) {
             const clean = String(value || '').trim();
             if (!clean || clean === '-' || clean === 'Unbekannt') return escHtml(clean || '-');
             const jsArg = escJsArg(clean);
             return `<a href="/" class="info-filter-link" title="${escHtml(titlePrefix)}: Nach „${escHtml(clean)}“ filtern" onmousedown="setFilterForIndex('${jsArg}')" onclick="setFilterForIndex('${jsArg}')">${escHtml(clean)}</a>`;
+        }
+
+        function makeMakerLink(value) {
+            const clean = String(value || '').trim();
+            if (!clean || clean === '-') return escHtml(clean || '-');
+            const jsArg = escJsArg(clean);
+            return `<a href="/" class="info-filter-link" title="Alle Flipper von ${escHtml(clean)} im Hersteller-Filter anzeigen" onmousedown="setMakerForIndex('${jsArg}')" onclick="setMakerForIndex('${jsArg}')">${escHtml(clean)}</a>`;
+        }
+
+        function makeYearTimelineLink(value) {
+            const clean = String(value || '').trim();
+            if (!clean || clean === '-') return escHtml(clean || '-');
+            const jsArg = escJsArg(clean);
+            return `<a href="/timeline" class="info-filter-link" title="Jahr ${escHtml(clean)} in der Flipper-Timeline ansehen" onmousedown="setTimelineYear('${jsArg}')" onclick="setTimelineYear('${jsArg}')">${escHtml(clean)}</a>`;
         }
 
         function toggleMiniHighscores() {
@@ -390,7 +429,7 @@
             if (event) event.preventDefault();
             if (!currentPinball) return;
             const target = `/highscores/eintragen/${currentPinball.id}`;
-            if (!ensureWritePermission({ type: 'navigate', returnUrl: target, label: `Highscore für „${currentPinball.name}“ eintragen` })) return;
+            if (!ensureWritePermission({ type: 'navigate', returnUrl: target, backUrl: window.location.pathname, label: `Highscore für „${currentPinball.name}“ eintragen` })) return;
             saveCurrentScrollPos();
             setNavOrigin(window.location.pathname);
             window.location.href = target;
@@ -428,7 +467,12 @@
             showActionToast(next ? '✓ Als Leihgabe markiert.' : 'Als Pin&Play-Eigentum markiert.', 'info');
         }
 
-        // --- INLINE-EDITIERMODUS (INKL. GEORGS TEXT AN ORIGINALSTELLE & CANCEL) ---
+        async function handleToggleTodo(reportId) {
+            const ok = await toggleReportTodo(reportId);
+            if (ok) renderTechTab();
+        }
+
+        // --- INLINE-EDITIERMODUS ---
 
         function enterInlineEditMode() {
             if (!currentPinball || !hasPerm('manage_flippers')) return;
@@ -577,8 +621,8 @@
             const p = currentPinball;
             document.getElementById('detail-title').innerText = p.name;
             document.getElementById('detail-score').innerText = p.score;
-            document.getElementById('detail-year').innerHTML = makeInfoFilterLink(p.year, 'Baujahr');
-            document.getElementById('detail-maker').innerHTML = makeInfoFilterLink(p.maker, 'Hersteller');
+            document.getElementById('detail-year').innerHTML = makeYearTimelineLink(p.year);
+            document.getElementById('detail-maker').innerHTML = makeMakerLink(p.maker);
             document.getElementById('detail-prod').innerHTML = makeInfoFilterLink(p.prod, 'Produktion');
 
             const dList = (Array.isArray(p.designerList) && p.designerList.length > 0)
@@ -588,7 +632,6 @@
                 ? dList.map((d) => makeInfoFilterLink(d, 'Designer')).join(', ')
                 : 'Unbekannt';
 
-            // Weitere Plätze Dropdown nach dem Grand Champion (#2 bis #6)
             const verified = highscoresDB
                 .filter((h) => h.pinballId === p.id && h.verifiziert)
                 .sort((a, b) => b.score - a.score);
@@ -657,7 +700,6 @@
             const inactBadge = document.getElementById('detail-inactive-badge');
             const loanerBadge = document.getElementById('detail-loaner-badge');
 
-            // Inline-Edit-Steuerelemente vs. Normal-Steuerelemente
             document.getElementById('ie-save-btn').classList.toggle('hidden', !isInlineEditMode);
             document.getElementById('ie-cancel-btn').classList.toggle('hidden', !isInlineEditMode);
             document.getElementById('ie-img-controls').classList.toggle('hidden', !isInlineEditMode);
@@ -680,7 +722,8 @@
             }
 
             inactBadge.classList.toggle('hidden', currentPinball.isAktiv || canPwr);
-            loanerBadge.classList.toggle('hidden', !(currentPinball.isLoaner && hasAnyTechCenterAccess()));
+            // Leihgabe bleibt der Öffentlichkeit & User-Ansicht strikt vorenthalten (nur in Technik-Ansicht sichtbar)
+            loanerBadge.classList.toggle('hidden', !(currentPinball.isLoaner && showTechView && hasAnyTechCenterAccess()));
 
             if (currentPinball.manualUrl) {
                 manualBtn.href = currentPinball.manualUrl;
@@ -708,7 +751,6 @@
                 }
             }
 
-            // Edit-Knopf in der Techniker-Flipperansicht bei entsprechender Berechtigung
             editBtn.classList.toggle('hidden', !(showTechView && canEditPin));
 
             if (canTechView) {
@@ -756,13 +798,27 @@
             showActionToast(`✓ Status auf „${currentPinball.status}“ geändert!`, 'success');
         }
 
-        // --- USER DEFEKT MELDEN (INKL. PRIO FÜR AUTO-VERIFY / TECHNIKER) ---
+        // --- USER DEFEKT MELDEN (TECHNIKER-NOTIZ ERST BEI EINGABE, OHNE LAYOUT-SPRUNG) ---
+
+        function updateUserReportNoteSlot() {
+            const canSetPrio = hasPerm('auto_verify_reports') || hasPerm('manage_reports');
+            const slot = document.getElementById('report-note-slot');
+            if (!canSetPrio) {
+                slot.classList.add('hidden', 'note-hidden');
+                return;
+            }
+            slot.classList.remove('hidden');
+            const hasDesc = (document.getElementById('report-desc').value || '').trim().length > 0;
+            const hasCause = (document.getElementById('report-cause').value || '').trim().length > 0;
+            slot.classList.toggle('note-hidden', !(hasDesc || hasCause));
+        }
 
         function openReportForm() {
             if (!currentPinball) return;
             if (!ensureWritePermission({
                 type: 'navigate',
                 returnUrl: `/F/${currentPinball.id}/melden`,
+                backUrl: getFlipperUrl(currentPinball.id, showTechView),
                 label: `Defekt für „${currentPinball.name}“ melden`
             })) return;
 
@@ -772,12 +828,14 @@
             }
 
             const canSetPrio = hasPerm('auto_verify_reports') || hasPerm('manage_reports');
-            document.getElementById('report-tech-fields').classList.toggle('hidden', !canSetPrio);
+            document.getElementById('report-prio-wrap').classList.toggle('hidden', !canSetPrio);
+            updateUserReportNoteSlot();
 
             document.getElementById('view-detail').classList.add('hidden');
             document.getElementById('view-report').classList.remove('hidden');
             window.history.replaceState({}, '', `/F/${currentPinball.id}/melden`);
             window.scrollTo({ top: 0, behavior: 'instant' });
+            setTimeout(() => document.getElementById('report-desc')?.focus(), 40);
         }
 
         function closeReportForm() {
@@ -791,6 +849,7 @@
             if (!ensureWritePermission({
                 type: 'navigate',
                 returnUrl: `/F/${currentPinball.id}/melden`,
+                backUrl: getFlipperUrl(currentPinball.id, showTechView),
                 label: `Defekt für „${currentPinball.name}“ melden`
             })) return;
 
@@ -836,6 +895,7 @@
                 document.getElementById('report-cause').value = '';
                 document.getElementById('report-email').value = '';
                 document.getElementById('report-file').value = '';
+                updateUserReportNoteSlot();
                 setTimeout(() => {
                     st.style.display = 'none'; btn.disabled = false; btn.innerText = 'Defekt absenden';
                     isSubmittingDefect = false; closeReportForm();
@@ -1047,6 +1107,7 @@
                 const pCol = r.prio === 1 ? 'var(--red)' : (r.prio === 2 ? 'var(--orange)' : (r.prio === 3 ? 'var(--blue)' : 'var(--gold)'));
                 const pLabel = r.prio === 1 ? 'PRIO 1 — UNSPIELBAR' : (r.prio === 2 ? 'PRIO 2 — SPIELSPAß NEGATIV' : (r.prio === 3 ? 'PRIO 3 — KAUM SPÜRBAR' : 'PRIO OFFEN'));
                 const safeF1 = escJsArg(r.foto_url || ''), safeF2 = escJsArg(r.loesung_foto_url || '');
+                const inTodo = isReportInTodo(r.id);
 
                 const photoBtns = [];
                 if (r.foto_url) photoBtns.push(`<button id="b-def-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('p-def-${r.id}','b-def-${r.id}','${safeF1}','Defekt-Foto','Ausblenden','Foto der Meldung')">Defekt-Foto</button>`);
@@ -1054,6 +1115,9 @@
 
                 let acts = '';
                 if (canManageRep) {
+                    if (r.status === 'offen') {
+                        acts += `<button class="btn-switch btn-todo-toggle ${inTodo ? 'todo-active' : ''}" onclick="handleToggleTodo(${r.id})" title="Auf die Technik-To-Do-Liste setzen">${inTodo ? '📌 Auf To-Do ✓' : '📌 To-Do'}</button>`;
+                    }
                     acts += r.verifiziert
                         ? `<button class="btn-switch" onclick="openReportModal(${r.id})">Bearbeiten</button>`
                         : `<button class="btn-green" onclick="openReportModal(${r.id})">Verifizieren &amp; Prio</button>`;
@@ -1071,6 +1135,7 @@
                             <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                                 <span class="badge-prio badge-prio-${r.prio}">${pLabel}</span>
                                 ${r.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
+                                ${inTodo && r.status === 'offen' ? '<a href="/technik/todo" class="perm-tag-pill" style="border-color:#ec4899; color:#f9a8d4; text-decoration:none;">📌 To-Do</a>' : ''}
                                 ${r.createdByName ? `<span class="perm-tag-pill" style="color:var(--gold-l);">👤 ${escHtml(r.createdByName)}</span>` : ''}
                                 ${r.mergeCount >= 2 ? `<span class="badge-merged">🔗 ${r.mergeCount} Meldungen</span>` : ''}
                                 ${r.status === 'behoben' ? `<span class="badge-resolved">Behoben am ${formatDateTime(r.behobenAm || r.date)}</span>` : ''}
@@ -1089,9 +1154,87 @@
                         </div>
                     </div>`;
             }).join('');
+
+            if (pendingFocusReportId) {
+                const el = document.getElementById(`det-rep-${pendingFocusReportId}`);
+                pendingFocusReportId = null;
+                if (el) {
+                    setTimeout(() => {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        el.classList.add('random-highlight-pulse');
+                        setTimeout(() => el.classList.remove('random-highlight-pulse'), 4000);
+                    }, 90);
+                }
+            }
         }
 
-        // --- MODALS ---
+        // --- MODALS (INKL. WACKELFREIER TECHNIKER-NOTIZ & DUPLIKAT-VORSCHLÄGEN) ---
+
+        function updateModalReportNoteSlot() {
+            const slot = document.getElementById('mr-note-slot');
+            const hasDesc = (document.getElementById('mr-desc').value || '').trim().length > 0;
+            const hasCause = (document.getElementById('mr-cause').value || '').trim().length > 0;
+            slot.classList.toggle('note-hidden', !(hasDesc || hasCause));
+        }
+
+        function renderDuplicateSuggestionsForModal(srcReport) {
+            const box = document.getElementById('mr-dup-box');
+            if (!srcReport || srcReport.verifiziert) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            const ranked = findSimilarOpenReports(srcReport.pinballId, srcReport.text, srcReport.id);
+            const strong = ranked.filter((x) => x.score > 0).slice(0, 4);
+            const shown = strong.length > 0 ? strong : ranked.slice(0, 3);
+
+            if (shown.length === 0) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            const heading = strong.length > 0
+                ? '🔍 Mögliche doppelte Defekte an diesem Flipper — direkt anhängen?'
+                : '📋 Bereits offene Defekte an diesem Flipper (falls identisch, direkt anhängen):';
+
+            box.classList.remove('hidden');
+            box.innerHTML = `
+                <div style="font-size:13px; font-weight:800; color:#79c0ff; margin-bottom:4px;">${heading}</div>
+                ${shown.map(({ report: t, score }) => `
+                    <div class="dup-suggest-row">
+                        <div style="min-width:0; flex:1;">
+                            <span class="badge-prio badge-prio-${t.prio}" style="font-size:10px; padding:2px 6px;">${t.prio ? 'P' + t.prio : 'Offen'}</span>
+                            <span style="font-size:11px; color:var(--muted); margin-left:4px;">[${t.mergeCount}x]${score > 0 ? ' • ähnlich' : ''}</span>
+                            <div style="margin-top:3px; color:var(--text);">${escHtml(t.text.substring(0, 95))}${t.text.length > 95 ? '…' : ''}</div>
+                        </div>
+                        <button type="button" class="btn-yellow" style="padding:6px 10px; font-size:12px; flex-shrink:0;" onclick="quickMergeReports(${srcReport.id}, ${t.id})">🔗 Anhängen</button>
+                    </div>`).join('')}`;
+        }
+
+        async function quickMergeReports(srcId, targetId) {
+            const s = reportsDB.find((r) => r.id === srcId);
+            const t = reportsDB.find((r) => r.id === targetId);
+            if (!s || !t) return;
+            if (!confirm(`Diese Meldung an die bestehende Meldung #${t.id} anhängen (Zähler wird ${t.mergeCount + s.mergeCount}x)?`)) return;
+
+            try {
+                const sum = t.mergeCount + s.mergeCount;
+                const emails = new Set();
+                [t.email, s.email].forEach((e) => (e || '').split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => emails.add(x)));
+                const { error: uErr } = await db.from('reports').update({ merge_count: sum, email: Array.from(emails).join(', ') }).eq('id', t.id);
+                if (uErr) throw uErr;
+                await deleteMediaFiles([s.foto_url, s.loesung_foto_url], 'reports');
+                const { error: dErr } = await db.from('reports').delete().eq('id', s.id);
+                if (dErr) throw dErr;
+                closeReportModal();
+                showActionToast(`✓ An bestehende Meldung angehängt (${sum}x)!`, 'success');
+                await reloadMachine();
+            } catch (err) {
+                showActionToast('Fehler beim Anhängen: ' + err.message, 'error');
+            }
+        }
 
         function openReportModal(id) {
             editRepId = id;
@@ -1102,6 +1245,7 @@
                 document.getElementById('mr-desc').value = '';
                 document.getElementById('mr-cause').value = '';
                 document.getElementById('mr-save-btn').innerText = 'Verifiziert eintragen';
+                renderDuplicateSuggestionsForModal(null);
             } else {
                 const r = reportsDB.find((x) => x.id === id);
                 if (!r) return;
@@ -1110,7 +1254,9 @@
                 document.getElementById('mr-desc').value = r.text;
                 document.getElementById('mr-cause').value = r.ursache || '';
                 document.getElementById('mr-save-btn').innerText = r.verifiziert ? 'Änderungen speichern' : 'Verifizieren & Speichern';
+                renderDuplicateSuggestionsForModal(r);
             }
+            updateModalReportNoteSlot();
             document.getElementById('modal-report').classList.remove('hidden');
         }
         function closeReportModal() { document.getElementById('modal-report').classList.add('hidden'); editRepId = null; }
@@ -1141,6 +1287,7 @@
                     }
                     const { error } = await db.from('reports').update(payload).eq('id', editRepId);
                     if (error) throw error;
+                    await markFeedItemSeen('report', editRepId);
                 }
                 closeReportModal();
                 showActionToast('✓ Meldung gespeichert!', 'success');
@@ -1171,6 +1318,7 @@
                 if (foto) payload.loesung_foto_url = foto;
                 const { error } = await db.from('reports').update(payload).eq('id', resolveRepId);
                 if (error) throw error;
+                await markFeedItemSeen('report', resolveRepId);
                 closeResolveModal();
                 showActionToast('✓ Als behoben archiviert!', 'success');
                 await reloadMachine();
@@ -1275,6 +1423,7 @@
                 const { error } = await db.from('highscore').update({ verifiziert: true, beweisfoto: '' }).eq('id', h.id);
                 if (error) throw error;
                 await removeOldLowerPlayerScores(h.pinballId, h.initials, h.id, h.score);
+                await markFeedItemSeen('highscore', h.id);
                 closeVerifyHsModal();
                 showActionToast('✓ Highscore verifiziert & Beweisfoto gelöscht!', 'success');
                 await reloadMachine();
@@ -1315,6 +1464,12 @@
             const segs = getPathSegments();
             const pinId = Number(segs[1] || new URLSearchParams(window.location.search).get('id'));
             const subMode = (segs[2] || '').toLowerCase();
+
+            const savedFocusRep = Number(sessionStorage.getItem('pinplay_focus_report') || 0);
+            if (savedFocusRep > 0) {
+                pendingFocusReportId = savedFocusRep;
+                sessionStorage.removeItem('pinplay_focus_report');
+            }
 
             await initSharedApp(() => {
                 if (isInlineEditMode) return;

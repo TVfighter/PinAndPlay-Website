@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pin&amp;Play - Flipper Timeline</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header id="main-header"></header>
+
+    <div class="container">
+        <div class="detail-header">
+            <div class="detail-header-left">
+                <a id="tl-back-link" href="/" class="btn-back" onclick="goBackFromTimeline(event)" title="Zurück">←</a>
+                <div>
+                    <h2 style="margin: 0;">Flipper-Timeline</h2>
+                    <div id="tl-subtitle" style="font-size:13px; color:var(--muted); margin-top:3px;">Lade Baujahre...</div>
+                </div>
+            </div>
+            <div class="detail-header-actions">
+                <button id="tl-sort-btn" class="btn-switch" onclick="toggleTimelineSort()">Älteste → Neueste</button>
+            </div>
+        </div>
+
+        <!-- JAHRZEHNT-SCHNELLSPRUNG -->
+        <div id="tl-decades" class="filter-pills-group" style="margin-bottom: 14px;"></div>
+
+        <div id="tl-track" class="timeline-track">
+            <p style="color:var(--muted);">Lade Flipper...</p>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/app.js"></script>
+    <script>
+        const PENDING_TIMELINE_YEAR_KEY = 'pinplay_pending_timeline_year';
+        let sortOldestFirst = true;
+        let highlightedYear = null;
+        let didInitialScroll = false;
+
+        function goBackFromTimeline(event) {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            event.preventDefault();
+            navigateBackTo(getNavOrigin('/'));
+        }
+
+        function extractYearNumber(raw) {
+            const m = String(raw || '').match(/(19|20)\d{2}/);
+            return m ? parseInt(m[0], 10) : null;
+        }
+
+        function toggleTimelineSort() {
+            sortOldestFirst = !sortOldestFirst;
+            document.getElementById('tl-sort-btn').innerText = sortOldestFirst ? 'Älteste → Neueste' : 'Neueste → Älteste';
+            renderTimeline();
+        }
+
+        function jumpToDecade(decade) {
+            const groups = Array.from(document.querySelectorAll('.timeline-year-group[data-year]'));
+            const match = groups.find((el) => {
+                const y = parseInt(el.dataset.year, 10);
+                return !isNaN(y) && Math.floor(y / 10) * 10 === decade;
+            });
+            if (match) {
+                match.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                match.classList.add('year-highlight');
+                setTimeout(() => match.classList.remove('year-highlight'), 2400);
+            }
+        }
+
+        function renderTimeline() {
+            document.getElementById('tl-back-link').href = getNavOrigin('/');
+            const track = document.getElementById('tl-track');
+            const decadesBox = document.getElementById('tl-decades');
+
+            if (!pinballs.length) {
+                track.innerHTML = '<p style="color:var(--muted);">Keine Flipper geladen.</p>';
+                return;
+            }
+
+            const byYear = new Map();
+            const unknownPins = [];
+
+            pinballs.forEach((p) => {
+                const yr = extractYearNumber(p.year);
+                if (yr !== null) {
+                    if (!byYear.has(yr)) byYear.set(yr, []);
+                    byYear.get(yr).push(p);
+                } else {
+                    unknownPins.push(p);
+                }
+            });
+
+            const years = Array.from(byYear.keys()).sort((a, b) => sortOldestFirst ? (a - b) : (b - a));
+            if (years.length > 0) {
+                const minY = Math.min(...years);
+                const maxY = Math.max(...years);
+                document.getElementById('tl-subtitle').innerText = `${pinballs.length} Flipper aus den Jahren ${minY} bis ${maxY}`;
+            }
+
+            // Jahrzehnt-Knöpfe
+            const decades = Array.from(new Set(years.map((y) => Math.floor(y / 10) * 10)));
+            decadesBox.innerHTML = decades.map((d) =>
+                `<button type="button" class="filter-pill pill-unverif" onclick="jumpToDecade(${d})">${d}er</button>`
+            ).join('');
+
+            const buildCardsHtml = (list) => {
+                const sorted = [...list].sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
+                return sorted.map((p) => {
+                    const img = p.imgUrl ? `<img src="${p.imgUrl}" alt="${escHtml(p.name)}" loading="lazy">` : '';
+                    const dimStyle = p.isAktiv ? '' : 'opacity:0.48; filter:grayscale(65%);';
+                    const inactiveNote = p.isAktiv ? '' : ' • <span style="color:var(--gold);">Außer Betrieb</span>';
+                    return `
+                        <a href="${getFlipperUrl(p.id, false)}" class="timeline-pin-card" style="${dimStyle}" onclick="saveCurrentScrollPos(); setNavOrigin('/timeline');">
+                            <div class="timeline-pin-thumb">${img}</div>
+                            <div style="min-width:0;">
+                                <strong style="display:block; font-size:14px; line-height:1.25;">${escHtml(p.name)}</strong>
+                                <span style="font-size:12px; color:var(--muted);">${escHtml(p.maker)}${inactiveNote}</span>
+                            </div>
+                        </a>`;
+                }).join('');
+            };
+
+            let html = years.map((yr) => {
+                const list = byYear.get(yr);
+                const isHl = highlightedYear === yr;
+                return `
+                    <div id="tl-year-${yr}" class="timeline-year-group ${isHl ? 'year-highlight' : ''}" data-year="${yr}">
+                        <div class="timeline-year-header">
+                            <span class="timeline-year-title">${yr}</span>
+                            <span class="perm-tag-pill">${list.length} Flipper</span>
+                        </div>
+                        <div class="timeline-cards-grid">${buildCardsHtml(list)}</div>
+                    </div>`;
+            }).join('');
+
+            if (unknownPins.length > 0) {
+                html += `
+                    <div class="timeline-year-group">
+                        <div class="timeline-year-header">
+                            <span class="timeline-year-title">Ohne Baujahr</span>
+                            <span class="perm-tag-pill">${unknownPins.length} Flipper</span>
+                        </div>
+                        <div class="timeline-cards-grid">${buildCardsHtml(unknownPins)}</div>
+                    </div>`;
+            }
+
+            track.innerHTML = html;
+
+            if (highlightedYear !== null && !didInitialScroll) {
+                didInitialScroll = true;
+                const el = document.getElementById(`tl-year-${highlightedYear}`);
+                if (el) {
+                    setTimeout(() => {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }, 80);
+                }
+            }
+        }
+
+        function consumePendingTimelineYear() {
+            try {
+                const raw = localStorage.getItem(PENDING_TIMELINE_YEAR_KEY);
+                if (!raw) return null;
+                localStorage.removeItem(PENDING_TIMELINE_YEAR_KEY);
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.year && (Date.now() - (parsed.ts || 0)) < 20000) {
+                    return extractYearNumber(parsed.year);
+                }
+            } catch (e) {}
+            return null;
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            highlightedYear = consumePendingTimelineYear();
+            await initSharedApp(() => renderTimeline());
+            renderTimeline();
+        });
+    </script>
+</body>
+</html>

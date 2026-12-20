@@ -1,6 +1,8 @@
-const CACHE_NAME = 'pinplay-static-v25';
+const CACHE_NAME = 'pinplay-static-v26';
 const PRECACHE = [
     '/logo.png',
+    '/favicon.png',
+    '/apple-touch-icon.png',
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
     'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
     'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'

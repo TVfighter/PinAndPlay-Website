@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pin&amp;Play - Technik To-Do-Liste</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header id="main-header"></header>
+
+    <div class="container">
+        <div class="detail-header">
+            <div class="detail-header-left">
+                <a href="/" class="btn-back" onclick="if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateBackTo('/');}" title="Zurück zur Übersicht">←</a>
+                <h2 style="margin: 0;">Technik-Center: To-Do-Liste</h2>
+            </div>
+            <div class="detail-header-actions">
+                <button id="todo-add-open-btn" class="btn-green hidden" onclick="openAddTodoModal()">+ Defekt hinzufügen</button>
+            </div>
+        </div>
+
+        <div id="tech-subnav" class="tech-subnav-bar"></div>
+
+        <p style="font-size: 13px; color: var(--muted); margin: 0 0 14px 0;">
+            Sortiere markierte Defekte in die gewünschte Arbeitsreihenfolge (per <strong>▲ / ▼</strong> oder am PC per Drag &amp; Drop). Sobald ein Defekt als behoben markiert wird, verschwindet er automatisch von dieser Liste.
+        </p>
+
+        <div id="todo-list"><p style="padding: 15px;">Lade To-Do-Liste...</p></div>
+    </div>
+
+    <!-- MODAL 1: OFFENEN DEFEKT ZUR TO-DO-LISTE HINZUFÜGEN -->
+    <div id="modal-add-todo" class="modal-overlay hidden">
+        <div class="modal-box" style="max-width: 660px;">
+            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+                <h3 style="margin: 0;">Offenen Defekt zur To-Do-Liste hinzufügen</h3>
+                <button class="btn-switch" onclick="closeAddTodoModal()">Schließen</button>
+            </div>
+            <div class="report-form">
+                <input type="text" id="todo-picker-search" placeholder="Suche nach Flipper, Kürzel oder Defekttext..." oninput="renderAddTodoPicker()" autocomplete="off">
+            </div>
+            <div id="todo-picker-list" style="max-height: 55vh; overflow-y: auto;"></div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: DIREKT ALS BEHOBEN ABSCHLIESSEN -->
+    <div id="modal-todo-resolve" class="modal-overlay hidden">
+        <div class="modal-box">
+            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+                <h3 style="margin: 0;">Als behoben abschließen</h3>
+                <button class="btn-switch" onclick="closeTodoResolveModal()">Abbrechen</button>
+            </div>
+            <div class="report-form">
+                <label><strong>Lösungsweg (Optional)</strong></label>
+                <textarea id="todo-res-txt" rows="4" placeholder="Wie wurde das Problem behoben?"></textarea>
+                <label><strong>Lösungs-Foto (Optional)</strong></label><br>
+                <input type="file" id="todo-res-file" accept="image/*" style="margin-bottom: 14px; border: none; padding: 0;">
+                <button id="todo-res-btn" class="btn-green" style="width: 100%; padding: 13px;" onclick="confirmTodoResolve()">Jetzt als behoben markieren</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="/app.js"></script>
+    <script>
+        let resolveTodoReportId = null;
+        let draggedReportId = null;
+        let isSavingOrder = false;
+
+        const getPinNameById = (id) => pinballs.find((p) => p.id === id)?.name || `Flipper #${id}`;
+        const getPinShortById = (id) => pinballs.find((p) => p.id === id)?.short || '';
+
+        function prepTodoFlipperNav(reportId) {
+            saveCurrentScrollPos();
+            setNavOrigin('/technik/todo');
+            sessionStorage.setItem('pinplay_detail_tab', 'offen');
+            sessionStorage.setItem('pinplay_focus_report', String(reportId));
+        }
+
+        function getOrderedTodoEntries() {
+            const openMap = new Map();
+            reportsDB.filter((r) => r.status === 'offen').forEach((r) => openMap.set(r.id, r));
+
+            return [...reportTodosDB]
+                .filter((t) => openMap.has(t.reportId))
+                .sort((a, b) => (a.sortOrder - b.sortOrder) || (new Date(a.date) - new Date(b.date)))
+                .map((t) => ({ todo: t, report: openMap.get(t.reportId) }));
+        }
+
+        function renderTodoList() {
+            renderTechSubnav('tech-subnav', 'todo');
+            const canManage = hasPerm('manage_reports');
+            document.getElementById('todo-add-open-btn').classList.toggle('hidden', !canManage);
+
+            const entries = getOrderedTodoEntries();
+            const box = document.getElementById('todo-list');
+
+            if (entries.length === 0) {
+                box.innerHTML = `
+                    <div class="report-comment" style="text-align:center; padding: 28px 16px;">
+                        <p style="color: var(--muted); margin: 0 0 14px 0;">Aktuell sind keine offenen Defekte auf der To-Do-Liste markiert.</p>
+                        ${canManage ? '<button class="btn-green" onclick="openAddTodoModal()">+ Defekt hinzufügen</button>' : ''}
+                    </div>`;
+                return;
+            }
+
+            box.innerHTML = entries.map((entry, idx) => {
+                const r = entry.report;
+                const t = entry.todo;
+                const isFirst = idx === 0;
+                const isLast = idx === entries.length - 1;
+                const pCol = r.prio === 1 ? 'var(--red)' : (r.prio === 2 ? 'var(--orange)' : (r.prio === 3 ? 'var(--blue)' : 'var(--gold)'));
+                const pLbl = r.prio === 1 ? 'PRIO 1' : (r.prio === 2 ? 'PRIO 2' : (r.prio === 3 ? 'PRIO 3' : 'PRIO OFFEN'));
+                const linkedParts = partsOrdersDB.filter((o) => o.reportId === r.id && o.status !== 'geliefert').length;
+                const f1 = escJsArg(r.foto_url || '');
+
+                const moveControls = canManage ? `
+                    <div class="todo-move-group">
+                        <button type="button" class="btn-todo-move" ${isFirst ? 'disabled' : ''} onclick="moveTodoItem(${r.id}, 'top')" title="Ganz nach oben">⤒</button>
+                        <button type="button" class="btn-todo-move" ${isFirst ? 'disabled' : ''} onclick="moveTodoItem(${r.id}, -1)" title="Eins nach oben">▲</button>
+                        <button type="button" class="btn-todo-move" ${isLast ? 'disabled' : ''} onclick="moveTodoItem(${r.id}, 1)" title="Eins nach unten">▼</button>
+                    </div>` : '';
+
+                const photoBtn = r.foto_url
+                    ? `<button id="tb-d-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('tx-d-${r.id}','tb-d-${r.id}','${f1}','Defekt-Foto','Ausblenden','Defekt-Foto')">Defekt-Foto</button>`
+                    : '';
+
+                let acts = '';
+                if (canManage) {
+                    acts += `<button class="btn-green" onclick="openTodoResolveModal(${r.id})">✓ Behoben</button>`;
+                }
+                if (hasPerm('request_parts')) {
+                    acts += `<a href="/lager/anfordern/${r.pinballId}/${r.id}" class="btn-yellow">+ Ersatzteil</a>`;
+                }
+                if (canManage) {
+                    acts += `<button class="btn-switch" style="border-color:var(--red); color:#ff7b72;" onclick="removeFromTodo(${r.id})">Von To-Do entfernen</button>`;
+                }
+
+                const dragAttrs = canManage
+                    ? `draggable="true" ondragstart="onTodoDragStart(event, ${r.id})" ondragover="onTodoDragOver(event)" ondrop="onTodoDrop(event, ${r.id})" ondragend="onTodoDragEnd()"`
+                    : '';
+
+                return `
+                    <div class="report-comment todo-card" data-report-id="${r.id}" ${dragAttrs} style="border-left: 5px solid ${pCol}; ${canManage ? 'cursor: grab;' : ''}">
+                        <div class="report-header-bar">
+                            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                <span class="todo-rank-badge">#${idx + 1}</span>
+                                <a href="${getFlipperUrl(r.pinballId, true)}" class="flipper-origin-badge" onclick="prepTodoFlipperNav(${r.id})">📍 ${escHtml(getPinNameById(r.pinballId))}</a>
+                                <span class="badge-prio badge-prio-${r.prio}">${pLbl}</span>
+                                ${r.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
+                                ${r.mergeCount >= 2 ? `<span class="badge-merged">🔗 ${r.mergeCount}x</span>` : ''}
+                                ${linkedParts ? `<a href="/lager" class="badge-part-status part-status-benoetigt" style="text-decoration:none;">🔧 ${linkedParts} Teil(e)</a>` : ''}
+                            </div>
+                            <div class="feed-card-top-right">
+                                ${t.addedByName ? `<span style="font-size:11px; color:var(--muted);">von ${escHtml(t.addedByName)}</span>` : ''}
+                                ${moveControls}
+                            </div>
+                        </div>
+                        <div class="report-body-text">${escHtml(r.text)}</div>
+                        ${r.ursache ? `<div class="report-cause-box"><strong>Techniker-Notiz:</strong> ${escHtml(r.ursache)}</div>` : ''}
+                        <div id="tx-d-${r.id}" style="margin:8px 0; display:none;"></div>
+                        <div class="report-actions">
+                            <div>${photoBtn}</div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">${acts}</div>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        async function persistTodoOrder(orderedIds) {
+            if (isSavingOrder || !hasPerm('manage_reports')) return;
+            isSavingOrder = true;
+
+            // Lokal sofort aktualisieren für flüssiges UI-Feedback
+            const orderMap = new Map();
+            orderedIds.forEach((id, i) => orderMap.set(id, i + 1));
+            reportTodosDB.forEach((t) => {
+                if (orderMap.has(t.reportId)) t.sortOrder = orderMap.get(t.reportId);
+            });
+            saveStateToCache();
+            renderTodoList();
+
+            try {
+                await Promise.all(orderedIds.map(async (id, i) => {
+                    const { error } = await db
+                        .from('report_todos')
+                        .update({ sort_order: i + 1 })
+                        .eq('report_id', id);
+                    if (error) throw error;
+                }));
+            } catch (err) {
+                showActionToast('Fehler beim Speichern der Reihenfolge: ' + err.message, 'error');
+                await loadAllDatabaseData();
+                renderTodoList();
+            } finally {
+                isSavingOrder = false;
+            }
+        }
+
+        async function moveTodoItem(reportId, direction) {
+            const entries = getOrderedTodoEntries();
+            const ids = entries.map((e) => e.report.id);
+            const idx = ids.indexOf(reportId);
+            if (idx === -1) return;
+
+            let targetIdx = idx;
+            if (direction === 'top') targetIdx = 0;
+            else targetIdx = Math.max(0, Math.min(ids.length - 1, idx + direction));
+            if (targetIdx === idx) return;
+
+            const [moved] = ids.splice(idx, 1);
+            ids.splice(targetIdx, 0, moved);
+            await persistTodoOrder(ids);
+        }
+
+        // --- DRAG & DROP (PC) ---
+
+        function onTodoDragStart(event, reportId) {
+            draggedReportId = reportId;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', String(reportId));
+            event.currentTarget.style.opacity = '0.5';
+        }
+
+        function onTodoDragOver(event) {
+            if (draggedReportId === null) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+        }
+
+        async function onTodoDrop(event, targetReportId) {
+            event.preventDefault();
+            if (draggedReportId === null || draggedReportId === targetReportId) return;
+            const ids = getOrderedTodoEntries().map((e) => e.report.id);
+            const fromIdx = ids.indexOf(draggedReportId);
+            const toIdx = ids.indexOf(targetReportId);
+            if (fromIdx === -1 || toIdx === -1) return;
+
+            const [moved] = ids.splice(fromIdx, 1);
+            ids.splice(toIdx, 0, moved);
+            draggedReportId = null;
+            await persistTodoOrder(ids);
+        }
+
+        function onTodoDragEnd() {
+            draggedReportId = null;
+            document.querySelectorAll('.todo-card').forEach((el) => { el.style.opacity = ''; });
+        }
+
+        // --- HINZUFÜGEN / ENTFERNEN / BEHEBEN ---
+
+        async function removeFromTodo(reportId) {
+            const ok = await toggleReportTodo(reportId);
+            if (ok) {
+                renderSharedHeader();
+                renderTodoList();
+            }
+        }
+
+        function openAddTodoModal() {
+            if (!hasPerm('manage_reports')) return;
+            document.getElementById('todo-picker-search').value = '';
+            renderAddTodoPicker();
+            document.getElementById('modal-add-todo').classList.remove('hidden');
+            setTimeout(() => document.getElementById('todo-picker-search')?.focus(), 40);
+        }
+
+        function closeAddTodoModal() {
+            document.getElementById('modal-add-todo').classList.add('hidden');
+        }
+
+        function renderAddTodoPicker() {
+            const q = (document.getElementById('todo-picker-search').value || '').trim().toLowerCase();
+            const existing = new Set(reportTodosDB.map((t) => t.reportId));
+            const openCandidates = reportsDB
+                .filter((r) => r.status === 'offen' && !existing.has(r.id))
+                .filter((r) => !q || `${getPinNameById(r.pinballId)} ${getPinShortById(r.pinballId)} ${r.text} ${r.ursache || ''} #${r.id}`.toLowerCase().includes(q))
+                .sort((a, b) => {
+                    const pA = a.prio || 9, pB = b.prio || 9;
+                    if (pA !== pB) return pA - pB;
+                    return new Date(b.date) - new Date(a.date);
+                });
+
+            const box = document.getElementById('todo-picker-list');
+            if (!openCandidates.length) {
+                box.innerHTML = '<p style="color:var(--muted); padding:10px;"><i>Alle passenden offenen Defekte stehen bereits auf der To-Do-Liste.</i></p>';
+                return;
+            }
+
+            box.innerHTML = openCandidates.map((r) => `
+                <div class="dup-suggest-row" style="margin-top:0; margin-bottom:8px;">
+                    <div style="min-width:0; flex:1;">
+                        <strong style="color:var(--gold-l);">[${escHtml(getPinShortById(r.pinballId))}] ${escHtml(getPinNameById(r.pinballId))}</strong>
+                        <span class="badge-prio badge-prio-${r.prio}" style="font-size:10px; padding:2px 6px; margin-left:6px;">${r.prio ? 'P' + r.prio : 'Offen'}</span>
+                        <div style="margin-top:4px; color:var(--text);">${escHtml(r.text.substring(0, 115))}${r.text.length > 115 ? '…' : ''}</div>
+                    </div>
+                    <button type="button" class="btn-green" style="padding:6px 11px; font-size:12px; flex-shrink:0;" onclick="addReportToTodo(${r.id})">+ Hinzufügen</button>
+                </div>`).join('');
+        }
+
+        async function addReportToTodo(reportId) {
+            const ok = await toggleReportTodo(reportId);
+            if (ok) {
+                renderAddTodoPicker();
+                renderTodoList();
+            }
+        }
+
+        function openTodoResolveModal(reportId) {
+            resolveTodoReportId = reportId;
+            document.getElementById('todo-res-txt').value = '';
+            document.getElementById('todo-res-file').value = '';
+            document.getElementById('modal-todo-resolve').classList.remove('hidden');
+        }
+
+        function closeTodoResolveModal() {
+            document.getElementById('modal-todo-resolve').classList.add('hidden');
+            resolveTodoReportId = null;
+        }
+
+        async function confirmTodoResolve() {
+            if (!resolveTodoReportId) return;
+            const btn = document.getElementById('todo-res-btn');
+            btn.disabled = true; btn.classList.add('btn-busy');
+            try {
+                const foto = await uploadIncomingPhoto('reports', document.getElementById('todo-res-file').files[0]);
+                const payload = {
+                    status: 'behoben',
+                    behoben_am: new Date().toISOString(),
+                    loesungsweg: document.getElementById('todo-res-txt').value.trim()
+                };
+                if (foto) payload.loesung_foto_url = foto;
+
+                const { error } = await db.from('reports').update(payload).eq('id', resolveTodoReportId);
+                if (error) throw error;
+                await markFeedItemSeen('report', resolveTodoReportId);
+
+                closeTodoResolveModal();
+                showActionToast('✓ Defekt behoben & von To-Do entfernt!', 'success');
+                await loadAllDatabaseData();
+                renderSharedHeader();
+                renderTodoList();
+            } catch (err) {
+                showActionToast('Fehler: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false; btn.classList.remove('btn-busy');
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', async () => {
+            await initSharedApp(() => {
+                if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
+                if (!hasPerm('view_reports')) { window.location.href = '/'; return; }
+                renderTodoList();
+            });
+            if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
+            if (!hasPerm('view_reports')) {
+                showActionToast('Keine Berechtigung für die To-Do-Liste.', 'error');
+                window.location.href = '/';
+                return;
+            }
+            renderTodoList();
+        });
+    </script>
+</body>
+</html>

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pin&amp;Play - Technik Neuigkeiten</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -30,7 +31,6 @@
                         <label for="pin-filter" style="font-size: 13px; font-weight: bold; color: var(--muted);">Flipper:</label>
                         <select id="pin-filter" class="bold-sort-select" style="min-width: 200px; margin: 0;" onchange="renderFeed()"></select>
                     </div>
-                    <!-- FILTER FÜR NEUIGKEITEN (UNVERIFIZIERT + UNGESEHEN VERIFIZIERT) -->
                     <div id="pills-uv" class="filter-pills-group hidden">
                         <button id="puv-unverif" class="filter-pill pill-unverif" onclick="toggleUv('unverif')">Prüfung nötig</button>
                         <button id="puv-seenNew" class="filter-pill pill-verif" onclick="toggleUv('seenNew')">Neu (Verifiziert)</button>
@@ -59,13 +59,16 @@
         <div id="feed-list"></div>
     </div>
 
-    <!-- MODAL 1: MELDUNG ANLEGEN / BEARBEITEN -->
+    <!-- MODAL 1: MELDUNG ANLEGEN / BEARBEITEN / VERIFIZIEREN (INKL. DUPLIKATE & WACKELFREIE NOTIZ) -->
     <div id="m-rep" class="modal-overlay hidden">
-        <div class="modal-box">
+        <div class="modal-box" style="max-width: 640px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
                 <h3 id="mr-head" style="margin: 0;">Meldung bearbeiten</h3>
                 <button class="btn-switch" onclick="closeFeedReportModal()">Abbrechen</button>
             </div>
+
+            <div id="mr-dup-box" class="dup-suggest-box hidden"></div>
+
             <div class="report-form">
                 <label><strong>Flipper</strong></label>
                 <select id="mr-pin"></select>
@@ -76,9 +79,13 @@
                     <option value="3">Prio 3 — Niedrig (Kaum spürbar)</option>
                 </select>
                 <label><strong>Beschreibung *</strong></label>
-                <textarea id="mr-desc" rows="4"></textarea>
-                <label><strong>Techniker-Notiz (Optional)</strong></label>
-                <textarea id="mr-cause" rows="3"></textarea>
+                <textarea id="mr-desc" rows="4" oninput="updateFeedModalNoteSlot()"></textarea>
+
+                <div id="mr-note-slot" class="tech-note-slot">
+                    <label><strong>Techniker-Notiz (Optional)</strong></label>
+                    <textarea id="mr-cause" rows="2" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..."></textarea>
+                </div>
+
                 <label><strong>Defekt-Foto (Optional)</strong></label><br>
                 <input type="file" id="mr-file" accept="image/*" style="margin-bottom: 14px; border: none; padding: 0;">
                 <button id="mr-save" class="btn-green" style="width: 100%; padding: 13px;" onclick="saveFeedReportModal()">Speichern &amp; Verifizieren</button>
@@ -202,6 +209,11 @@
             renderFeed();
         }
 
+        async function handleFeedToggleTodo(reportId) {
+            const ok = await toggleReportTodo(reportId);
+            if (ok) renderFeed();
+        }
+
         function pickRandomFeedReport() {
             if (!visibleFeedReportIds.length) { showActionToast('Keine Meldungen zum Auswählen sichtbar.', 'info'); return; }
             const chosenId = visibleFeedReportIds[Math.floor(Math.random() * visibleFeedReportIds.length)];
@@ -234,16 +246,17 @@
             const linkedParts = partsOrdersDB.filter((o) => o.reportId === r.id && o.status !== 'geliefert').length;
             const peers = reportsDB.filter((x) => x.pinballId === r.pinballId && x.status === r.status && x.id !== r.id);
             const f1 = escJsArg(r.foto_url || ''), f2 = escJsArg(r.loesung_foto_url || '');
+            const inTodo = isReportInTodo(r.id);
 
             const pBtns = [];
             if (r.foto_url) pBtns.push(`<button id="fb-d-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('fx-d-${r.id}','fb-d-${r.id}','${f1}','Defekt-Foto','Ausblenden','Defekt-Foto')">Defekt-Foto</button>`);
             if (r.loesung_foto_url) pBtns.push(`<button id="fb-s-${r.id}" class="btn-switch" style="border-color:var(--green);color:#7ee787;" onclick="togglePrivatePhoto('fx-s-${r.id}','fb-s-${r.id}','${f2}','Lösungs-Foto','Ausblenden','Lösungs-Foto')">Lösungs-Foto</button>`);
 
             let acts = '';
-            if (showSeenBtn && r.verifiziert) {
-                acts += `<button class="btn-switch" style="border-color:var(--green); color:#7ee787;" onclick="handleMarkSeen('report', ${r.id})">✓ Gesehen</button>`;
-            }
             if (canM) {
+                if (r.status === 'offen') {
+                    acts += `<button class="btn-switch btn-todo-toggle ${inTodo ? 'todo-active' : ''}" onclick="handleFeedToggleTodo(${r.id})">${inTodo ? '📌 To-Do ✓' : '📌 To-Do'}</button>`;
+                }
                 acts += r.verifiziert
                     ? `<button class="btn-switch" onclick="openFeedReportModal(${r.id})">Bearbeiten</button>`
                     : `<button class="btn-green" onclick="openFeedReportModal(${r.id})">Verifizieren</button>`;
@@ -256,6 +269,9 @@
             if (canM) acts += `<button class="btn-report" onclick="deleteRep(${r.id}, '${f1}', '${f2}')">Löschen</button>`;
 
             const unseenTag = (showSeenBtn && r.verifiziert) ? '<span class="badge-merged">NEU</span>' : '';
+            const fixedSeenBtn = (showSeenBtn && r.verifiziert)
+                ? `<button class="btn-feed-seen-fixed" onclick="handleMarkSeen('report', ${r.id})">✓ Gesehen</button>`
+                : '';
 
             return `
                 <div id="feed-rep-${r.id}" class="report-comment ${r.status === 'behoben' ? 'resolved-card' : (!r.verifiziert ? 'unverified-card' : '')}" style="border-left:5px solid ${r.status === 'behoben' ? 'var(--green)' : pCol};">
@@ -265,12 +281,16 @@
                             ${unseenTag}
                             <span class="badge-prio badge-prio-${r.prio}">${pLbl}</span>
                             ${r.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
+                            ${inTodo && r.status === 'offen' ? '<a href="/technik/todo" class="perm-tag-pill" style="border-color:#ec4899; color:#f9a8d4; text-decoration:none;">📌 To-Do</a>' : ''}
                             ${r.createdByName ? `<span class="perm-tag-pill" style="color:var(--gold-l);">👤 ${escHtml(r.createdByName)}</span>` : ''}
                             ${r.mergeCount >= 2 ? `<span class="badge-merged">🔗 ${r.mergeCount}x</span>` : ''}
                             ${linkedParts ? `<a href="/lager" class="badge-part-status part-status-benoetigt" style="text-decoration:none;">🔧 ${linkedParts} Teil(e)</a>` : ''}
                             ${r.status === 'behoben' ? `<span class="badge-resolved">Behoben ${formatDateTime(r.behobenAm || r.date)}</span>` : ''}
                         </div>
-                        <span style="color:var(--muted); font-size:12px;">${formatDateTime(r.date)}</span>
+                        <div class="feed-card-top-right">
+                            <span style="color:var(--muted); font-size:12px;">${formatDateTime(r.date)}</span>
+                            ${fixedSeenBtn}
+                        </div>
                     </div>
                     <div class="report-body-text">${escHtml(r.text)}</div>
                     ${r.ursache ? `<div class="report-cause-box"><strong>Techniker-Notiz:</strong> ${escHtml(r.ursache)}</div>` : ''}
@@ -289,23 +309,29 @@
             const canV = hasPerm('verify_highscores');
             const sf = escJsArg(h.beweisfoto || '');
             const unseenTag = (showSeenBtn && h.verifiziert) ? '<span class="badge-merged">NEU</span>' : '';
-            const seenBtn = (showSeenBtn && h.verifiziert)
-                ? `<button class="btn-switch" style="border-color:var(--green); color:#7ee787;" onclick="handleMarkSeen('highscore', ${h.id})">✓ Gesehen</button>`
+            const fixedSeenBtn = (showSeenBtn && h.verifiziert)
+                ? `<button class="btn-feed-seen-fixed" onclick="handleMarkSeen('highscore', ${h.id})">✓ Gesehen</button>`
                 : '';
 
             return `
                 <div class="report-comment ${!h.verifiziert ? 'unverified-card' : ''}" style="border-left:5px solid ${h.verifiziert ? 'var(--green)' : 'var(--gold)'};">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                        <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
+                    <div class="report-header-bar" style="margin-bottom:8px; padding-bottom:8px;">
+                        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
                             <a href="${getFlipperUrl(h.pinballId, true)}" class="flipper-origin-badge" onclick="prepFlipperNav('highscore')">🏆 ${escHtml(pinName(h.pinballId))}</a>
                             ${unseenTag}
                             ${h.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
-                            <strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(h.initials))}</strong>
-                            — <strong style="font-size:16px;">${formatScore(h.score)} Punkte</strong>
-                            <span style="color:var(--muted); font-size:12px;">(${formatDateTime(h.date)})</span>
+                        </div>
+                        <div class="feed-card-top-right">
+                            <span style="color:var(--muted); font-size:12px;">${formatDateTime(h.date)}</span>
+                            ${fixedSeenBtn}
+                        </div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                        <div>
+                            <strong style="color:var(--gold-l); font-size:16px;">${escHtml(getFormattedPlayerDisplay(h.initials))}</strong>
+                            — <strong style="font-size:17px;">${formatScore(h.score)} Punkte</strong>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            ${seenBtn}
                             ${(!h.verifiziert && canV) ? `<button class="btn-green" onclick="openVhs(${h.id})">Verifizieren</button>` : ''}
                             ${canV ? `<button class="btn-report" onclick="delHs(${h.id}, '${sf}')">Löschen</button>` : ''}
                         </div>
@@ -325,7 +351,10 @@
                             <span class="badge-merged" style="border-color:#38bdf8; color:#7dd3fc;">💬 FEEDBACK #${f.id}</span>
                             <span class="badge-merged">NEU</span>
                         </div>
-                        <span style="color:var(--muted); font-size:12px;">${formatDateTime(f.date)}</span>
+                        <div class="feed-card-top-right">
+                            <span style="color:var(--muted); font-size:12px;">${formatDateTime(f.date)}</span>
+                            <button class="btn-feed-seen-fixed" onclick="handleMarkSeen('feedback', ${f.id})">✓ Gesehen</button>
+                        </div>
                     </div>
                     <div class="report-body-text">${escHtml(f.text)}</div>
                     <div class="report-meta-email">${f.email ? `Kontakt: <strong style="color:var(--gold-l);">${escHtml(f.email)}</strong>` : '<i>Anonym eingereicht</i>'}</div>
@@ -333,7 +362,6 @@
                     <div class="report-actions">
                         <div>${photoBtn}</div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <button class="btn-switch" style="border-color:var(--green); color:#7ee787;" onclick="handleMarkSeen('feedback', ${f.id})">✓ Gesehen</button>
                             <button class="btn-report" onclick="deleteFeedbackFromFeed(${f.id}, '${sf}')">Löschen</button>
                         </div>
                     </div>
@@ -364,7 +392,7 @@
                 let unseenVerifiedCount = 0;
 
                 if (hasPerm('view_reports') && uvFilter.reports) {
-                    reportsDB.filter((r) => matchPin(r.pinballId)).forEach((r) => {
+                    reportsDB.filter((r) => matchPin(r.pinballId) && !isCreatedByMe(r.createdByUserId)).forEach((r) => {
                         const isUnverif = (r.status === 'offen' && !r.verifiziert);
                         const isUnseenVerif = (r.verifiziert && !isFeedItemSeen('report', r.id, r.date));
                         if (isUnseenVerif) unseenVerifiedCount++;
@@ -374,7 +402,7 @@
                     });
                 }
                 if (hasPerm('verify_highscores') && uvFilter.hs) {
-                    highscoresDB.filter((h) => matchPin(h.pinballId)).forEach((h) => {
+                    highscoresDB.filter((h) => matchPin(h.pinballId) && !isCreatedByMe(h.createdByUserId)).forEach((h) => {
                         const isUnverif = !h.verifiziert;
                         const isUnseenVerif = (h.verifiziert && !isFeedItemSeen('highscore', h.id, h.date));
                         if (isUnseenVerif) unseenVerifiedCount++;
@@ -384,7 +412,7 @@
                     });
                 }
                 if (hasPerm('view_feedback') && uvFilter.feedback && pf === 'all') {
-                    feedbackDB.forEach((f) => {
+                    feedbackDB.filter((f) => !isCreatedByMe(f.createdByUserId)).forEach((f) => {
                         const isUnseen = !isFeedItemSeen('feedback', f.id, f.date);
                         if (isUnseen) {
                             unseenVerifiedCount++;
@@ -403,7 +431,7 @@
 
                 box.innerHTML = items.length
                     ? items.map((x) => x.k === 'r' ? buildReportCard(x.d, true) : (x.k === 'h' ? buildHsCard(x.d, true) : buildFeedbackCard(x.d))).join('')
-                    : '<p style="color:#7ee787; font-weight:bold; padding:14px;">✓ Alles gesehen &amp; verifiziert! Aktuell gibt es keine neuen Einträge.</p>';
+                    : '<p style="color:#7ee787; font-weight:bold; padding:14px;">✓ Alles gesehen &amp; verifiziert! Aktuell gibt es keine neuen Einträge anderer Benutzer.</p>';
                 return;
             }
 
@@ -443,7 +471,73 @@
             box.innerHTML = list.length ? list.map((r) => buildReportCard(r, false)).join('') : '<p style="color:var(--muted);"><i>Keine Meldungen für diese Auswahl vorhanden.</i></p>';
         }
 
-        // --- MODAL-LOGIK (VPS-MEDIEN-API) ---
+        // --- MODAL-LOGIK (INKL. DUPLIKAT-VORSCHLÄGEN & WACKELFREIER NOTIZ) ---
+
+        function updateFeedModalNoteSlot() {
+            const slot = document.getElementById('mr-note-slot');
+            const hasDesc = (document.getElementById('mr-desc').value || '').trim().length > 0;
+            const hasCause = (document.getElementById('mr-cause').value || '').trim().length > 0;
+            slot.classList.toggle('note-hidden', !(hasDesc || hasCause));
+        }
+
+        function renderFeedDuplicateSuggestions(srcReport) {
+            const box = document.getElementById('mr-dup-box');
+            if (!srcReport || srcReport.verifiziert) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            const ranked = findSimilarOpenReports(srcReport.pinballId, srcReport.text, srcReport.id);
+            const strong = ranked.filter((x) => x.score > 0).slice(0, 4);
+            const shown = strong.length > 0 ? strong : ranked.slice(0, 3);
+
+            if (shown.length === 0) {
+                box.classList.add('hidden');
+                box.innerHTML = '';
+                return;
+            }
+
+            const heading = strong.length > 0
+                ? `🔍 Mögliche doppelte Defekte bei ${escHtml(pinName(srcReport.pinballId))} — direkt anhängen?`
+                : `📋 Bereits offene Defekte bei ${escHtml(pinName(srcReport.pinballId))} (falls identisch, direkt anhängen):`;
+
+            box.classList.remove('hidden');
+            box.innerHTML = `
+                <div style="font-size:13px; font-weight:800; color:#79c0ff; margin-bottom:4px;">${heading}</div>
+                ${shown.map(({ report: t, score }) => `
+                    <div class="dup-suggest-row">
+                        <div style="min-width:0; flex:1;">
+                            <span class="badge-prio badge-prio-${t.prio}" style="font-size:10px; padding:2px 6px;">${t.prio ? 'P' + t.prio : 'Offen'}</span>
+                            <span style="font-size:11px; color:var(--muted); margin-left:4px;">[${t.mergeCount}x]${score > 0 ? ' • ähnlich' : ''}</span>
+                            <div style="margin-top:3px; color:var(--text);">${escHtml(t.text.substring(0, 95))}${t.text.length > 95 ? '…' : ''}</div>
+                        </div>
+                        <button type="button" class="btn-yellow" style="padding:6px 10px; font-size:12px; flex-shrink:0;" onclick="quickMergeFeedReports(${srcReport.id}, ${t.id})">🔗 Anhängen</button>
+                    </div>`).join('')}`;
+        }
+
+        async function quickMergeFeedReports(srcId, targetId) {
+            const s = reportsDB.find((r) => r.id === srcId);
+            const t = reportsDB.find((r) => r.id === targetId);
+            if (!s || !t) return;
+            if (!confirm(`Diese Meldung an die bestehende Meldung #${t.id} anhängen (Zähler wird ${t.mergeCount + s.mergeCount}x)?`)) return;
+
+            try {
+                const sum = t.mergeCount + s.mergeCount;
+                const emails = new Set();
+                [t.email, s.email].forEach((e) => (e || '').split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => emails.add(x)));
+                const { error: uErr } = await db.from('reports').update({ merge_count: sum, email: Array.from(emails).join(', ') }).eq('id', t.id);
+                if (uErr) throw uErr;
+                await deleteMediaFiles([s.foto_url, s.loesung_foto_url], 'reports');
+                const { error: dErr } = await db.from('reports').delete().eq('id', s.id);
+                if (dErr) throw dErr;
+                closeFeedReportModal();
+                showActionToast(`✓ An bestehende Meldung angehängt (${sum}x)!`, 'success');
+                await reloadFeed();
+            } catch (e) {
+                showActionToast('Fehler: ' + e.message, 'error');
+            }
+        }
 
         function openFeedReportModal(id) {
             editId = id;
@@ -456,6 +550,7 @@
                 document.getElementById('mr-prio').value = '2';
                 document.getElementById('mr-desc').value = '';
                 document.getElementById('mr-cause').value = '';
+                renderFeedDuplicateSuggestions(null);
             } else {
                 const r = reportsDB.find((x) => x.id === id);
                 if (!r) return;
@@ -464,7 +559,9 @@
                 document.getElementById('mr-prio').value = r.prio >= 1 && r.prio <= 3 ? String(r.prio) : '2';
                 document.getElementById('mr-desc').value = r.text;
                 document.getElementById('mr-cause').value = r.ursache || '';
+                renderFeedDuplicateSuggestions(r);
             }
+            updateFeedModalNoteSlot();
             document.getElementById('m-rep').classList.remove('hidden');
         }
         function closeFeedReportModal() { document.getElementById('m-rep').classList.add('hidden'); editId = null; }

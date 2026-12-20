@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pin&amp;Play - Accounts &amp; Rollen</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -33,7 +34,7 @@
         <!-- TAB 1: ACCOUNTS -->
         <div id="asec-accounts">
             <p style="font-size: 14px; color: var(--muted); margin-top: 0; margin-bottom: 16px; line-height: 1.5;">
-                Weise jedem Account einfach eine Rolle zu. Änderungen an einer Rolle unter <strong>Rollen verwalten</strong> werden automatisch auf alle Accounts mit dieser Rolle übernommen. Der Ur-Account <strong>technik@pinandplay.de</strong> besitzt unveränderbare Vollrechte.
+                Benutzer melden sich mit ihrem <strong>Benutzernamen</strong> (oder optional ihrer hinterlegten E-Mail) an. Änderungen an einer Rolle unter <strong>Rollen verwalten</strong> werden automatisch auf alle Accounts mit dieser Rolle übernommen. Der Ur-Account <strong>technik@pinandplay.de</strong> besitzt unveränderbare Vollrechte.
             </p>
             <div id="accounts-list"></div>
         </div>
@@ -47,7 +48,7 @@
         </div>
     </div>
 
-    <!-- MODAL 1: ACCOUNT ANLEGEN / BEARBEITEN (REINE ROLLEN-AUSWAHL) -->
+    <!-- MODAL 1: ACCOUNT ANLEGEN / BEARBEITEN (USERNAME + ROLLEN-AUSWAHL) -->
     <div id="modal-account" class="modal-overlay hidden">
         <div class="modal-box" style="max-width: 620px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -55,13 +56,22 @@
                 <button class="btn-switch" onclick="closeAccountModal()">Abbrechen</button>
             </div>
             <div class="report-form">
-                <label><strong>Anzeigename *</strong></label>
-                <input type="text" id="acc-name" placeholder="z. B. Georg / Max">
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:190px;">
+                        <label><strong>Anzeigename *</strong></label>
+                        <input type="text" id="acc-name" placeholder="z. B. Georg / Max" oninput="suggestUsernameFromName()">
+                    </div>
+                    <div style="flex:1; min-width:190px;">
+                        <label><strong>Benutzername (Login) *</strong></label>
+                        <input type="text" id="acc-username" placeholder="z. B. georg" autocomplete="off" autocapitalize="none" spellcheck="false"
+                            oninput="onUsernameManualInput(this)">
+                    </div>
+                </div>
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <div style="flex:1; min-width:210px;">
-                        <label><strong>Login-E-Mail *</strong></label>
-                        <input type="email" id="acc-email" placeholder="name@pinplay.lokal">
+                        <label><strong>E-Mail (Optional, mit Account verbunden)</strong></label>
+                        <input type="email" id="acc-contact-email" placeholder="name@beispiel.de (optional)">
                     </div>
                     <div style="flex:1; min-width:190px;">
                         <label><strong id="acc-pwd-label">Passwort (mind. 6 Zeichen) *</strong></label>
@@ -70,7 +80,7 @@
                 </div>
 
                 <div id="root-lock-banner" class="prev-score-banner hidden" style="border-left-color: var(--red); background: rgba(207, 52, 50, 0.14); color: #ff7b72;">
-                    🔒 <strong>Ur-Account-Schutz aktiv:</strong> Die Berechtigungen von <strong>technik@pinandplay.de</strong> sind fest gesperrt. Du kannst hier nur Anzeigename oder Passwort anpassen.
+                    🔒 <strong>Ur-Account-Schutz aktiv:</strong> Die Berechtigungen von <strong>technik@pinandplay.de</strong> sind fest gesperrt. Du kannst hier nur Anzeigename, Benutzername, E-Mail oder Passwort anpassen.
                 </div>
 
                 <div id="acc-role-picker-wrap">
@@ -193,10 +203,30 @@
         let editingIsRoot = false;
         let selectedRoleId = null;
         let editingRoleId = null;
+        let usernameManuallyTouched = false;
 
         const REP_LBL = ['Kein Zugriff', 'Einsehen (lesend)', 'Editieren (Vollzugriff)'];
         const PARTS_LBL = ['Kein Zugriff', 'Teile anfordern', 'Inventar & Bestellen'];
         const ALL_PERM_IDS = ['p-admin', 'sl-rep', 'sl-parts', 'p-no-qr', 'p-power', 'p-flippers', 'p-tourney', 'p-auto-rep', 'p-auto-hs', 'p-verify-hs', 'p-qr', 'p-fb'];
+
+        function sanitizeUsername(raw) {
+            return String(raw || '')
+                .toLowerCase()
+                .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+                .replace(/[^a-z0-9._-]/g, '');
+        }
+
+        function suggestUsernameFromName() {
+            if (editingUid !== null || usernameManuallyTouched) return;
+            const name = document.getElementById('acc-name').value;
+            document.getElementById('acc-username').value = sanitizeUsername(name);
+        }
+
+        function onUsernameManualInput(el) {
+            usernameManuallyTouched = true;
+            const cleaned = sanitizeUsername(el.value);
+            if (el.value !== cleaned) el.value = cleaned;
+        }
 
         function switchAccountsTab(tab) {
             activeTab = tab;
@@ -251,6 +281,10 @@
                 const roleObj = rolesDB.find((r) => r.id === acc.role_id);
                 const roleName = isRoot ? 'Ur-Admin' : (roleObj ? roleObj.name : (acc.role_label || 'Ohne Rolle'));
                 const tagBadge = acc.short_tag ? `<span class="perm-tag-pill" style="color:var(--gold-l);">Kürzel: ${escHtml(acc.short_tag)}</span>` : '';
+                const uname = acc.username || String(acc.email || '').split('@')[0];
+                const mailInfo = acc.contact_email
+                    ? ` • E-Mail: ${escHtml(acc.contact_email)}`
+                    : (acc.email && !String(acc.email).endsWith('@pinplay.lokal') ? ` • E-Mail: ${escHtml(acc.email)}` : '');
 
                 return `
                     <div class="report-comment" style="border-left:5px solid ${isRoot ? 'var(--red)' : (acc.perm_manage_accounts ? 'var(--gold)' : 'var(--blue)')};">
@@ -261,10 +295,12 @@
                                 ${isRoot ? '<span class="badge-unverified" style="margin-left:6px;">Ur-Account</span>' : ''}
                                 ${isSelf ? '<span class="badge-merged" style="margin-left:6px;">Du</span>' : ''}
                                 ${tagBadge}
-                                <div style="font-size:13px; color:var(--muted); margin-top:4px;">Login: ${escHtml(acc.email)}</div>
+                                <div style="font-size:13px; color:var(--muted); margin-top:4px;">
+                                    Login: <strong style="color:var(--text);">${escHtml(uname)}</strong>${mailInfo}
+                                </div>
                             </div>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button class="btn-switch" onclick="openAccountModal('${acc.user_id}')">${isRoot ? 'Name / Passwort' : 'Rolle / Passwort'}</button>
+                                <button class="btn-switch" onclick="openAccountModal('${acc.user_id}')">${isRoot ? 'Daten / Passwort' : 'Rolle / Daten'}</button>
                                 ${(!isSelf && !isRoot) ? `<button class="btn-report" onclick="deleteAccount('${acc.user_id}', '${escJsArg(acc.display_name)}')">Löschen</button>` : ''}
                             </div>
                         </div>
@@ -300,7 +336,7 @@
             }).join('');
         }
 
-        // --- ACCOUNT MODAL (REINE ROLLEN-KNÖPFE) ---
+        // --- ACCOUNT MODAL (USERNAME + REINE ROLLEN-KNÖPFE) ---
 
         function selectRoleForAccount(roleId) {
             selectedRoleId = Number(roleId);
@@ -333,6 +369,7 @@
 
         function openAccountModal(uid = null) {
             editingUid = uid;
+            usernameManuallyTouched = uid !== null;
             const acc = uid ? accountsDB.find((a) => a.user_id === uid) : null;
             editingIsRoot = !!(acc && isRootAccount(acc));
 
@@ -343,16 +380,18 @@
             if (!acc) {
                 document.getElementById('acc-modal-title').innerText = 'Neuen Account erstellen';
                 document.getElementById('acc-name').value = '';
-                document.getElementById('acc-email').value = '';
-                document.getElementById('acc-email').disabled = false;
+                document.getElementById('acc-username').value = '';
+                document.getElementById('acc-contact-email').value = '';
                 document.getElementById('acc-pwd-label').innerText = 'Passwort (mind. 6 Zeichen) *';
                 const defaultRole = rolesDB.find((r) => r.name.toLowerCase() === 'stammspieler') || rolesDB[0];
                 selectedRoleId = defaultRole ? defaultRole.id : null;
             } else {
                 document.getElementById('acc-modal-title').innerText = `Account bearbeiten: ${acc.display_name}`;
-                document.getElementById('acc-name').value = acc.display_name;
-                document.getElementById('acc-email').value = acc.email;
-                document.getElementById('acc-email').disabled = true;
+                document.getElementById('acc-name').value = acc.display_name || '';
+                document.getElementById('acc-username').value = acc.username || String(acc.email || '').split('@')[0];
+                const initialContact = acc.contact_email
+                    || (acc.email && !String(acc.email).endsWith('@pinplay.lokal') ? acc.email : '');
+                document.getElementById('acc-contact-email').value = initialContact;
                 document.getElementById('acc-pwd-label').innerText = 'Neues Passwort (Leer = unverändert)';
                 const matchedRole = rolesDB.find((r) => r.id === acc.role_id)
                     || rolesDB.find((r) => r.name.toLowerCase() === String(acc.role_label || '').toLowerCase());
@@ -372,11 +411,14 @@
 
         async function saveAccountModal() {
             const name = document.getElementById('acc-name').value.trim();
-            const email = document.getElementById('acc-email').value.trim().toLowerCase();
+            const username = sanitizeUsername(document.getElementById('acc-username').value);
+            const contactEmail = document.getElementById('acc-contact-email').value.trim().toLowerCase();
             const pwd = document.getElementById('acc-pwd').value;
             const chosenRole = rolesDB.find((r) => r.id === selectedRoleId);
 
             if (!name) { showActionToast('Bitte Anzeigenamen eingeben!', 'error'); return; }
+            if (!username || username.length < 2) { showActionToast('Bitte gültigen Benutzernamen (mind. 2 Zeichen) eingeben!', 'error'); return; }
+            if (contactEmail && !contactEmail.includes('@')) { showActionToast('Bitte gültige E-Mail-Adresse eingeben oder Feld leer lassen!', 'error'); return; }
             if (!editingIsRoot && !chosenRole) { showActionToast('Bitte eine Rolle auswählen!', 'error'); return; }
 
             const btn = document.getElementById('acc-save-btn');
@@ -384,33 +426,45 @@
 
             try {
                 if (!editingUid) {
-                    if (!email || !email.includes('@')) throw new Error('Bitte gültige E-Mail-Kennung eingeben.');
                     if (!pwd || pwd.length < 6) throw new Error('Passwort muss mindestens 6 Zeichen lang sein.');
+
+                    const alreadyTaken = accountsDB.some((a) => String(a.username || '').toLowerCase() === username);
+                    if (alreadyTaken) throw new Error(`Der Benutzername „${username}“ ist bereits vergeben.`);
+
+                    // Interne eindeutige Auth-E-Mail (unabhängig von späteren Änderungen der Kontakt-E-Mail)
+                    const internalAuthEmail = `${username}@pinplay.lokal`;
 
                     const signupClient = window.supabase.createClient(supabaseUrl, supabaseKey, {
                         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
                     });
-                    const { data: su, error: suErr } = await signupClient.auth.signUp({ email, password: pwd });
+                    const { data: su, error: suErr } = await signupClient.auth.signUp({
+                        email: internalAuthEmail,
+                        password: pwd
+                    });
                     if (suErr) throw suErr;
                     if (!su?.user?.id || (Array.isArray(su.user.identities) && su.user.identities.length === 0)) {
-                        throw new Error('Ein Account mit dieser E-Mail existiert bereits.');
+                        throw new Error(`Ein Account mit dem Benutzernamen „${username}“ existiert bereits.`);
                     }
 
                     const { error: rpcErr } = await db.rpc('admin_setup_user_account', {
                         p_user_id: su.user.id,
-                        p_email: email,
+                        p_email: internalAuthEmail,
                         p_display_name: name,
+                        p_username: username,
+                        p_contact_email: contactEmail,
                         p_role_id: chosenRole.id,
                         p_role_label: chosenRole.name,
                         p_perms: {}
                     });
                     if (rpcErr) throw rpcErr;
-                    showActionToast(`✓ Account „${name}“ als ${chosenRole.name} erstellt!`, 'success');
+                    showActionToast(`✓ Account „${name}“ (Login: ${username}) erstellt!`, 'success', 4200);
                 } else {
                     if (pwd && pwd.length < 6) throw new Error('Neues Passwort muss mindestens 6 Zeichen lang sein.');
                     const { error: updErr } = await db.rpc('admin_update_user_account', {
                         p_user_id: editingUid,
                         p_display_name: name,
+                        p_username: username,
+                        p_contact_email: contactEmail,
                         p_role_id: editingIsRoot ? null : chosenRole.id,
                         p_role_label: editingIsRoot ? 'Ur-Admin' : chosenRole.name,
                         p_perms: {},
@@ -439,7 +493,7 @@
             renderAll();
         }
 
-        // --- ROLLEN-MODAL (DAS BEKANNTE RECHTE-MENÜ FÜR ROLLEN) ---
+        // --- ROLLEN-MODAL ---
 
         function setRoleSlider(id, val) {
             const el = document.getElementById(id);
@@ -523,7 +577,6 @@
             const r = parseInt(document.getElementById('sl-rep').value, 10);
             const p = parseInt(document.getElementById('sl-parts').value, 10);
 
-            // Schutz vor Selbst-Aussperrung für Nicht-Ur-Admins
             if (editingRoleId !== null && currentUserAccount && !isRootAccount(currentUserAccount)
                 && currentUserAccount.role_id === editingRoleId && !isAdm) {
                 showActionToast('Du kannst deiner eigenen Rolle das Admin-Recht nicht entziehen.', 'error', 4200);
