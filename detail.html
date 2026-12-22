@@ -19,7 +19,10 @@
                 <a id="detail-back-link" href="/" class="btn-back" onclick="goBackFromDetail(event)" title="Zurück">←</a>
                 <div>
                     <h2 id="detail-title" style="margin: 0;">Lade Flipper...</h2>
-                    <span id="detail-loaner-badge" class="badge-loaner hidden" style="margin-top: 4px;">Leihgabe (Fremdeigentum)</span>
+                    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:4px;">
+                        <span id="detail-loaner-badge" class="badge-loaner hidden">Leihgabe (Fremdeigentum)</span>
+                        <span id="detail-location-badge" class="badge-location hidden"></span>
+                    </div>
                 </div>
             </div>
             <div class="detail-header-actions">
@@ -67,31 +70,48 @@
                 <div id="detail-info-edit" class="info-box report-form hidden" style="line-height: 1.4;">
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         <div style="flex:2; min-width:160px;">
-                            <label style="font-size:12px;"><strong>Name *</strong></label>
+                            <label for="ie-name" style="font-size:12px;"><strong>Name *</strong></label>
                             <input type="text" id="ie-name" style="margin-bottom:8px; padding:7px 9px;">
                         </div>
-                        <div style="flex:1; min-width:80px;">
-                            <label style="font-size:12px;"><strong>Kürzel</strong></label>
-                            <input type="text" id="ie-short" maxlength="10" oninput="this.value=this.value.toUpperCase()" style="margin-bottom:8px; padding:7px 9px;">
+                        <div style="flex:1; min-width:85px;">
+                            <label for="ie-short" style="font-size:12px;"><strong>Kürzel</strong></label>
+                            <input type="text" id="ie-short" maxlength="10" style="margin-bottom:8px; padding:7px 9px;">
                         </div>
                     </div>
 
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
                         <div style="flex:1; min-width:90px;">
-                            <label style="font-size:12px;"><strong>Baujahr</strong></label>
+                            <label for="ie-year" style="font-size:12px;"><strong>Baujahr</strong></label>
                             <input type="text" id="ie-year" style="margin-bottom:8px; padding:7px 9px;">
                         </div>
                         <div style="flex:1.4; min-width:120px;">
-                            <label style="font-size:12px;"><strong>Hersteller</strong></label>
+                            <label for="ie-maker" style="font-size:12px;"><strong>Hersteller</strong></label>
                             <input type="text" id="ie-maker" list="ie-makers-list" style="margin-bottom:8px; padding:7px 9px;">
                         </div>
                     </div>
 
-                    <label style="font-size:12px;"><strong>Designer (per Komma trennen)</strong></label>
+                    <label for="ie-designers" style="font-size:12px;"><strong>Designer (per Komma trennen)</strong></label>
                     <input type="text" id="ie-designers" list="ie-designers-list" style="margin-bottom:8px; padding:7px 9px;">
 
-                    <label style="font-size:12px;"><strong>Produktionsanzahl</strong></label>
+                    <label for="ie-prod" style="font-size:12px;"><strong>Produktionsanzahl</strong></label>
                     <input type="text" id="ie-prod" style="margin-bottom:8px; padding:7px 9px;">
+
+                    <!-- STANDORT (RAUM 0-3 & PLATZNUMMER FÜR SHELLY-ZUORDNUNG) -->
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; padding:8px 10px; background:var(--card); border:1px solid var(--border); border-radius:5px; margin-bottom:10px;">
+                        <div style="flex:1.6; min-width:140px;">
+                            <label for="ie-room" style="font-size:12px;"><strong>Standort / Raum</strong></label>
+                            <select id="ie-room" onchange="onInlineRoomChange()" style="margin:0; padding:6px 8px; font-size:13px;">
+                                <option value="0">Raum 0 — Nicht zugewiesen</option>
+                                <option value="1">Raum 1 — Gameroom 1</option>
+                                <option value="2">Raum 2 — Gameroom 2</option>
+                                <option value="3">Raum 3 — Werkstatt</option>
+                            </select>
+                        </div>
+                        <div style="flex:1; min-width:95px;">
+                            <label for="ie-slot" style="font-size:12px;"><strong>Platz-Nr.</strong></label>
+                            <input type="number" id="ie-slot" min="1" max="99" style="margin:0; padding:6px 8px; font-size:13px;">
+                        </div>
+                    </div>
 
                     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
                         <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text); cursor:pointer;">
@@ -105,7 +125,7 @@
                     <div style="padding:8px 10px; background:var(--card); border:1px solid var(--border); border-radius:5px; margin-bottom:10px;">
                         <label style="font-size:12px; display:block; margin-bottom:4px;"><strong>Manual (PDF-Upload oder Link)</strong></label>
                         <input type="file" id="ie-manual-file" accept="application/pdf,.pdf" style="margin:0 0 6px 0; padding:5px; font-size:12px;">
-                        <input type="text" id="ie-manual-url" placeholder="Dateiname oder https://..." style="margin:0 0 5px 0; padding:6px 8px; font-size:12px;">
+                        <input type="text" id="ie-manual-url" style="margin:0 0 5px 0; padding:6px 8px; font-size:12px;">
                         <label id="ie-remove-manual-wrap" class="hidden" style="display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#ff7b72; cursor:pointer;">
                             <input type="checkbox" id="ie-remove-manual" style="width:14px; height:14px; margin:0;"> Manual entfernen
                         </label>
@@ -113,7 +133,7 @@
 
                     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                         <div style="width:105px;">
-                            <label style="font-size:11px;"><strong>HS-Zeichen</strong></label>
+                            <label for="ie-hs-len" style="font-size:11px;"><strong>HS-Zeichen</strong></label>
                             <input type="number" id="ie-hs-len" min="0" max="20" style="margin:0; padding:5px 7px; font-size:13px;">
                         </div>
                         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text); cursor:pointer; margin-top:14px;">
@@ -135,7 +155,7 @@
             <label for="ie-desc" style="display:block; font-weight:bold; color:var(--gold-l); margin-bottom:8px;">
                 Beschreibungstext (User-Ansicht / Georgs Text):
             </label>
-            <textarea id="ie-desc" class="inline-georg-editor" placeholder="Beschreibungstext des Flippers..."></textarea>
+            <textarea id="ie-desc" class="inline-georg-editor"></textarea>
         </div>
 
         <!-- UNTERER BEREICH B: TECHNIK-ANSICHT -->
@@ -143,7 +163,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px;">
                 <h3 style="margin: 0;">Technik: Meldungen, Archiv, Highscores &amp; Ausgaben</h3>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button class="btn-switch" style="padding:6px 10px; font-size:12px;" onclick="copyFlipperQrUrl()" title="Kurze QR-Code-URL kopieren">📱 QR-Link</button>
+                    <button class="btn-switch" style="padding:6px 10px; font-size:12px;" onclick="copyFlipperQrUrl()" title="Kurze QR-Code-URL (ohne https://) kopieren">📱 QR-Link</button>
                     <button id="btn-toggle-loaner" class="btn-switch hidden" style="padding:6px 10px; font-size:12px;" onclick="toggleLoanerStatus()">Leihgabe: Nein</button>
                 </div>
             </div>
@@ -195,27 +215,43 @@
         </div>
         <div class="report-form">
             <div id="report-prio-wrap" class="hidden" style="background:var(--elev); border:1px solid var(--gold-b); border-radius:6px; padding:12px; margin-bottom:14px;">
-                <label><strong>Priorität (Meldung wird direkt verifiziert)</strong></label>
-                <select id="report-prio" style="margin-bottom:0;">
-                    <option value="1">Prio 1 — Hoch (Unspielbar / Abgeschaltet)</option>
-                    <option value="2" selected>Prio 2 — Mittel (Spielspaß negativ)</option>
-                    <option value="3">Prio 3 — Niedrig (Kaum spürbar / Kosmetisch)</option>
-                </select>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <div style="flex:1.4; min-width:200px;">
+                        <label for="report-prio"><strong>Priorität * (direkt verifiziert)</strong></label>
+                        <select id="report-prio" style="margin-bottom:0;">
+                            <option value="">-- Priorität wählen --</option>
+                            <option value="1">Prio 1 — Hoch (Unspielbar / Abgeschaltet)</option>
+                            <option value="2">Prio 2 — Mittel (Spielspaß negativ)</option>
+                            <option value="3">Prio 3 — Niedrig (Kaum spürbar / Kosmetisch)</option>
+                        </select>
+                    </div>
+                    <div style="flex:1; min-width:165px;">
+                        <label for="report-effort"><strong>Zeitaufwand (Optional)</strong></label>
+                        <select id="report-effort" style="margin-bottom:0;">
+                            <option value="0">Nicht angegeben</option>
+                            <option value="1">1 — Sehr kurz</option>
+                            <option value="2">2 — Kurz</option>
+                            <option value="3">3 — Mittel</option>
+                            <option value="4">4 — Aufwändig</option>
+                            <option value="5">5 — Sehr aufwändig</option>
+                        </select>
+                    </div>
+                </div>
             </div>
 
-            <label><strong>Beschreibung des Defekts *</strong></label>
-            <textarea id="report-desc" rows="5" placeholder="Bitte beschreibe das Problem am Flipper möglichst genau..." oninput="updateUserReportNoteSlot()"></textarea>
+            <label for="report-desc"><strong>Beschreibung des Defekts *</strong></label>
+            <textarea id="report-desc" rows="5" oninput="updateUserReportNoteSlot()"></textarea>
 
             <!-- WACKELFREIER SLOT: ERSCHEINT ERST NACH EINGABE IM DEFEKT-FELD -->
             <div id="report-note-slot" class="tech-note-slot note-hidden hidden">
-                <label><strong>Techniker-Notiz (Optional)</strong></label>
-                <textarea id="report-cause" rows="2" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..."></textarea>
+                <label for="report-cause"><strong>Techniker-Notiz (Optional)</strong></label>
+                <textarea id="report-cause" rows="2"></textarea>
             </div>
 
-            <label><strong>Deine E-Mail (Für Rückfragen, freiwillig)</strong></label>
-            <input type="email" id="report-email" placeholder="email@beispiel.de">
+            <label for="report-email"><strong>E-Mail (Optional, für Rückfragen)</strong></label>
+            <input type="email" id="report-email">
 
-            <label><strong>Foto vom Defekt (Optional)</strong></label><br>
+            <label for="report-file"><strong>Foto vom Defekt (Optional)</strong></label><br>
             <input type="file" id="report-file" accept="image/*" style="margin-bottom: 15px; border: none; padding: 0;">
 
             <button id="submit-report-btn" class="btn-report" style="width: 100%; padding: 14px;" onclick="submitUserDefect()">Defekt absenden</button>
@@ -223,7 +259,7 @@
         </div>
     </div>
 
-    <!-- MODAL 1: MELDUNG ANLEGEN / BEARBEITEN / VERIFIZIEREN (INKL. DUPLIKAT-VORSCHLÄGE) -->
+    <!-- MODAL 1: MELDUNG ANLEGEN / BEARBEITEN / VERIFIZIEREN -->
     <div id="modal-report" class="modal-overlay hidden">
         <div class="modal-box" style="max-width: 640px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -235,23 +271,39 @@
             <div id="mr-dup-box" class="dup-suggest-box hidden"></div>
 
             <div class="report-form">
-                <label><strong>Priorität</strong></label>
-                <select id="mr-prio">
-                    <option value="1">Prio 1 — Hoch (Unspielbar / Abgeschaltet)</option>
-                    <option value="2">Prio 2 — Mittel (Spielspaß negativ)</option>
-                    <option value="3">Prio 3 — Niedrig (Kaum spürbar / Kosmetisch)</option>
-                </select>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <div style="flex:1.4; min-width:210px;">
+                        <label for="mr-prio"><strong>Priorität *</strong></label>
+                        <select id="mr-prio">
+                            <option value="">-- Priorität wählen --</option>
+                            <option value="1">Prio 1 — Hoch (Unspielbar / Abgeschaltet)</option>
+                            <option value="2">Prio 2 — Mittel (Spielspaß negativ)</option>
+                            <option value="3">Prio 3 — Niedrig (Kaum spürbar / Kosmetisch)</option>
+                        </select>
+                    </div>
+                    <div style="flex:1; min-width:165px;">
+                        <label for="mr-effort"><strong>Zeitaufwand (Optional)</strong></label>
+                        <select id="mr-effort">
+                            <option value="0">Nicht angegeben</option>
+                            <option value="1">1 — Sehr kurz</option>
+                            <option value="2">2 — Kurz</option>
+                            <option value="3">3 — Mittel</option>
+                            <option value="4">4 — Aufwändig</option>
+                            <option value="5">5 — Sehr aufwändig</option>
+                        </select>
+                    </div>
+                </div>
 
-                <label><strong>Beschreibung *</strong></label>
-                <textarea id="mr-desc" rows="4" placeholder="Sichtbares Problem..." oninput="updateModalReportNoteSlot()"></textarea>
+                <label for="mr-desc"><strong>Beschreibung *</strong></label>
+                <textarea id="mr-desc" rows="4" oninput="updateModalReportNoteSlot()"></textarea>
 
                 <!-- WACKELFREIER SLOT: ERSCHEINT ERST NACH EINGABE IM BESCHREIBUNGSFELD -->
                 <div id="mr-note-slot" class="tech-note-slot">
-                    <label><strong>Techniker-Notiz (Optional)</strong></label>
-                    <textarea id="mr-cause" rows="2" placeholder="z. B. Kabelbruch, Opto, Spule, Sicherung..."></textarea>
+                    <label for="mr-cause"><strong>Techniker-Notiz (Optional)</strong></label>
+                    <textarea id="mr-cause" rows="2"></textarea>
                 </div>
 
-                <label><strong id="mr-file-label">Foto vom Defekt (Optional)</strong></label><br>
+                <label for="mr-file"><strong id="mr-file-label">Foto vom Defekt (Optional)</strong></label><br>
                 <input type="file" id="mr-file" accept="image/*" style="margin-bottom: 14px; border: none; padding: 0;">
 
                 <button id="mr-save-btn" class="btn-green" style="width: 100%; padding: 13px;" onclick="saveReportModal()">Speichern &amp; Verifizieren</button>
@@ -267,10 +319,10 @@
                 <button class="btn-switch" onclick="closeResolveModal()">Abbrechen</button>
             </div>
             <div class="report-form">
-                <label><strong>Lösungsweg / Reparatur-Notiz (Optional)</strong></label>
-                <textarea id="res-text" rows="4" placeholder="Wie wurde das Problem behoben?"></textarea>
+                <label for="res-text"><strong>Lösungsweg / Reparatur-Notiz (Optional)</strong></label>
+                <textarea id="res-text" rows="4"></textarea>
 
-                <label><strong>Lösungs-Foto (Optional)</strong></label><br>
+                <label for="res-file"><strong>Lösungs-Foto (Optional)</strong></label><br>
                 <input type="file" id="res-file" accept="image/*" style="margin-bottom: 14px; border: none; padding: 0;">
 
                 <button id="res-save-btn" class="btn-green" style="width: 100%; padding: 13px;" onclick="confirmResolve()">Jetzt als behoben markieren</button>
@@ -287,7 +339,7 @@
             </div>
             <div class="report-form">
                 <div id="merge-preview" class="prev-score-banner"></div>
-                <label><strong>Ziel-Meldung auswählen</strong></label>
+                <label for="merge-target"><strong>Ziel-Meldung auswählen</strong></label>
                 <select id="merge-target" onchange="updateMergeMath()"></select>
                 <div id="merge-math" style="margin-bottom: 14px; padding: 9px 12px; border-radius: 5px; background: rgba(56,139,253,0.14); border: 1px solid var(--blue); color: #79c0ff; font-weight: bold; font-size: 13px;"></div>
                 <button id="merge-btn" class="btn-green" style="width: 100%; padding: 13px;" onclick="confirmMerge()">Jetzt zusammenführen</button>
@@ -316,7 +368,7 @@
     <datalist id="ie-makers-list">
         <option value="Williams"></option>
         <option value="Bally"></option>
-        <option value="Stern Pinball"></option>
+        <option value="Stern"></option>
         <option value="Jersey Jack Pinball"></option>
         <option value="Gottlieb"></option>
         <option value="Data East"></option>
@@ -355,6 +407,8 @@
         const SORT_OPTS = {
             offen: [
                 { v: 'prio-desc', l: 'Prio: Hoch → Niedrig' },
+                { v: 'effort-asc', l: 'Zeitaufwand: Kurz → Lang' },
+                { v: 'effort-desc', l: 'Zeitaufwand: Lang → Kurz' },
                 { v: 'merge-desc', l: 'Anzahl Meldungen ↓' },
                 { v: 'date-desc', l: 'Gemeldet: Neueste zuerst' },
                 { v: 'date-asc', l: 'Gemeldet: Älteste zuerst' }
@@ -385,7 +439,7 @@
 
         function setMakerForIndex(makerName) {
             try {
-                localStorage.setItem(PENDING_MAKER_KEY, JSON.stringify({ val: String(makerName || '').trim(), ts: Date.now() }));
+                localStorage.setItem(PENDING_MAKER_KEY, JSON.stringify({ val: normalizeMakerName(makerName), ts: Date.now() }));
             } catch (e) {}
         }
 
@@ -404,10 +458,10 @@
         }
 
         function makeMakerLink(value) {
-            const clean = String(value || '').trim();
+            const clean = normalizeMakerName(value);
             if (!clean || clean === '-') return escHtml(clean || '-');
             const jsArg = escJsArg(clean);
-            return `<a href="/" class="info-filter-link" title="Alle Flipper von ${escHtml(clean)} im Hersteller-Filter anzeigen" onmousedown="setMakerForIndex('${jsArg}')" onclick="setMakerForIndex('${jsArg}')">${escHtml(clean)}</a>`;
+            return `<a href="/" class="info-filter-link" title="Alle Flipper von ${escHtml(clean)} anzeigen" onmousedown="setMakerForIndex('${jsArg}')" onclick="setMakerForIndex('${jsArg}')">${escHtml(clean)}</a>`;
         }
 
         function makeYearTimelineLink(value) {
@@ -451,7 +505,7 @@
 
         function copyFlipperQrUrl() {
             if (!currentPinball) return;
-            const url = `${window.location.origin.toUpperCase()}/F/${currentPinball.id}`;
+            const url = getFlipperQrUrl(currentPinball.id);
             navigator.clipboard.writeText(url);
             showActionToast(`✓ Kurze QR-URL kopiert: ${url}`, 'success', 4000);
         }
@@ -474,6 +528,17 @@
 
         // --- INLINE-EDITIERMODUS ---
 
+        function onInlineRoomChange() {
+            const roomVal = Number(document.getElementById('ie-room').value || 0);
+            const slotEl = document.getElementById('ie-slot');
+            if (roomVal === 0) {
+                slotEl.value = '';
+                slotEl.disabled = true;
+            } else {
+                slotEl.disabled = false;
+            }
+        }
+
         function enterInlineEditMode() {
             if (!currentPinball || !hasPerm('manage_flippers')) return;
             isInlineEditMode = true;
@@ -487,6 +552,9 @@
             document.getElementById('ie-maker').value = currentPinball.maker === '-' ? '' : currentPinball.maker;
             document.getElementById('ie-designers').value = currentPinball.designer === 'Unbekannt' ? '' : currentPinball.designer;
             document.getElementById('ie-prod').value = currentPinball.prod === '-' ? '' : currentPinball.prod;
+            document.getElementById('ie-room').value = String(currentPinball.room || 0);
+            document.getElementById('ie-slot').value = (currentPinball.room > 0 && currentPinball.slot) ? String(currentPinball.slot) : '';
+            onInlineRoomChange();
             document.getElementById('ie-aktiv').checked = currentPinball.isAktiv;
             document.getElementById('ie-loaner').checked = currentPinball.isLoaner;
             document.getElementById('ie-manual-url').value = currentPinball.manual || '';
@@ -584,13 +652,20 @@
                 }
 
                 const hsLenRaw = parseInt(document.getElementById('ie-hs-len').value, 10);
+                const roomVal = Number(document.getElementById('ie-room').value || 0);
+                const slotRaw = parseInt(document.getElementById('ie-slot').value, 10);
+                const makerRaw = document.getElementById('ie-maker').value.trim();
+                const makerClean = makerRaw ? normalizeMakerName(makerRaw) : '';
+
                 const payload = {
                     name,
-                    abbreviation: document.getElementById('ie-short').value.trim().toUpperCase() || name.substring(0, 3).toUpperCase(),
+                    abbreviation: document.getElementById('ie-short').value.trim() || name.substring(0, 3),
                     'manufacture year': document.getElementById('ie-year').value.trim(),
-                    manufacturer: document.getElementById('ie-maker').value.trim(),
+                    manufacturer: makerClean,
                     production: document.getElementById('ie-prod').value.trim(),
                     designer_id: designerIds,
+                    room: roomVal,
+                    slot: (roomVal > 0 && !isNaN(slotRaw) && slotRaw > 0) ? slotRaw : null,
                     aktiv: document.getElementById('ie-aktiv').checked,
                     is_loaner: document.getElementById('ie-loaner').checked,
                     'georgs text': document.getElementById('ie-desc').value,
@@ -699,6 +774,7 @@
             const addHsBtn = document.getElementById('detail-add-score-btn');
             const inactBadge = document.getElementById('detail-inactive-badge');
             const loanerBadge = document.getElementById('detail-loaner-badge');
+            const locBadge = document.getElementById('detail-location-badge');
 
             document.getElementById('ie-save-btn').classList.toggle('hidden', !isInlineEditMode);
             document.getElementById('ie-cancel-btn').classList.toggle('hidden', !isInlineEditMode);
@@ -710,6 +786,7 @@
             if (isInlineEditMode) {
                 inactBadge.classList.add('hidden');
                 loanerBadge.classList.add('hidden');
+                locBadge.classList.add('hidden');
                 pwrBtn.style.display = 'none';
                 statusBtn.classList.add('hidden');
                 manualBtn.classList.add('hidden');
@@ -722,8 +799,17 @@
             }
 
             inactBadge.classList.toggle('hidden', currentPinball.isAktiv || canPwr);
-            // Leihgabe bleibt der Öffentlichkeit & User-Ansicht strikt vorenthalten (nur in Technik-Ansicht sichtbar)
             loanerBadge.classList.toggle('hidden', !(currentPinball.isLoaner && showTechView && hasAnyTechCenterAccess()));
+
+            if (showTechView && currentPinball.room > 0) {
+                const shelly = currentPinball.slot
+                    ? shellySlotsDB.find((s) => s.room === currentPinball.room && s.slot === currentPinball.slot)
+                    : null;
+                locBadge.innerText = `📍 ${getLocationLabel(currentPinball, false)}` + (shelly?.shellyHost ? ` • ⚡ ${shelly.shellyHost}` : '');
+                locBadge.classList.remove('hidden');
+            } else {
+                locBadge.classList.add('hidden');
+            }
 
             if (currentPinball.manualUrl) {
                 manualBtn.href = currentPinball.manualUrl;
@@ -798,7 +884,7 @@
             showActionToast(`✓ Status auf „${currentPinball.status}“ geändert!`, 'success');
         }
 
-        // --- USER DEFEKT MELDEN (TECHNIKER-NOTIZ ERST BEI EINGABE, OHNE LAYOUT-SPRUNG) ---
+        // --- USER DEFEKT MELDEN ---
 
         function updateUserReportNoteSlot() {
             const canSetPrio = hasPerm('auto_verify_reports') || hasPerm('manage_reports');
@@ -829,6 +915,8 @@
 
             const canSetPrio = hasPerm('auto_verify_reports') || hasPerm('manage_reports');
             document.getElementById('report-prio-wrap').classList.toggle('hidden', !canSetPrio);
+            document.getElementById('report-prio').value = '';
+            document.getElementById('report-effort').value = '0';
             updateUserReportNoteSlot();
 
             document.getElementById('view-detail').classList.add('hidden');
@@ -863,6 +951,12 @@
 
             const autoVerify = hasPerm('auto_verify_reports') || hasPerm('manage_reports');
             const prioVal = autoVerify ? parseInt(document.getElementById('report-prio').value, 10) : null;
+            if (autoVerify && ![1, 2, 3].includes(prioVal)) {
+                showActionToast('Bitte wähle eine Priorität (1–3) aus!', 'error');
+                document.getElementById('report-prio').focus();
+                return;
+            }
+            const effortVal = autoVerify ? (parseInt(document.getElementById('report-effort').value, 10) || 0) : 0;
             const causeVal = autoVerify ? document.getElementById('report-cause').value.trim() : '';
 
             isSubmittingDefect = true;
@@ -877,6 +971,7 @@
                     meldung: desc,
                     ursache: causeVal,
                     intensitaet: prioVal,
+                    zeitaufwand: effortVal,
                     status: 'offen',
                     email,
                     verifiziert: autoVerify,
@@ -895,6 +990,8 @@
                 document.getElementById('report-cause').value = '';
                 document.getElementById('report-email').value = '';
                 document.getElementById('report-file').value = '';
+                document.getElementById('report-prio').value = '';
+                document.getElementById('report-effort').value = '0';
                 updateUserReportNoteSlot();
                 setTimeout(() => {
                     st.style.display = 'none'; btn.disabled = false; btn.innerText = 'Defekt absenden';
@@ -1091,6 +1188,13 @@
                 if (sortVal === 'res-desc') return rB - rA;
                 if (sortVal === 'res-asc') return rA - rB;
                 if (sortVal === 'merge-desc') return (b.mergeCount - a.mergeCount) || (dB - dA);
+                if (sortVal === 'effort-asc') {
+                    const eA = a.zeitaufwand || 99, eB = b.zeitaufwand || 99;
+                    return (eA - eB) || (dB - dA);
+                }
+                if (sortVal === 'effort-desc') {
+                    return ((b.zeitaufwand || 0) - (a.zeitaufwand || 0)) || (dB - dA);
+                }
                 if (a.verifiziert !== b.verifiziert) return a.verifiziert ? 1 : -1;
                 if (a.prio !== b.prio) return a.prio - b.prio;
                 return dB - dA;
@@ -1108,16 +1212,17 @@
                 const pLabel = r.prio === 1 ? 'PRIO 1 — UNSPIELBAR' : (r.prio === 2 ? 'PRIO 2 — SPIELSPAß NEGATIV' : (r.prio === 3 ? 'PRIO 3 — KAUM SPÜRBAR' : 'PRIO OFFEN'));
                 const safeF1 = escJsArg(r.foto_url || ''), safeF2 = escJsArg(r.loesung_foto_url || '');
                 const inTodo = isReportInTodo(r.id);
+                const effortHtml = r.zeitaufwand >= 1 ? `<span class="badge-effort effort-${r.zeitaufwand}">${getEffortLabel(r.zeitaufwand)}</span>` : '';
 
                 const photoBtns = [];
                 if (r.foto_url) photoBtns.push(`<button id="b-def-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('p-def-${r.id}','b-def-${r.id}','${safeF1}','Defekt-Foto','Ausblenden','Foto der Meldung')">Defekt-Foto</button>`);
                 if (r.loesung_foto_url) photoBtns.push(`<button id="b-sol-${r.id}" class="btn-switch" style="border-color:var(--green);color:#7ee787;" onclick="togglePrivatePhoto('p-sol-${r.id}','b-sol-${r.id}','${safeF2}','Lösungs-Foto','Ausblenden','Foto der Lösung')">Lösungs-Foto</button>`);
 
                 let acts = '';
+                if (r.status === 'offen' && isLoggedIn) {
+                    acts += `<button class="btn-switch btn-todo-toggle ${inTodo ? 'todo-active' : ''}" onclick="handleToggleTodo(${r.id})" title="Auf deine persönliche To-Do-Liste setzen">${inTodo ? '📌 Meine To-Do ✓' : '📌 To-Do'}</button>`;
+                }
                 if (canManageRep) {
-                    if (r.status === 'offen') {
-                        acts += `<button class="btn-switch btn-todo-toggle ${inTodo ? 'todo-active' : ''}" onclick="handleToggleTodo(${r.id})" title="Auf die Technik-To-Do-Liste setzen">${inTodo ? '📌 Auf To-Do ✓' : '📌 To-Do'}</button>`;
-                    }
                     acts += r.verifiziert
                         ? `<button class="btn-switch" onclick="openReportModal(${r.id})">Bearbeiten</button>`
                         : `<button class="btn-green" onclick="openReportModal(${r.id})">Verifizieren &amp; Prio</button>`;
@@ -1134,6 +1239,7 @@
                         <div class="report-header-bar">
                             <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                                 <span class="badge-prio badge-prio-${r.prio}">${pLabel}</span>
+                                ${effortHtml}
                                 ${r.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
                                 ${inTodo && r.status === 'offen' ? '<a href="/technik/todo" class="perm-tag-pill" style="border-color:#ec4899; color:#f9a8d4; text-decoration:none;">📌 To-Do</a>' : ''}
                                 ${r.createdByName ? `<span class="perm-tag-pill" style="color:var(--gold-l);">👤 ${escHtml(r.createdByName)}</span>` : ''}
@@ -1168,7 +1274,7 @@
             }
         }
 
-        // --- MODALS (INKL. WACKELFREIER TECHNIKER-NOTIZ & DUPLIKAT-VORSCHLÄGEN) ---
+        // --- MODALS (PRIO PFLICHT OHNE VORAUSWAHL, ZEITAUFWAND 0..5, DUPLIKATE) ---
 
         function updateModalReportNoteSlot() {
             const slot = document.getElementById('mr-note-slot');
@@ -1241,7 +1347,8 @@
             document.getElementById('mr-file').value = '';
             if (id === null) {
                 document.getElementById('mr-title').innerText = `Neue Meldung (${currentPinball.name})`;
-                document.getElementById('mr-prio').value = '2';
+                document.getElementById('mr-prio').value = '';
+                document.getElementById('mr-effort').value = '0';
                 document.getElementById('mr-desc').value = '';
                 document.getElementById('mr-cause').value = '';
                 document.getElementById('mr-save-btn').innerText = 'Verifiziert eintragen';
@@ -1250,7 +1357,9 @@
                 const r = reportsDB.find((x) => x.id === id);
                 if (!r) return;
                 document.getElementById('mr-title').innerText = r.verifiziert ? 'Meldung bearbeiten' : 'Verifizieren & Prio setzen';
-                document.getElementById('mr-prio').value = (r.prio >= 1 && r.prio <= 3) ? String(r.prio) : '2';
+                // Beim Verifizieren bewusst KEINE vorausgewaehlte Prioritaet
+                document.getElementById('mr-prio').value = (r.verifiziert && r.prio >= 1 && r.prio <= 3) ? String(r.prio) : '';
+                document.getElementById('mr-effort').value = String(r.zeitaufwand || 0);
                 document.getElementById('mr-desc').value = r.text;
                 document.getElementById('mr-cause').value = r.ursache || '';
                 document.getElementById('mr-save-btn').innerText = r.verifiziert ? 'Änderungen speichern' : 'Verifizieren & Speichern';
@@ -1263,9 +1372,16 @@
 
         async function saveReportModal() {
             const prio = parseInt(document.getElementById('mr-prio').value, 10);
+            const effort = parseInt(document.getElementById('mr-effort').value, 10) || 0;
             const desc = document.getElementById('mr-desc').value.trim();
             const cause = document.getElementById('mr-cause').value.trim();
             const file = document.getElementById('mr-file').files[0];
+
+            if (![1, 2, 3].includes(prio)) {
+                showActionToast('Bitte zuerst eine Priorität (1–3) auswählen!', 'error');
+                document.getElementById('mr-prio').focus();
+                return;
+            }
             if (!desc) { showActionToast('Bitte Beschreibung eingeben!', 'error'); return; }
 
             const btn = document.getElementById('mr-save-btn');
@@ -1275,19 +1391,18 @@
                 if (editRepId === null) {
                     const { error } = await db.from('reports').insert([{
                         flipper_id: currentPinball.id, meldung: desc, ursache: cause, intensitaet: prio,
-                        status: 'offen', verifiziert: true, email: '', foto_url: foto || '', merge_count: 1
+                        zeitaufwand: effort, status: 'offen', verifiziert: true, email: '', foto_url: foto || '', merge_count: 1
                     }]);
                     if (error) throw error;
                 } else {
                     const ex = reportsDB.find((x) => x.id === editRepId);
-                    const payload = { intensitaet: prio, meldung: desc, ursache: cause, verifiziert: true };
+                    const payload = { intensitaet: prio, zeitaufwand: effort, meldung: desc, ursache: cause, verifiziert: true };
                     if (foto !== null) {
                         if (ex?.foto_url) await deleteMediaFile(ex.foto_url, 'reports');
                         payload.foto_url = foto;
                     }
                     const { error } = await db.from('reports').update(payload).eq('id', editRepId);
                     if (error) throw error;
-                    await markFeedItemSeen('report', editRepId);
                 }
                 closeReportModal();
                 showActionToast('✓ Meldung gespeichert!', 'success');
@@ -1318,7 +1433,6 @@
                 if (foto) payload.loesung_foto_url = foto;
                 const { error } = await db.from('reports').update(payload).eq('id', resolveRepId);
                 if (error) throw error;
-                await markFeedItemSeen('report', resolveRepId);
                 closeResolveModal();
                 showActionToast('✓ Als behoben archiviert!', 'success');
                 await reloadMachine();
@@ -1423,7 +1537,6 @@
                 const { error } = await db.from('highscore').update({ verifiziert: true, beweisfoto: '' }).eq('id', h.id);
                 if (error) throw error;
                 await removeOldLowerPlayerScores(h.pinballId, h.initials, h.id, h.score);
-                await markFeedItemSeen('highscore', h.id);
                 closeVerifyHsModal();
                 showActionToast('✓ Highscore verifiziert & Beweisfoto gelöscht!', 'success');
                 await reloadMachine();

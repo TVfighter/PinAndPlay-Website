@@ -14,66 +14,60 @@
         <div class="detail-header">
             <div class="detail-header-left">
                 <button type="button" class="btn-back" onclick="cancelLogin()" title="Zurück">←</button>
-                <h2 style="margin: 0;">Login &amp; Tages-Check-In</h2>
+                <h2 style="margin: 0;">Check-In &amp; Login</h2>
             </div>
         </div>
 
         <div id="ci-info-banner" class="prev-score-banner hidden" style="border-left-color: var(--gold);"></div>
         <div id="ci-closed-note" class="closed-notice-banner hidden"></div>
 
-        <!-- 3 AUSWAHL-TABS -->
+        <!-- 2 TABS: ZUERST TAGES-CHECK-IN (QR + CODE ZUSAMMEN), DANACH ACCOUNT-LOGIN -->
         <div class="checkin-tabs">
+            <button id="ctab-checkin" class="checkin-tab-btn" onclick="switchLoginTab('checkin')">📷 Tages-Check-In</button>
             <button id="ctab-login" class="checkin-tab-btn" onclick="switchLoginTab('login')">🔑 Account Login</button>
-            <button id="ctab-code" class="checkin-tab-btn" onclick="switchLoginTab('code')">⌨️ Tages-Code</button>
-            <button id="ctab-scan" class="checkin-tab-btn" onclick="switchLoginTab('scan')">📷 QR scannen</button>
         </div>
 
-        <!-- TAB 1: ACCOUNT LOGIN (BENUTZERNAME ODER E-MAIL) -->
+        <!-- TAB 1: QR-CODE SCANNEN & TAGES-CODE EINTIPPEN AUF EINER SEITE -->
+        <div id="csec-checkin" class="hidden">
+            <div style="text-align:center; margin-bottom: 18px;">
+                <p style="font-size:14px; color:var(--muted); margin-top:0;">
+                    Scanne den Tages-QR-Code vor Ort mit der Kamera oder tippe den 7-stelligen Code unten ein.
+                </p>
+                <div class="qr-scanner-viewport">
+                    <video id="qr-video" playsinline autoplay muted></video>
+                    <div class="qr-scanner-frame"></div>
+                </div>
+                <canvas id="qr-canvas" class="hidden"></canvas>
+                <div id="qr-scan-status" style="font-size:13px; color:var(--gold-l); font-weight:bold; margin-bottom:10px;">
+                    Starte Kamera...
+                </div>
+                <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+                    <button type="button" class="btn-switch" onclick="startQrScanner()">↻ Kamera neu starten</button>
+                    <label class="btn-yellow" style="cursor:pointer; display:inline-flex; align-items:center;">
+                        📸 Foto vom QR-Code
+                        <input type="file" id="qr-photo-fallback" accept="image/*" capture="environment" class="hidden" onchange="decodeQrFromPhoto(this)">
+                    </label>
+                </div>
+            </div>
+
+            <div class="report-form" style="border-top: 1px solid var(--border); padding-top: 16px;">
+                <label for="ci-manual-code"><strong>Tages-Code manuell eingeben</strong></label>
+                <input type="text" id="ci-manual-code" class="code-entry-input" maxlength="16" autocomplete="off"
+                    oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')"
+                    onkeydown="if(event.key==='Enter') submitManualCode()">
+                <button id="ci-manual-btn" class="btn-green" style="width:100%; padding:14px;" onclick="submitManualCode()">Einchecken</button>
+                <p id="ci-manual-err" style="color:#ff7b72; font-weight:bold; text-align:center; display:none; margin-top:12px;"></p>
+            </div>
+        </div>
+
+        <!-- TAB 2: ACCOUNT LOGIN (BENUTZERNAME ODER E-MAIL) -->
         <div id="csec-login" class="report-form hidden">
-            <p style="font-size:14px; color:var(--muted); margin-top:0;">
-                Melde dich mit deinem <strong>Benutzernamen</strong> (oder deiner E-Mail) an. Mit Account ist kein Tages-QR-Code nötig.
-            </p>
-            <label><strong>Benutzername (oder E-Mail)</strong></label>
-            <input type="text" id="ci-login-user" placeholder="z. B. valentin" autocomplete="username" autocapitalize="none" spellcheck="false">
-            <label><strong>Passwort</strong></label>
+            <label for="ci-login-user"><strong>Benutzername oder E-Mail</strong></label>
+            <input type="text" id="ci-login-user" autocomplete="username" autocapitalize="none" spellcheck="false">
+            <label for="ci-login-pwd"><strong>Passwort</strong></label>
             <input type="password" id="ci-login-pwd" autocomplete="current-password" onkeydown="if(event.key==='Enter') submitAccountLogin()">
             <button id="ci-login-btn" class="btn-green" style="width:100%; padding:14px;" onclick="submitAccountLogin()">Einloggen</button>
             <p id="ci-login-err" style="color:#ff7b72; font-weight:bold; text-align:center; display:none; margin-top:12px;"></p>
-        </div>
-
-        <!-- TAB 2: TAGES-CODE MANUELL EINTIPPEN -->
-        <div id="csec-code" class="report-form hidden">
-            <p style="font-size:14px; color:var(--muted); margin-top:0; line-height:1.5;">
-                Gib den aktuellen <strong>7-stelligen Tages-Code</strong> ein (steht direkt neben dem QR-Code vor Ort).
-            </p>
-            <label><strong>Tages-Code</strong></label>
-            <input type="text" id="ci-manual-code" class="code-entry-input" maxlength="16" placeholder="S9INSS3" autocomplete="off"
-                oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, '')"
-                onkeydown="if(event.key==='Enter') submitManualCode()">
-            <button id="ci-manual-btn" class="btn-green" style="width:100%; padding:14px;" onclick="submitManualCode()">Einchecken</button>
-            <p id="ci-manual-err" style="color:#ff7b72; font-weight:bold; text-align:center; display:none; margin-top:12px;"></p>
-        </div>
-
-        <!-- TAB 3: VERBESSERTER QR-SCANNER + FOTO-FALLBACK -->
-        <div id="csec-scan" class="hidden" style="text-align:center;">
-            <p style="font-size:14px; color:var(--muted); margin-top:0;">
-                Halte deine Kamera ruhig und mit ca. 20–40 cm Abstand auf den Tages-QR-Code.
-            </p>
-            <div class="qr-scanner-viewport">
-                <video id="qr-video" playsinline autoplay muted></video>
-                <div class="qr-scanner-frame"></div>
-            </div>
-            <canvas id="qr-canvas" class="hidden"></canvas>
-            <div id="qr-scan-status" style="font-size:13px; color:var(--gold-l); font-weight:bold; margin-bottom:12px;">
-                Starte Kamera...
-            </div>
-            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
-                <button type="button" class="btn-switch" onclick="startQrScanner()">↻ Kamera neu starten</button>
-                <label class="btn-yellow" style="cursor:pointer; display:inline-flex; align-items:center;">
-                    📸 Foto vom QR-Code
-                    <input type="file" id="qr-photo-fallback" accept="image/*" capture="environment" class="hidden" onchange="decodeQrFromPhoto(this)">
-                </label>
-            </div>
         </div>
     </div>
 
@@ -81,7 +75,7 @@
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script src="/app.js"></script>
     <script>
-        let currentTab = 'login';
+        let currentTab = 'checkin';
         let mediaStream = null;
         let scanInterval = null;
         let isValidatingCode = false;
@@ -131,21 +125,23 @@
 
         function switchLoginTab(tab) {
             currentTab = tab;
-            ['login', 'code', 'scan'].forEach((k) => {
+            ['checkin', 'login'].forEach((k) => {
                 document.getElementById(`ctab-${k}`).classList.toggle('active', k === tab);
                 document.getElementById(`csec-${k}`).classList.toggle('hidden', k !== tab);
             });
-            if (tab === 'scan') startQrScanner();
-            else stopQrScanner();
-
-            if (tab === 'login') document.getElementById('ci-login-user')?.focus();
-            if (tab === 'code') document.getElementById('ci-manual-code')?.focus();
+            if (tab === 'checkin') {
+                startQrScanner();
+            } else {
+                stopQrScanner();
+                document.getElementById('ci-login-user')?.focus();
+            }
         }
 
         function extractCodeFromQrText(raw) {
             const text = String(raw || '').trim();
             if (!text) return '';
-            const shortMatch = text.match(/\/(?:c|checkin)\/([A-Za-z0-9]+)/i);
+            // Erkennt I.PINANDPLAY.DE/L/CODE, https://.../L/CODE, /C/CODE und /checkin/CODE
+            const shortMatch = text.match(/\/(?:l|c|checkin)\/([A-Za-z0-9]+)/i);
             if (shortMatch && shortMatch[1]) return shortMatch[1].toUpperCase();
             const queryMatch = text.match(/[?&]token=([A-Za-z0-9]+)/i);
             if (queryMatch && queryMatch[1]) return queryMatch[1].toUpperCase();
@@ -205,7 +201,7 @@
                     errEl.innerText = err.message;
                     errEl.style.display = 'block';
                 } else {
-                    scanStatus.innerText = '⚠️ ' + err.message + ' — bitte richtigen Tages-QR-Code scannen.';
+                    scanStatus.innerText = '⚠️ ' + err.message + ' — bitte aktuellen Tages-QR-Code scannen.';
                 }
             }
         }
@@ -246,12 +242,12 @@
             const video = document.getElementById('qr-video');
 
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                status.innerText = 'Live-Kamera nicht verfügbar — nutze „Foto vom QR-Code“ oder „Tages-Code“.';
+                status.innerText = 'Live-Kamera nicht verfügbar — nutze „Foto vom QR-Code“ oder tippe den Code unten ein.';
                 return;
             }
 
             try {
-                status.innerText = 'Öffne Rückkamera...';
+                status.innerText = 'Öffne Kamera...';
                 mediaStream = await navigator.mediaDevices.getUserMedia({
                     video: {
                         facingMode: { ideal: 'environment' },
@@ -261,7 +257,6 @@
                     audio: false
                 });
 
-                // Kontinuierlichen Autofokus anfordern, falls die Kamera ihn unterstützt
                 const track = mediaStream.getVideoTracks()[0];
                 if (track && typeof track.applyConstraints === 'function') {
                     track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
@@ -280,7 +275,7 @@
                 let scanStep = 0;
 
                 scanInterval = setInterval(async () => {
-                    if (!mediaStream || currentTab !== 'scan' || isValidatingCode) return;
+                    if (!mediaStream || currentTab !== 'checkin' || isValidatingCode) return;
                     if (video.readyState < 2 || !video.videoWidth) return;
 
                     let foundRaw = '';
@@ -290,7 +285,6 @@
                             if (codes && codes.length > 0) foundRaw = codes[0].rawValue || '';
                         }
                         if (!foundRaw) {
-                            // Abwechseln zwischen zentralem Ausschnitt (schnell & scharf) und Vollbild
                             const useCenter = (scanStep % 3) !== 2;
                             scanStep++;
                             foundRaw = tryDecodeCanvas(canvas, ctx, video, video.videoWidth, video.videoHeight, useCenter);
@@ -302,7 +296,7 @@
                     } catch (e) {}
                 }, 130);
             } catch (err) {
-                status.innerText = 'Kamera-Zugriff verweigert oder nicht verfügbar. Nutze „Foto vom QR-Code“ oder „Tages-Code“.';
+                status.innerText = 'Kamera nicht verfügbar — nutze „Foto vom QR-Code“ oder gib den Code unten ein.';
             }
         }
 
@@ -325,7 +319,7 @@
                 if (found && extractCodeFromQrText(found)) {
                     await verifyAndCompleteToken(found, 'scan');
                 } else {
-                    status.innerText = '⚠️ Kein QR-Code im Foto erkannt — bitte näher fotografieren oder Code manuell eintippen.';
+                    status.innerText = '⚠️ Kein QR-Code im Foto erkannt — bitte näher fotografieren oder Code unten eintippen.';
                 }
             };
             img.onerror = () => {
@@ -394,27 +388,23 @@
             safeBackTarget = computeSafeBackTarget();
 
             const pending = getPendingAction();
-            const isCheckinPath = window.location.pathname.replace(/\/$/, '').toLowerCase() === '/checkin';
 
             if (pending && pending.label) {
                 const banner = document.getElementById('ci-info-banner');
-                banner.innerHTML = `<strong>Hinweis:</strong> ${escHtml(pending.label)} — nach dem Login oder Check-In kehrst du automatisch zurück.`;
+                banner.innerHTML = `<strong>Hinweis:</strong> ${escHtml(pending.label)} — nach dem Check-In oder Login kehrst du automatisch zurück.`;
                 banner.classList.remove('hidden');
             }
 
             if (pending?.requireAccount) {
                 const note = document.getElementById('ci-closed-note');
-                note.innerHTML = '<span>🔒 Für diesen Bereich ist ein <strong>Account-Login</strong> erforderlich (ein Tages-Code reicht hier nicht aus).</span>';
+                note.innerHTML = '<span>🔒 Für diesen Bereich ist ein <strong>Account-Login</strong> erforderlich.</span>';
                 note.classList.remove('hidden');
                 switchLoginTab('login');
                 return;
             }
 
-            if (isCheckinPath && !hasValidDailyToken) {
-                switchLoginTab('code');
-            } else {
-                switchLoginTab('login');
-            }
+            // Standardmaessig startet der gemeinsame Tages-Check-In Tab (QR + Code) zuerst
+            switchLoginTab('checkin');
         });
     </script>
 </body>

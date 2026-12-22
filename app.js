@@ -4,10 +4,17 @@ const POST_LOGIN_REDIRECT_KEY = 'pinplay_post_login_redirect';
 const NAV_ORIGIN_KEY = 'pinplay_nav_origin';
 const PENDING_ACTION_KEY = 'pinplay_pending_action';
 const JUST_CHECKED_IN_KEY = 'pinplay_just_checked_in';
-const CACHE_KEY_STATE = 'pinplay_state_cache_v14';
+const CACHE_KEY_STATE = 'pinplay_state_cache_v15';
 const CACHE_TTL_MS = 15 * 1000;
 const LIVE_SYNC_INTERVAL_MS = 15 * 1000;
 const ROOT_ACCOUNT_EMAIL = 'technik@pinandplay.de';
+
+const ROOM_NAMES = {
+    0: 'Nicht zugewiesen',
+    1: 'Gameroom 1',
+    2: 'Gameroom 2',
+    3: 'Werkstatt'
+};
 
 // Tab-Icon (Favicon) automatisch auf jeder Seite einbinden
 (function ensureFavicon() {
@@ -26,9 +33,9 @@ const ROOT_ACCOUNT_EMAIL = 'technik@pinandplay.de';
     }
 })();
 
-// Check-In-Token sofort aus /C/<CODE>, /checkin/<CODE> oder Alt-URL (?token=...) übernehmen
+// Check-In-Token sofort aus /L/<CODE>, /C/<CODE>, /checkin/<CODE> oder Alt-URL (?token=...) übernehmen
 (function extractDailyToken() {
-    const pathMatch = window.location.pathname.match(/^\/(?:c|checkin)\/([^/]+)\/?$/i);
+    const pathMatch = window.location.pathname.match(/^\/(?:l|c|checkin)\/([^/]+)\/?$/i);
     if (pathMatch && pathMatch[1]) {
         localStorage.setItem(DAILY_TOKEN_KEY, decodeURIComponent(pathMatch[1]).trim().toUpperCase());
         sessionStorage.setItem(JUST_CHECKED_IN_KEY, '1');
@@ -44,7 +51,6 @@ const ROOT_ACCOUNT_EMAIL = 'technik@pinandplay.de';
     }
 })();
 
-// Zurück-Navigation einmalig vor dem Zurücksetzen des Flags erfassen
 const wasBackNavigation = (function detectBackNav() {
     const nav = performance.getEntriesByType && performance.getEntriesByType('navigation');
     const browserBack = !!(nav && nav.length > 0 && nav[0].type === 'back_forward');
@@ -65,7 +71,8 @@ const db = window.supabase.createClient(supabaseUrl, supabaseKey, supabaseOption
 let pinballs = [];
 let designersDB = [];
 let reportsDB = [];
-let reportTodosDB = [];
+let userTodosDB = [];
+let shellySlotsDB = [];
 let highscoresDB = [];
 let feedbackDB = [];
 let playerTagsDB = [];
@@ -75,7 +82,6 @@ let partsCatalogDB = [];
 let partsTagsDB = [];
 let accountsDB = [];
 let rolesDB = [];
-let seenItemsSet = new Set();
 let publicTournamentsDB = [];
 let currentUserAccount = null;
 let isLoggedIn = false;
@@ -85,7 +91,7 @@ let currentPageUpdateCallback = null;
 let liveSyncTimer = null;
 let isRestoringScroll = true;
 
-// --- HILFSFUNKTIONEN FÜR FORMATIERUNG & ROUTING ---
+// --- HILFSFUNKTIONEN FÜR FORMATIERUNG, QR-URLS & STANDORTE ---
 
 function escHtml(s) {
     return String(s || '')
@@ -110,13 +116,44 @@ function getFlipperUrl(id, techView = false) {
     return techView ? `/F/${id}/technik` : `/F/${id}`;
 }
 
-function getPartQrUrl(id) {
-    return `${window.location.origin.toUpperCase()}/T/${id}`;
-}
-
+// Kompakte QR-URLs bewusst OHNE https:// (leichter scanbar & direkt abtippbar)
 function getCompactCheckinUrl(token) {
     const clean = String(token || '').trim().toUpperCase();
-    return `${window.location.origin.toUpperCase()}/C/${clean}`;
+    return `${window.location.host.toUpperCase()}/L/${clean}`;
+}
+
+function getPartQrUrl(id) {
+    return `${window.location.host.toUpperCase()}/T/${id}`;
+}
+
+function getFlipperQrUrl(id) {
+    return `${window.location.host.toUpperCase()}/F/${id}`;
+}
+
+function normalizeMakerName(raw) {
+    const m = String(raw || '').trim();
+    if (!m) return '-';
+    if (/^stern\b/i.test(m)) return 'Stern';
+    return m;
+}
+
+function getRoomLabel(room) {
+    return ROOM_NAMES[Number(room || 0)] || 'Nicht zugewiesen';
+}
+
+function getLocationLabel(pin, compact = false) {
+    if (!pin) return '';
+    const r = Number(pin.room || 0);
+    if (r === 0) return compact ? '' : 'Nicht zugewiesen';
+    const name = getRoomLabel(r);
+    if (pin.slot) return compact ? `R${r} • #${pin.slot}` : `${name} • Platz ${pin.slot}`;
+    return compact ? `R${r}` : name;
+}
+
+function getEffortLabel(val) {
+    const n = Number(val || 0);
+    if (!n || n < 1 || n > 5) return '';
+    return `⏱ Aufwand ${n}/5`;
 }
 
 function getFlipperImageUrl(rawValue) {
@@ -269,7 +306,63 @@ function getDefaultTechUrl() {
     return '/technik/logs';
 }
 
-// --- LOGIN / CHECK-IN WEITERLEITUNG (OHNE AUTOMATISCHE AKTION NACH LOGIN) ---
+// --- BERECHTIGUNGSBASIERTER SERVICE-WORKER SYNC ---
+
+function getAllowedPagesForCurrentUser() {
+    const urls = ['/', '/highscores', '/login', '/timeline'];
+    const hasPublicTourney = publicTournamentsDB.some((t) => (t.status === 'active' || t.status === 'published') && !t.is_test);
+    if (hasPublicTourney || hasPerm('manage_tournaments')) urls.push('/turnier');
+
+    if (isLoggedIn) {
+        urls.push('/konto');
+        if (hasPerm('power_off') || hasPerm('manage_flippers') || hasPerm('view_reports') || hasPerm('verify_highscores')) {
+            urls.push('/technik');
+        }
+        if (hasPerm('view_reports') || hasPerm('verify_highscores')) {
+            urls.push('/technik/eingang');
+        }
+        if (hasPerm('view_reports')) {
+            urls.push('/technik/defekte', '/technik/archiv');
+        }
+        if (hasAnyTechCenterAccess()) {
+            urls.push('/technik/todo');
+        }
+        if (hasPerm('verify_highscores')) {
+            urls.push('/technik/highscores');
+        }
+        if (hasPerm('view_feedback')) {
+            urls.push('/technik/feedback');
+        }
+        if (hasPerm('view_logs')) {
+            urls.push('/technik/logs');
+        }
+        if (hasPerm('request_parts') || hasPerm('manage_parts') || hasPerm('view_reports')) {
+            urls.push('/lager');
+        }
+        if (hasPerm('manage_qr')) {
+            urls.push('/qr');
+        }
+        if (hasPerm('manage_accounts')) {
+            urls.push('/accounts');
+        }
+    }
+    return urls;
+}
+
+function syncAllowedPagesWithSw() {
+    if (!('serviceWorker' in navigator)) return;
+    const urls = getAllowedPagesForCurrentUser();
+    const send = (target) => {
+        if (target) target.postMessage({ type: 'SYNC_ALLOWED_PAGES', urls });
+    };
+    if (navigator.serviceWorker.controller) {
+        send(navigator.serviceWorker.controller);
+    } else {
+        navigator.serviceWorker.ready.then((reg) => send(reg.active)).catch(() => {});
+    }
+}
+
+// --- LOGIN / CHECK-IN WEITERLEITUNG ---
 
 function setPendingAction(actionObj) {
     try { sessionStorage.setItem(PENDING_ACTION_KEY, JSON.stringify(actionObj)); } catch (e) {}
@@ -305,7 +398,6 @@ function redirectToLogin(pendingAction = null) {
     window.location.href = '/login';
 }
 
-// Kompatibilitäts-Alias
 function redirectToCheckin(pendingAction = null) {
     redirectToLogin(pendingAction);
 }
@@ -326,7 +418,7 @@ function ensureWritePermission(pendingAction = null) {
         type: 'navigate',
         returnUrl: window.location.pathname,
         backUrl: window.location.pathname,
-        label: 'Bitte einloggen oder Tages-Code eingeben'
+        label: 'Bitte einchecken oder einloggen'
     });
     return false;
 }
@@ -370,70 +462,32 @@ async function handlePostCheckinFlow() {
     }
 }
 
-// --- EIGENE EINTRÄGE, GESEHEN-TRACKING & DUPLIKAT-ERKENNUNG ---
+// --- EIGENE EINTRÄGE, UNVERIFIZIERTE NEUIGKEITEN & DUPLIKAT-ERKENNUNG ---
 
 function isCreatedByMe(createdByUserId) {
     return !!(isLoggedIn && currentUserAccount && createdByUserId && createdByUserId === currentUserAccount.user_id);
 }
 
-function isFeedItemSeen(itemType, itemId, createdAtIso) {
-    if (!isLoggedIn || !currentUserAccount) return true;
-    const cutoffMs = new Date(currentUserAccount.feed_seen_cutoff || 0).getTime() || 0;
-    const itemMs = new Date(createdAtIso || 0).getTime() || 0;
-    if (itemMs <= cutoffMs) return true;
-    return seenItemsSet.has(`${itemType}:${itemId}`);
-}
-
-async function markFeedItemSeen(itemType, itemId) {
-    if (!isLoggedIn || !currentUserAccount) return;
-    const key = `${itemType}:${itemId}`;
-    seenItemsSet.add(key);
-    saveStateToCache();
-    renderSharedHeader();
-    try {
-        await db.from('user_seen_items').upsert(
-            [{ user_id: currentUserAccount.user_id, item_type: itemType, item_id: Number(itemId) }],
-            { onConflict: 'user_id,item_type,item_id' }
-        );
-    } catch (e) {}
-}
-
-async function markAllFeedSeen() {
-    if (!isLoggedIn || !currentUserAccount) return;
-    const { error } = await db.rpc('mark_all_feed_seen');
-    if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
-    currentUserAccount.feed_seen_cutoff = new Date().toISOString();
-    seenItemsSet.clear();
-    saveStateToCache();
-    renderSharedHeader();
-    showActionToast('✓ Alle Neuigkeiten als gesehen markiert.', 'success');
-}
-
+// Neuigkeiten zählt ab sofort ausschließlich unverifizierte Defekte und unverifizierte Highscores
 function getUnseenNewsCount() {
     if (!isLoggedIn || !currentUserAccount) return 0;
     let count = 0;
     if (hasPerm('view_reports')) {
         count += reportsDB.filter((r) =>
-            !isCreatedByMe(r.createdByUserId)
-            && ((r.status === 'offen' && !r.verifiziert) || (r.verifiziert && !isFeedItemSeen('report', r.id, r.date)))
+            !isCreatedByMe(r.createdByUserId) && r.status === 'offen' && !r.verifiziert
         ).length;
     }
     if (hasPerm('verify_highscores')) {
         count += highscoresDB.filter((h) =>
-            !isCreatedByMe(h.createdByUserId)
-            && (!h.verifiziert || !isFeedItemSeen('highscore', h.id, h.date))
-        ).length;
-    }
-    if (hasPerm('view_feedback')) {
-        count += feedbackDB.filter((f) =>
-            !isCreatedByMe(f.createdByUserId)
-            && !isFeedItemSeen('feedback', f.id, f.date)
+            !isCreatedByMe(h.createdByUserId) && !h.verifiziert
         ).length;
     }
     return count;
 }
 
-// Ähnliche offene Defekte am selben Flipper für Duplikat-Vorschläge beim Verifizieren
+// Kompatibilitäts-Noop für ältere Aufrufe
+async function markFeedItemSeen() {}
+
 function findSimilarOpenReports(pinballId, rawText, excludeReportId = null) {
     const stopwords = new Set([
         'der', 'die', 'das', 'ein', 'eine', 'einen', 'einem', 'einer', 'und', 'oder', 'aber',
@@ -476,45 +530,52 @@ function findSimilarOpenReports(pinballId, rawText, excludeReportId = null) {
     });
 }
 
-// --- DEFEKT TO-DO-LISTE ---
+// --- INDIVIDUELLE TO-DO-LISTE PRO ACCOUNT (DEFEKTE + CUSTOM TO-DOS) ---
 
 function isReportInTodo(reportId) {
-    return reportTodosDB.some((t) => t.reportId === Number(reportId));
+    return userTodosDB.some((t) => t.reportId === Number(reportId));
 }
 
 function getActiveTodoCount() {
     const openIds = new Set(reportsDB.filter((r) => r.status === 'offen').map((r) => r.id));
-    return reportTodosDB.filter((t) => openIds.has(t.reportId)).length;
+    return userTodosDB.filter((t) => !t.reportId || openIds.has(t.reportId)).length;
 }
 
 async function toggleReportTodo(reportId) {
-    if (!hasPerm('manage_reports')) return false;
+    if (!isLoggedIn || !currentUserAccount) return false;
     const id = Number(reportId);
-    const exists = isReportInTodo(id);
+    const existing = userTodosDB.find((t) => t.reportId === id);
 
-    if (exists) {
-        const { error } = await db.from('report_todos').delete().eq('report_id', id);
+    if (existing) {
+        const { error } = await db.from('user_todos').delete().eq('id', existing.id);
         if (error) { showActionToast('Fehler: ' + error.message, 'error'); return false; }
-        reportTodosDB = reportTodosDB.filter((t) => t.reportId !== id);
+        userTodosDB = userTodosDB.filter((t) => t.id !== existing.id);
         saveStateToCache();
-        showActionToast('Aus der To-Do-Liste entfernt.', 'info');
+        showActionToast('Aus deiner To-Do-Liste entfernt.', 'info');
         return true;
     }
 
-    const nextOrder = reportTodosDB.length > 0
-        ? Math.max(...reportTodosDB.map((t) => t.sortOrder)) + 1
+    const nextOrder = userTodosDB.length > 0
+        ? Math.max(...userTodosDB.map((t) => t.sortOrder)) + 1
         : 1;
-    const adderName = currentUserAccount?.display_name || currentUserAccount?.username || 'Techniker';
-    const { error } = await db.from('report_todos').insert([{
+    const { data, error } = await db.from('user_todos').insert([{
+        user_id: currentUserAccount.user_id,
         report_id: id,
-        sort_order: nextOrder,
-        added_by: currentUserAccount?.user_id || null,
-        added_by_name: adderName
-    }]);
+        sort_order: nextOrder
+    }]).select().single();
     if (error) { showActionToast('Fehler: ' + error.message, 'error'); return false; }
-    reportTodosDB.push({ reportId: id, sortOrder: nextOrder, addedByName: adderName, date: new Date().toISOString() });
+
+    userTodosDB.push({
+        id: Number(data.id),
+        userId: data.user_id,
+        reportId: id,
+        customTitle: '',
+        customNotes: '',
+        sortOrder: nextOrder,
+        date: data.created_at
+    });
     saveStateToCache();
-    showActionToast('✓ Zur To-Do-Liste hinzugefügt!', 'success');
+    showActionToast('✓ Zu deiner persönlichen To-Do-Liste hinzugefügt!', 'success');
     return true;
 }
 
@@ -763,7 +824,13 @@ function showActionToast(message, type = 'success', durationMs = 3500) {
     });
 })();
 
-// --- HEADER & VOLLFARBIGE TECHNIK-NAVIGATION ---
+// --- HEADER, GESCHLOSSEN-THEME & HYBRID-TECHNIK-NAVIGATION ---
+
+function applyClosedTheme() {
+    if (document.body.classList.contains('tv-display-mode')) return;
+    const showClosedVisuals = isPinPlayClosed && !hasPerm('no_qr');
+    document.body.classList.toggle('pinplay-closed-theme', showClosedVisuals);
+}
 
 function getActiveTopSection() {
     const seg = (getPathSegments()[0] || '').toLowerCase();
@@ -778,7 +845,7 @@ function getActiveTopSection() {
 }
 
 function closeAllHeaderDropdowns() {
-    document.querySelectorAll('.nav-dropdown-menu, .tech-subnav-menu').forEach((m) => m.classList.add('hidden'));
+    document.querySelectorAll('.nav-dropdown-menu, .tech-subnav-menu, .dango-menu').forEach((m) => m.classList.add('hidden'));
 }
 
 function toggleHeaderDropdown(menuId, event) {
@@ -793,6 +860,7 @@ function toggleHeaderDropdown(menuId, event) {
 document.addEventListener('click', () => closeAllHeaderDropdowns());
 
 function renderSharedHeader() {
+    applyClosedTheme();
     const header = document.getElementById('main-header');
     if (!header) return;
 
@@ -862,7 +930,7 @@ function renderSharedHeader() {
             </div>
         `;
     } else {
-        const loginLabel = hasValidDailyToken ? 'Login' : 'Login / Check-In';
+        const loginLabel = hasValidDailyToken ? 'Login' : 'Check-In / Login';
         navHtml += `<a href="/login" class="${active === 'login' ? 'btn-nav-page btn-nav-active' : 'btn-nav-util'}">${loginLabel}</a>`;
     }
 
@@ -901,37 +969,43 @@ function renderTechSubnav(containerId, activeKey) {
     const canLogs = hasPerm('view_logs');
 
     const newsCnt = getUnseenNewsCount();
-    const openCnt = canRep ? reportsDB.filter((r) => r.status === 'offen').length : 0;
+    const openVerifiedCnt = canRep ? reportsDB.filter((r) => r.status === 'offen' && r.verifiziert).length : 0;
     const resCnt = canRep ? reportsDB.filter((r) => r.status === 'behoben').length : 0;
     const hsCnt = canHs ? highscoresDB.length : 0;
     const fbCnt = canFb ? feedbackDB.length : 0;
-    const todoCnt = canRep ? getActiveTodoCount() : 0;
+    const todoCnt = getActiveTodoCount();
 
     let html = '';
 
     if (canDash) {
         html += `<a href="/technik" class="tech-tab-link tcolor-dashboard ${activeKey === 'dashboard' ? 'tab-active' : ''}">Flipper</a>`;
     }
-    if (canRep || canHs || canFb) {
+    if (canRep || canHs) {
         html += `<a href="/technik/eingang" class="tech-tab-link tcolor-eingang ${activeKey === 'eingang' ? 'tab-active' : ''}">Neuigkeiten (${newsCnt})</a>`;
     }
 
+    // Hybrid-Reiter: 1. Klick führt direkt auf Defekte; 2. Klick (bereits auf Defekte/Archiv/Highscores/Feedback) öffnet Dropdown
     const subItems = [];
-    if (canRep) subItems.push({ key: 'defekte', href: '/technik/defekte', label: 'Defekte', count: openCnt, cls: 'tcolor-defekte' });
+    if (canRep) subItems.push({ key: 'defekte', href: '/technik/defekte', label: 'Defekte', count: openVerifiedCnt, cls: 'tcolor-defekte' });
     if (canRep) subItems.push({ key: 'archiv', href: '/technik/archiv', label: 'Archiv', count: resCnt, cls: 'tcolor-archiv' });
     if (canHs) subItems.push({ key: 'highscores', href: '/technik/highscores', label: 'Highscores', count: hsCnt, cls: 'tcolor-highscores' });
     if (canFb) subItems.push({ key: 'feedback', href: '/technik/feedback', label: 'Feedback', count: fbCnt, cls: 'tcolor-feedback' });
 
     if (subItems.length > 0) {
         const activeSub = subItems.find((x) => x.key === activeKey);
-        const btnColorCls = activeSub ? activeSub.cls : 'tcolor-defekte';
-        const btnLabel = activeSub ? `${activeSub.label} (${activeSub.count})` : 'Meldungen & mehr';
+        const primary = subItems[0];
+        const btnColorCls = activeSub ? activeSub.cls : primary.cls;
+        const btnLabel = activeSub
+            ? `${activeSub.label} (${activeSub.count}) ▾`
+            : `${primary.label} (${primary.count})`;
+
+        const triggerHtml = activeSub
+            ? `<button type="button" class="tech-tab-link ${btnColorCls} tab-active" onclick="toggleHeaderDropdown('tech-sub-menu', event)" title="Erneut tippen für Archiv, Highscores &amp; Feedback">${btnLabel}</button>`
+            : `<a href="${primary.href}" class="tech-tab-link ${btnColorCls}">${btnLabel}</a>`;
 
         html += `
             <div class="tech-subnav-dropdown">
-                <button type="button" class="tech-tab-link ${btnColorCls} ${activeSub ? 'tab-active' : ''}" onclick="toggleHeaderDropdown('tech-sub-menu', event)">
-                    ${btnLabel} ▾
-                </button>
+                ${triggerHtml}
                 <div id="tech-sub-menu" class="tech-subnav-menu hidden" onclick="event.stopPropagation()">
                     ${subItems.map((it) => `
                         <a href="${it.href}" class="${it.cls} ${activeKey === it.key ? 'sub-active' : ''}">
@@ -944,7 +1018,7 @@ function renderTechSubnav(containerId, activeKey) {
         `;
     }
 
-    if (canRep) {
+    if (hasAnyTechCenterAccess()) {
         html += `<a href="/technik/todo" class="tech-tab-link tcolor-todo ${activeKey === 'todo' ? 'tab-active' : ''}">To-Do (${todoCnt})</a>`;
     }
 
@@ -968,13 +1042,12 @@ async function togglePinPlayClosed(turnClosed) {
         return false;
     }
     isPinPlayClosed = turnClosed;
+    applyClosedTheme();
     saveStateToCache();
     showActionToast(
-        turnClosed
-            ? '🔒 Pin&Play geschlossen — Besucher können Flipper erst ab 05:00 Uhr wieder einschalten.'
-            : '✓ Pin&Play wieder geöffnet!',
+        turnClosed ? '🔒 Pin&Play ist jetzt geschlossen.' : '✓ Pin&Play wieder geöffnet!',
         turnClosed ? 'info' : 'success',
-        4500
+        4000
     );
     return true;
 }
@@ -982,15 +1055,18 @@ async function togglePinPlayClosed(turnClosed) {
 function getClosedBannerHtml() {
     if (!isPinPlayClosed) return '';
     if (isLoggedIn) {
-        return `<div class="closed-notice-banner"><span>🔒 <strong>Pin&amp;Play ist aktuell geschlossen</strong> (Besucher können Flipper bis 05:00 Uhr nicht einschalten — dein Account ist davon ausgenommen).</span></div>`;
+        return `<div class="closed-notice-banner"><span>🔒 <strong>Pin&amp;Play ist aktuell geschlossen.</strong></span></div>`;
     }
-    return `<div class="closed-notice-banner"><span>🔒 <strong>Das Pin&amp;Play ist aktuell geschlossen.</strong> Flipper können von Besuchern aktuell nicht eingeschaltet werden.</span></div>`;
+    return `<div class="closed-notice-banner"><span>🔒 <strong>Das Pin&amp;Play ist aktuell geschlossen.</strong> Flipper können aktuell nicht eingeschaltet werden.</span></div>`;
 }
 
 // --- LOGOUT ---
 
 async function doLogout() {
     if (!confirm('Möchtest du dich wirklich ausloggen?')) return;
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_PRIVATE_CACHE' });
+    }
     await db.auth.signOut();
     localStorage.removeItem('pinplay_logged_in');
     localStorage.removeItem(CACHE_KEY_STATE);
@@ -1007,10 +1083,9 @@ function saveStateToCache() {
     if (!Array.isArray(pinballs) || pinballs.length === 0) return;
     try {
         localStorage.setItem(CACHE_KEY_STATE, JSON.stringify({
-            pinballs, designersDB, reportsDB, reportTodosDB, highscoresDB, feedbackDB, playerTagsDB,
+            pinballs, designersDB, reportsDB, userTodosDB, shellySlotsDB, highscoresDB, feedbackDB, playerTagsDB,
             partsOrdersDB, partsBatchesDB, partsCatalogDB, partsTagsDB, accountsDB, rolesDB,
-            seenItemsArr: Array.from(seenItemsSet), publicTournamentsDB, currentUserAccount,
-            hasValidDailyToken, isPinPlayClosed, timestamp: Date.now()
+            publicTournamentsDB, currentUserAccount, hasValidDailyToken, isPinPlayClosed, timestamp: Date.now()
         }));
     } catch (e) {}
 }
@@ -1024,7 +1099,8 @@ function restoreStateFromCache() {
         pinballs = p.pinballs;
         designersDB = p.designersDB || [];
         reportsDB = p.reportsDB || [];
-        reportTodosDB = p.reportTodosDB || [];
+        userTodosDB = p.userTodosDB || [];
+        shellySlotsDB = p.shellySlotsDB || [];
         highscoresDB = p.highscoresDB || [];
         feedbackDB = p.feedbackDB || [];
         playerTagsDB = p.playerTagsDB || [];
@@ -1034,11 +1110,11 @@ function restoreStateFromCache() {
         partsTagsDB = p.partsTagsDB || [];
         accountsDB = p.accountsDB || [];
         rolesDB = p.rolesDB || [];
-        seenItemsSet = new Set(Array.isArray(p.seenItemsArr) ? p.seenItemsArr : []);
         publicTournamentsDB = p.publicTournamentsDB || [];
         currentUserAccount = p.currentUserAccount || null;
         hasValidDailyToken = p.hasValidDailyToken === true;
         isPinPlayClosed = p.isPinPlayClosed === true;
+        applyClosedTheme();
         return { loaded: true, isFresh: (Date.now() - (p.timestamp || 0)) < CACHE_TTL_MS };
     } catch (e) {
         return { loaded: false, isFresh: false };
@@ -1111,6 +1187,7 @@ async function initSharedApp(onBackgroundUpdate = null) {
             saveStateToCache();
             renderSharedHeader();
         }
+        syncAllowedPagesWithSw();
         startLiveSyncPolling();
         setTimeout(restoreScrollPositionIfNeeded, 20);
 
@@ -1120,6 +1197,7 @@ async function initSharedApp(onBackgroundUpdate = null) {
                 await loadAllDatabaseData();
                 await verifyDailyTokenStatus();
                 renderSharedHeader();
+                syncAllowedPagesWithSw();
                 if (typeof currentPageUpdateCallback === 'function') currentPageUpdateCallback();
             })();
         } else {
@@ -1136,6 +1214,7 @@ async function initSharedApp(onBackgroundUpdate = null) {
     }
     await verifyDailyTokenStatus();
     renderSharedHeader();
+    syncAllowedPagesWithSw();
     await handlePostCheckinFlow();
     setTimeout(restoreScrollPositionIfNeeded, 20);
     startLiveSyncPolling();
@@ -1150,17 +1229,19 @@ async function syncSessionInBackground() {
             if (!isLoggedIn) {
                 localStorage.removeItem('pinplay_logged_in');
                 currentUserAccount = null;
-                feedbackDB = []; reportsDB = []; reportTodosDB = []; partsOrdersDB = []; partsBatchesDB = [];
-                partsCatalogDB = []; partsTagsDB = []; accountsDB = []; rolesDB = []; seenItemsSet.clear();
+                feedbackDB = []; reportsDB = []; userTodosDB = []; shellySlotsDB = []; partsOrdersDB = []; partsBatchesDB = [];
+                partsCatalogDB = []; partsTagsDB = []; accountsDB = []; rolesDB = [];
             } else {
                 localStorage.setItem('pinplay_logged_in', 'true');
                 await loadCurrentUserAccount(data.session.user.id);
                 if (hasPerm('no_qr')) hasValidDailyToken = true;
             }
             renderSharedHeader();
+            syncAllowedPagesWithSw();
         } else if (isLoggedIn && !currentUserAccount && data?.session) {
             await loadCurrentUserAccount(data.session.user.id);
             renderSharedHeader();
+            syncAllowedPagesWithSw();
         }
     } catch (e) {}
 }
@@ -1179,6 +1260,7 @@ async function loadAllDatabaseData() {
     const canFb = hasPerm('view_feedback');
     const canParts = hasPerm('request_parts') || hasPerm('manage_parts') || hasPerm('view_reports');
     const canAcc = hasPerm('manage_accounts');
+    const canShelly = hasPerm('power_off') || hasPerm('manage_flippers');
 
     const res = await Promise.allSettled([
         db.from('flipper').select('*').order('name', { ascending: true }),
@@ -1188,15 +1270,15 @@ async function loadAllDatabaseData() {
         db.rpc('is_pinplay_closed'),
         db.from('tournaments').select('id, name, status, is_test, starts_at').in('status', ['published', 'active']).eq('is_test', false),
         canRep ? db.from('reports').select('*') : Promise.resolve({ data: [] }),
-        canRep ? db.from('report_todos').select('*').order('sort_order', { ascending: true }) : Promise.resolve({ data: [] }),
+        isLoggedIn ? db.from('user_todos').select('*').order('sort_order', { ascending: true }) : Promise.resolve({ data: [] }),
+        canShelly ? db.from('room_shelly_slots').select('*').order('room', { ascending: true }).order('slot', { ascending: true }) : Promise.resolve({ data: [] }),
         canFb ? db.from('feedback').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_orders').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_order_batches').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_catalog').select('*').order('part_name', { ascending: true }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_tags').select('*').order('name', { ascending: true }) : Promise.resolve({ data: [] }),
         canAcc ? db.from('user_accounts').select('*').order('display_name', { ascending: true }) : Promise.resolve({ data: [] }),
-        canAcc ? db.from('roles').select('*').order('id', { ascending: true }) : Promise.resolve({ data: [] }),
-        isLoggedIn ? db.from('user_seen_items').select('item_type, item_id') : Promise.resolve({ data: [] })
+        canAcc ? db.from('roles').select('*').order('id', { ascending: true }) : Promise.resolve({ data: [] })
     ]);
 
     const dbPins = settledData(res[0], null);
@@ -1207,14 +1289,14 @@ async function loadAllDatabaseData() {
     publicTournamentsDB = settledData(res[5], []);
     const dbReps = settledData(res[6], []);
     const dbTodos = settledData(res[7], []);
-    const dbFb = settledData(res[8], []);
-    const dbOrders = settledData(res[9], []);
-    const dbBatches = settledData(res[10], []);
-    const dbCatalog = settledData(res[11], []);
-    const dbPartTags = settledData(res[12], []);
-    const dbAccs = settledData(res[13], []);
-    const dbRoles = settledData(res[14], []);
-    const dbSeen = settledData(res[15], []);
+    const dbShelly = settledData(res[8], []);
+    const dbFb = settledData(res[9], []);
+    const dbOrders = settledData(res[10], []);
+    const dbBatches = settledData(res[11], []);
+    const dbCatalog = settledData(res[12], []);
+    const dbPartTags = settledData(res[13], []);
+    const dbAccs = settledData(res[14], []);
+    const dbRoles = settledData(res[15], []);
 
     designersDB = dbDes.map((d) => ({ id: d.designer_id, name: d.designer || '' }));
 
@@ -1239,12 +1321,14 @@ async function loadAllDatabaseData() {
     reportsDB = dbReps.map((r) => {
         const p = parseInt(r.intensitaet, 10);
         const mc = parseInt(r.merge_count, 10);
+        const z = parseInt(r.zeitaufwand, 10);
         return {
             id: r.id,
             pinballId: r.flipper_id,
             date: r.created_at,
             behobenAm: r.behoben_am || null,
             prio: (p >= 1 && p <= 3) ? p : 0,
+            zeitaufwand: (!isNaN(z) && z >= 1 && z <= 5) ? z : 0,
             status: normalizeReportStatus(r.status),
             verifiziert: r.verifiziert === true,
             email: r.email || '',
@@ -1259,11 +1343,23 @@ async function loadAllDatabaseData() {
         };
     });
 
-    reportTodosDB = dbTodos.map((t) => ({
-        reportId: Number(t.report_id),
+    userTodosDB = dbTodos.map((t) => ({
+        id: Number(t.id),
+        userId: t.user_id,
+        reportId: t.report_id ? Number(t.report_id) : null,
+        customTitle: t.custom_title || '',
+        customNotes: t.custom_notes || '',
         sortOrder: Number(t.sort_order || 0),
-        addedByName: t.added_by_name || '',
         date: t.created_at
+    }));
+
+    shellySlotsDB = dbShelly.map((s) => ({
+        room: Number(s.room),
+        slot: Number(s.slot),
+        shellyHost: s.shelly_host || '',
+        shellyChannel: Number(s.shelly_channel || 0),
+        shellyGen: Number(s.shelly_gen || 2),
+        notes: s.notes || ''
     }));
 
     feedbackDB = dbFb.map((f) => ({
@@ -1321,7 +1417,6 @@ async function loadAllDatabaseData() {
     partsTagsDB = dbPartTags.map((t) => ({ id: t.id, name: t.name || '' }));
     accountsDB = dbAccs;
     rolesDB = dbRoles;
-    seenItemsSet = new Set(dbSeen.map((x) => `${x.item_type}:${x.item_id}`));
 
     if (Array.isArray(dbPins) && dbPins.length > 0) {
         pinballs = dbPins.map((p) => {
@@ -1336,13 +1431,15 @@ async function loadAllDatabaseData() {
                 : 'Noch kein Rekord';
             const maxLen = (p.hs_max_length !== null && p.hs_max_length !== undefined && p.hs_max_length !== '') ? Number(p.hs_max_length) : 3;
             const rawImg = p.bild || p.foto_url || p.foto || '';
+            const roomNum = Number(p.room || 0);
+            const slotNum = (roomNum > 0 && p.slot !== null && p.slot !== undefined && p.slot !== '') ? Number(p.slot) : null;
 
             return {
                 id: p.id,
-                short: p.abbreviation || p.name.substring(0, 3).toUpperCase(),
+                short: p.abbreviation || p.name.substring(0, 3),
                 name: p.name,
                 year: p['manufacture year'] || '-',
-                maker: p.manufacturer || '-',
+                maker: normalizeMakerName(p.manufacturer),
                 designer: designers,
                 designerList,
                 designerIds: Array.isArray(p.designer_id) ? p.designer_id : [],
@@ -1353,6 +1450,8 @@ async function loadAllDatabaseData() {
                 desc: p['georgs text'] || '',
                 isAktiv,
                 isLoaner: p.is_loaner === true,
+                room: roomNum,
+                slot: slotNum,
                 manual: p.manual || '',
                 manualUrl: getManualUrl(p.manual),
                 rawImg,
@@ -1364,6 +1463,7 @@ async function loadAllDatabaseData() {
         });
     }
 
+    applyClosedTheme();
     saveStateToCache();
 }
 
@@ -1514,7 +1614,7 @@ async function togglePrivatePhoto(boxId, btnId, filePath, showText, hideText, la
     }
 }
 
-// --- FLIPPER-INFOBOX, POWER (OHNE AUTO-AUSFÜHRUNG NACH LOGIN) & SCORE-BEREINIGUNG ---
+// --- FLIPPER-INFOBOX, POWER & SCORE-BEREINIGUNG ---
 
 function populatePinballInfoBox(pin, prefix) {
     if (!pin) return;
@@ -1556,7 +1656,7 @@ async function togglePinballPower(pinballId, btnEl, onDone = null) {
             type: 'navigate',
             returnUrl: window.location.pathname,
             backUrl: window.location.pathname,
-            label: `Bitte einloggen oder Tages-Code eingeben, um „${pin.name}“ einzuschalten`
+            label: `Bitte einchecken oder einloggen, um „${pin.name}“ einzuschalten`
         });
         return;
     }
@@ -1604,6 +1704,8 @@ async function removeOldLowerPlayerScores(pinballId, playerInitials, keepScoreId
 
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js').catch(() => {});
+        navigator.serviceWorker.register('/sw.js').then(() => {
+            syncAllowedPagesWithSw();
+        }).catch(() => {});
     });
 }

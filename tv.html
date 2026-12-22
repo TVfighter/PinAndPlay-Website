@@ -9,14 +9,12 @@
 </head>
 <body class="tv-display-mode">
     <div class="tv-shell">
-        <!-- LINKS: GROSSES FLIPPER-FOTO MIT KEN-BURNS-ZOOM -->
         <div id="tv-photo-frame" class="tv-photo-frame">
             <div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:var(--gold-l); font-size:2vw; font-weight:800;">
                 Lade Hall of Fame...
             </div>
         </div>
 
-        <!-- RECHTS: HIGHSCORE-BOX OBEN + TAGES-QR-CODE UNTEN -->
         <div class="tv-right-col">
             <div id="tv-hs-panel" class="tv-panel-card tv-hs-panel">
                 <div>
@@ -52,7 +50,6 @@
         </div>
     </div>
 
-    <!-- UNTERE LAUFSCHRIFT-LEISTE MIT LOGO & LIVE-UHR -->
     <div class="tv-ticker-bar">
         <img src="/logo.png" alt="Pin & Play Retro Gaming" class="tv-ticker-logo">
         <div class="tv-ticker-viewport">
@@ -127,7 +124,6 @@
             const segmentHtml = parts
                 .map((txt) => `<span>${escHtml(txt)}</span><span class="tv-ticker-sep">•</span>`)
                 .join('');
-            // Doppelt gerendert für nahtlose Endlos-Laufschrift
             document.getElementById('tv-ticker-track').innerHTML = segmentHtml + segmentHtml;
         }
 
@@ -159,13 +155,12 @@
                 }
             } catch (e) {}
 
-            // Fallback, falls der TV-Browser nicht mit QR-Berechtigung eingeloggt ist
             if (lastQrKey === 'fallback') return;
             lastQrKey = 'fallback';
             document.getElementById('tv-qr-title').innerText = 'Pin & Play App';
             document.getElementById('tv-qr-sub').innerText = 'Flipper & Highscores';
             document.getElementById('tv-qr-code-text').innerText = 'i.pinandplay.de';
-            renderQrIntoBox('HTTPS://I.PINANDPLAY.DE');
+            renderQrIntoBox(window.location.host.toUpperCase());
         }
 
         function slideSignature(slide) {
@@ -176,14 +171,12 @@
 
         function buildSlides() {
             const base = pinballs.some((p) => p.isAktiv) ? pinballs.filter((p) => p.isAktiv) : pinballs;
-            const list = base.map((pin) => ({
+            tvSlides = base.map((pin) => ({
                 pin,
                 scores: highscoresDB
                     .filter((h) => h.pinballId === pin.id && h.verifiziert)
                     .sort((a, b) => b.score - a.score)
             }));
-            // Zeigt alle aktiven Flipper (auch solche ohne Rekord bekommen die "Grand Champion gesucht"-Karte)
-            tvSlides = list;
 
             if (currentSlidePinId !== null) {
                 const foundIdx = tvSlides.findIndex((s) => s.pin.id === currentSlidePinId);
@@ -202,7 +195,6 @@
             currentSlidePinId = pin.id;
             currentSlideHash = slideSignature(slide);
 
-            // Foto links (mit frischer Ken-Burns-Animation beim Slide-Wechsel)
             const photoFrame = document.getElementById('tv-photo-frame');
             const imgHtml = pin.imgUrl
                 ? `<img src="${escHtml(pin.imgUrl)}" alt="${escHtml(pin.name)}"><div class="tv-photo-vignette"></div>`
@@ -211,7 +203,6 @@
                 photoFrame.innerHTML = imgHtml;
             }
 
-            // Rechte Highscore-Box
             const hsPanel = document.getElementById('tv-hs-panel');
             if (animate) {
                 hsPanel.style.animation = 'none';
@@ -317,7 +308,6 @@
             } catch (e) {}
         }
 
-        // Unsichtbare Tastatur-Steuerung für vor Ort (← / → / Leertaste / F)
         window.addEventListener('keydown', (e) => {
             if (e.key === 'ArrowRight') nextTvSlide();
             else if (e.key === 'ArrowLeft') prevTvSlide();
@@ -342,9 +332,7 @@
             loadTvDailyQr();
             navigator.wakeLock?.request('screen').catch(() => {});
 
-            // Rekorde & Turnier-Status automatisch alle 20s ohne Reload aktualisieren
             setInterval(refreshTvDataSilently, 20 * 1000);
-            // Tages-QR-Code alle 5 Minuten prüfen (automatischer Wechsel um 05:00 Uhr)
             setInterval(loadTvDailyQr, 5 * 60 * 1000);
         });
     </script>

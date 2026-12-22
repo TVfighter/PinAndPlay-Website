@@ -24,13 +24,14 @@
             </div>
         </div>
 
-        <!-- JAHRZEHNT-SCHNELLSPRUNG -->
-        <div id="tl-decades" class="filter-pills-group" style="margin-bottom: 14px;"></div>
-
         <div id="tl-track" class="timeline-track">
             <p style="color:var(--muted);">Lade Flipper...</p>
         </div>
     </div>
+
+    <!-- MITSCROLLENDE JAHRGANGS-DRAG-LEISTE (WIE DIE ALPHABET-LEISTE) -->
+    <div id="year-scrubber" class="alpha-scrubber hidden" style="width: 38px; right: 5px; -webkit-user-select:none; -webkit-touch-callout:none;" aria-label="Baujahr-Schnellauswahl"></div>
+    <div id="year-bubble" class="alpha-bubble hidden" style="width: auto; min-width: 96px; padding: 0 18px; font-size: 32px;">1991</div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/app.js"></script>
@@ -39,6 +40,15 @@
         let sortOldestFirst = true;
         let highlightedYear = null;
         let didInitialScroll = false;
+
+        let timelineYears = [];
+        let isYearScrubbing = false;
+        let currentScrubYear = null;
+        let yearScrubStart = 0;
+        let yearLastTouch = 0;
+        let yearTapTimer = null;
+        let yearScrollFrame = null;
+        let yearScrollTargetY = null;
 
         function goBackFromTimeline(event) {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -57,26 +67,13 @@
             renderTimeline();
         }
 
-        function jumpToDecade(decade) {
-            const groups = Array.from(document.querySelectorAll('.timeline-year-group[data-year]'));
-            const match = groups.find((el) => {
-                const y = parseInt(el.dataset.year, 10);
-                return !isNaN(y) && Math.floor(y / 10) * 10 === decade;
-            });
-            if (match) {
-                match.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                match.classList.add('year-highlight');
-                setTimeout(() => match.classList.remove('year-highlight'), 2400);
-            }
-        }
-
         function renderTimeline() {
             document.getElementById('tl-back-link').href = getNavOrigin('/');
             const track = document.getElementById('tl-track');
-            const decadesBox = document.getElementById('tl-decades');
 
             if (!pinballs.length) {
                 track.innerHTML = '<p style="color:var(--muted);">Keine Flipper geladen.</p>';
+                document.getElementById('year-scrubber').classList.add('hidden');
                 return;
             }
 
@@ -94,17 +91,13 @@
             });
 
             const years = Array.from(byYear.keys()).sort((a, b) => sortOldestFirst ? (a - b) : (b - a));
+            timelineYears = years;
+
             if (years.length > 0) {
                 const minY = Math.min(...years);
                 const maxY = Math.max(...years);
                 document.getElementById('tl-subtitle').innerText = `${pinballs.length} Flipper aus den Jahren ${minY} bis ${maxY}`;
             }
-
-            // Jahrzehnt-Knöpfe
-            const decades = Array.from(new Set(years.map((y) => Math.floor(y / 10) * 10)));
-            decadesBox.innerHTML = decades.map((d) =>
-                `<button type="button" class="filter-pill pill-unverif" onclick="jumpToDecade(${d})">${d}er</button>`
-            ).join('');
 
             const buildCardsHtml = (list) => {
                 const sorted = [...list].sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
@@ -148,6 +141,7 @@
             }
 
             track.innerHTML = html;
+            renderYearScrubber(years);
 
             if (highlightedYear !== null && !didInitialScroll) {
                 didInitialScroll = true;
@@ -159,6 +153,153 @@
                 }
             }
         }
+
+        // --- JAHRGANGS-DRAG-LEISTE ---
+
+        function renderYearScrubber(years) {
+            const bar = document.getElementById('year-scrubber');
+            if (!years || years.length < 3) {
+                bar.classList.add('hidden');
+                return;
+            }
+            bar.classList.remove('hidden');
+            bar.innerHTML = years.map((yr) =>
+                `<div class="alpha-scrubber-item has-items" data-yr="${yr}" style="font-size:9px; letter-spacing:-0.2px;">${yr}</div>`
+            ).join('');
+        }
+
+        window.addEventListener('wheel', () => { yearScrollTargetY = null; }, { passive: true });
+
+        function fastSmoothScrollYear(targetY) {
+            const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+            yearScrollTargetY = Math.min(maxY, Math.max(0, targetY));
+
+            if (yearScrollFrame) return;
+            const step = () => {
+                if (yearScrollTargetY === null) { yearScrollFrame = null; return; }
+                const cur = window.scrollY || 0;
+                const diff = yearScrollTargetY - cur;
+                if (Math.abs(diff) < 2) {
+                    window.scrollTo(0, yearScrollTargetY);
+                    yearScrollTargetY = null;
+                    yearScrollFrame = null;
+                    return;
+                }
+                window.scrollTo(0, cur + diff * 0.28);
+                yearScrollFrame = requestAnimationFrame(step);
+            };
+            yearScrollFrame = requestAnimationFrame(step);
+        }
+
+        function highlightAndScrollYear(yr) {
+            if (yr === null || yr === undefined || yr === currentScrubYear) return;
+            currentScrubYear = yr;
+
+            const bubble = document.getElementById('year-bubble');
+            bubble.innerText = String(yr);
+            bubble.classList.remove('hidden');
+
+            document.querySelectorAll('#year-scrubber .alpha-scrubber-item').forEach((item) => {
+                item.classList.toggle('alpha-active', Number(item.dataset.yr) === yr);
+            });
+
+            document.querySelectorAll('.timeline-year-group[data-year]').forEach((grp) => {
+                const match = Number(grp.dataset.year) === yr;
+                grp.classList.toggle('year-highlight', match);
+                grp.style.opacity = match ? '1' : '0.42';
+            });
+
+            const targetEl = document.getElementById(`tl-year-${yr}`);
+            if (targetEl) {
+                const rect = targetEl.getBoundingClientRect();
+                const centerPoint = rect.top + window.scrollY + (rect.height / 2);
+                fastSmoothScrollYear(Math.max(0, centerPoint - (window.innerHeight / 2)));
+            }
+        }
+
+        function clearYearScrubHighlight() {
+            currentScrubYear = null;
+            document.getElementById('year-scrubber').classList.remove('scrubbing');
+            document.getElementById('year-bubble').classList.add('hidden');
+            document.querySelectorAll('#year-scrubber .alpha-active').forEach((el) => el.classList.remove('alpha-active'));
+            document.querySelectorAll('.timeline-year-group[data-year]').forEach((grp) => {
+                grp.style.opacity = '';
+                if (Number(grp.dataset.year) !== highlightedYear) grp.classList.remove('year-highlight');
+            });
+        }
+
+        function getYearFromClientY(clientY) {
+            const bar = document.getElementById('year-scrubber');
+            const rect = bar.getBoundingClientRect();
+            if (rect.height <= 0 || !timelineYears.length) return null;
+            const ratio = Math.min(0.999, Math.max(0, (clientY - rect.top) / rect.height));
+            return timelineYears[Math.floor(ratio * timelineYears.length)];
+        }
+
+        (function initYearScrubberEvents() {
+            const bar = document.getElementById('year-scrubber');
+
+            function begin(clientY) {
+                if (bar.classList.contains('hidden') || !timelineYears.length) return;
+                if (yearTapTimer) { clearTimeout(yearTapTimer); yearTapTimer = null; }
+                isYearScrubbing = true;
+                yearScrubStart = Date.now();
+                bar.classList.add('scrubbing');
+                highlightAndScrollYear(getYearFromClientY(clientY));
+            }
+            function move(clientY) {
+                if (!isYearScrubbing) return;
+                highlightAndScrollYear(getYearFromClientY(clientY));
+            }
+            function finish() {
+                if (!isYearScrubbing) return;
+                isYearScrubbing = false;
+                if ((Date.now() - yearScrubStart) < 180) {
+                    yearTapTimer = setTimeout(clearYearScrubHighlight, 650);
+                } else {
+                    clearYearScrubHighlight();
+                }
+            }
+
+            bar.addEventListener('touchstart', (e) => {
+                if (!e.touches || !e.touches.length) return;
+                yearLastTouch = Date.now();
+                e.preventDefault();
+                begin(e.touches[0].clientY);
+            }, { passive: false });
+
+            bar.addEventListener('touchmove', (e) => {
+                if (!isYearScrubbing || !e.touches || !e.touches.length) return;
+                yearLastTouch = Date.now();
+                e.preventDefault();
+                move(e.touches[0].clientY);
+            }, { passive: false });
+
+            bar.addEventListener('touchend', (e) => {
+                if (!isYearScrubbing) return;
+                yearLastTouch = Date.now();
+                e.preventDefault();
+                finish();
+            }, { passive: false });
+
+            bar.addEventListener('touchcancel', finish, { passive: true });
+
+            bar.addEventListener('mousedown', (e) => {
+                if (e.button !== 0 || (Date.now() - yearLastTouch) < 600) return;
+                e.preventDefault();
+                begin(e.clientY);
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (!isYearScrubbing || (Date.now() - yearLastTouch) < 600) return;
+                move(e.clientY);
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (!isYearScrubbing || (Date.now() - yearLastTouch) < 600) return;
+                finish();
+            });
+        })();
 
         function consumePendingTimelineYear() {
             try {

@@ -26,8 +26,16 @@
         <div id="tech-subnav" class="tech-subnav-bar"></div>
 
         <div class="report-controls">
-            <div style="margin-bottom: 12px;">
-                <input type="text" id="log-search" placeholder="Suche nach Text, Flipper, Teil, Benutzer oder Aktion..." oninput="renderLogs()" style="width:100%; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom: 12px;">
+                <input type="text" id="log-search" placeholder="Suchen..." oninput="renderLogs()" style="flex:2; min-width:210px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
+                <select id="log-sort" class="bold-sort-select" style="margin:0; min-width:210px;" onchange="renderLogs()">
+                    <option value="date-desc">Datum: Neueste zuerst</option>
+                    <option value="date-asc">Datum: Älteste zuerst</option>
+                    <option value="role-asc">Nutzertyp: A → Z</option>
+                    <option value="role-desc">Nutzertyp: Z → A</option>
+                    <option value="actor-asc">Benutzer: A → Z</option>
+                    <option value="cat-asc">Kategorie: A → Z</option>
+                </select>
             </div>
 
             <div class="log-filter-section">
@@ -42,6 +50,15 @@
                     <span style="color:var(--muted); text-transform:none; cursor:pointer; text-decoration:underline; font-weight:normal;" onclick="setAllCats(false)">Keine</span>
                 </div>
                 <div id="log-cat-pills" class="log-pill-group"></div>
+            </div>
+
+            <div class="log-filter-section">
+                <div class="log-filter-label">
+                    <span>Nutzertypen (Rollen):</span>
+                    <span style="color:var(--gold-l); text-transform:none; cursor:pointer; text-decoration:underline; font-weight:normal;" onclick="setAllRoles(true)">Alle</span>
+                    <span style="color:var(--muted); text-transform:none; cursor:pointer; text-decoration:underline; font-weight:normal;" onclick="setAllRoles(false)">Keine</span>
+                </div>
+                <div id="log-role-pills" class="log-pill-group"></div>
             </div>
 
             <div class="log-filter-section" style="margin-bottom: 0;">
@@ -62,8 +79,11 @@
     <script>
         let logsDB = [];
         let lastFilteredLogs = [];
+        let actorRoleByUid = new Map();
+        let actorRoleByName = new Map();
         let selectedRangeKey = '24h';
         let disabledCats = new Set();
+        let disabledRoles = new Set();
         let disabledUsers = new Set();
 
         const TIME_RANGES = [
@@ -85,7 +105,39 @@
             feedback:   { label: 'Feedback',   color: '#38bdf8' }
         };
 
-        // Ziel-URL & Kontext für jeden klickbaren Log-Eintrag bestimmen
+        async function loadActorRolesDirectory() {
+            try {
+                const { data, error } = await db.rpc('get_actor_role_directory');
+                if (error || !Array.isArray(data)) return;
+                actorRoleByUid = new Map();
+                actorRoleByName = new Map();
+                data.forEach((row) => {
+                    const roles = Array.isArray(row.role_names) && row.role_names.length
+                        ? row.role_names.map((s) => String(s || '').trim()).filter(Boolean)
+                        : (row.role_label ? [String(row.role_label).trim()] : ['Account']);
+                    if (row.user_id) actorRoleByUid.set(row.user_id, roles);
+                    if (row.display_name) actorRoleByName.set(String(row.display_name).trim().toLowerCase(), roles);
+                });
+            } catch (e) {}
+        }
+
+        function getLogRoles(log) {
+            if (log.actor_id && actorRoleByUid.has(log.actor_id)) {
+                return actorRoleByUid.get(log.actor_id);
+            }
+            const nameKey = String(log.actor_name || '').trim().toLowerCase();
+            if (nameKey && nameKey !== 'besucher' && actorRoleByName.has(nameKey)) {
+                return actorRoleByName.get(nameKey);
+            }
+            return ['Besucher'];
+        }
+
+        function getKnownRoleTypes() {
+            const set = new Set();
+            logsDB.forEach((l) => getLogRoles(l).forEach((r) => set.add(r)));
+            return Array.from(set).sort((a, b) => a.localeCompare(b, 'de'));
+        }
+
         function resolveLogTarget(log) {
             const det = (log.details && typeof log.details === 'object') ? log.details : {};
             const cat = String(log.category || '').toLowerCase();
@@ -97,12 +149,10 @@
             const partId = Number(det.part_id || 0) || null;
             const tourneyId = Number(det.tournament_id || 0) || null;
 
-            // Falls Flipper-ID über Report bekannt ist
             if (!flipperId && reportId) {
                 const rep = reportsDB.find((r) => r.id === reportId);
                 if (rep) flipperId = rep.pinballId;
             }
-            // Fallback: Flippername aus der Zusammenfassung erkennen (bei älteren Logs)
             if (!flipperId && (cat === 'flipper' || cat === 'meldung' || cat === 'highscore')) {
                 const sortedByLen = [...pinballs].sort((a, b) => b.name.length - a.name.length);
                 const matched = sortedByLen.find((p) => p.name && sum.includes(p.name.toLowerCase()));
@@ -114,70 +164,33 @@
             if (cat === 'meldung') {
                 const tab = (act.includes('behoben') || sum.includes('behoben')) ? 'behoben' : 'offen';
                 if (flipperExists) {
-                    return {
-                        href: getFlipperUrl(flipperId, hasPinballTechViewAccess()),
-                        detailTab: tab,
-                        focusReportId: reportId,
-                        hint: 'Zur Meldung am Flipper ↗'
-                    };
+                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: tab, focusReportId: reportId, hint: 'Zur Meldung am Flipper ↗' };
                 }
                 return { href: tab === 'behoben' ? '/technik/archiv' : '/technik/defekte', hint: 'Zur Defekt-Übersicht ↗' };
             }
-
             if (cat === 'highscore') {
                 if (flipperExists) {
-                    return {
-                        href: getFlipperUrl(flipperId, hasPinballTechViewAccess()),
-                        detailTab: 'highscore',
-                        hint: 'Zu den Highscores am Flipper ↗'
-                    };
+                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: 'highscore', hint: 'Zu den Highscores am Flipper ↗' };
                 }
                 return { href: '/technik/highscores', hint: 'Zur Highscore-Übersicht ↗' };
             }
-
             if (cat === 'flipper') {
                 if (flipperExists) {
-                    return {
-                        href: getFlipperUrl(flipperId, hasPinballTechViewAccess()),
-                        detailTab: 'offen',
-                        hint: 'Zum Flipper ↗'
-                    };
+                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: 'offen', hint: 'Zum Flipper ↗' };
                 }
                 return { href: '/technik', hint: 'Zur Flipper-Tabelle ↗' };
             }
-
-            if (cat === 'betrieb') {
-                return { href: '/technik', hint: 'Zum Technik-Center ↗' };
-            }
-
+            if (cat === 'betrieb') return { href: '/technik', hint: 'Zum Technik-Center ↗' };
             if (cat === 'ersatzteil') {
                 if (partId) return { href: `/T/${partId}`, hint: 'Zum Ersatzteil im Inventar ↗' };
                 if (sum.includes('bestellt')) return { href: '/lager/bestellt', hint: 'Zu Bestellungen ↗' };
                 if (sum.includes('geliefert')) return { href: '/lager/geliefert', hint: 'Zu gelieferten Teilen ↗' };
-                if (sum.includes('bestand') || sum.includes('inventar') || sum.includes('katalog')) {
-                    return { href: '/lager/inventar', hint: 'Zum Inventar ↗' };
-                }
+                if (sum.includes('bestand') || sum.includes('inventar') || sum.includes('katalog')) return { href: '/lager/inventar', hint: 'Zum Inventar ↗' };
                 return { href: '/lager/einkaufsliste', hint: 'Zum Lager ↗' };
             }
-
-            if (cat === 'turnier') {
-                return {
-                    href: tourneyId ? `/turnier/${tourneyId}` : '/turnier',
-                    hint: 'Zum Turnier ↗'
-                };
-            }
-
-            if (cat === 'account') {
-                return {
-                    href: hasPerm('manage_accounts') ? '/accounts' : '/konto',
-                    hint: hasPerm('manage_accounts') ? 'Zu Accounts & Rollen ↗' : 'Zu Initialen ↗'
-                };
-            }
-
-            if (cat === 'feedback') {
-                return { href: '/technik/feedback', hint: 'Zum Spieler-Feedback ↗' };
-            }
-
+            if (cat === 'turnier') return { href: tourneyId ? `/turnier/${tourneyId}` : '/turnier', hint: 'Zum Turnier ↗' };
+            if (cat === 'account') return { href: hasPerm('manage_accounts') ? '/accounts' : '/konto', hint: hasPerm('manage_accounts') ? 'Zu Accounts & Rollen ↗' : 'Zu Initialen ↗' };
+            if (cat === 'feedback') return { href: '/technik/feedback', hint: 'Zum Spieler-Feedback ↗' };
             return { href: '/technik', hint: 'Öffnen ↗' };
         }
 
@@ -227,6 +240,34 @@
             }).join('');
         }
 
+        function toggleRoleType(roleName) {
+            if (disabledRoles.has(roleName)) disabledRoles.delete(roleName);
+            else disabledRoles.add(roleName);
+            renderRolePills();
+            renderLogs();
+        }
+
+        function setAllRoles(enableAll) {
+            disabledRoles.clear();
+            if (!enableAll) getKnownRoleTypes().forEach((r) => disabledRoles.add(r));
+            renderRolePills();
+            renderLogs();
+        }
+
+        function renderRolePills() {
+            const roles = getKnownRoleTypes();
+            const box = document.getElementById('log-role-pills');
+            if (!roles.length) {
+                box.innerHTML = '<span style="font-size:12px; color:var(--muted);">Keine Nutzertypen in diesem Zeitraum.</span>';
+                return;
+            }
+            box.innerHTML = roles.map((r) => {
+                const inactive = disabledRoles.has(r);
+                const col = r === 'Besucher' ? '#94a3b8' : '#a855f7';
+                return `<button type="button" class="log-pill-btn ${inactive ? 'inactive' : ''}" style="--pill-color: ${col};" onclick="toggleRoleType('${escJsArg(r)}')">${escHtml(r)}</button>`;
+            }).join('');
+        }
+
         function toggleUser(userName) {
             if (disabledUsers.has(userName)) disabledUsers.delete(userName);
             else disabledUsers.add(userName);
@@ -255,6 +296,7 @@
         }
 
         async function loadLogs() {
+            await loadActorRolesDirectory();
             const range = TIME_RANGES.find((r) => r.key === selectedRangeKey) || TIME_RANGES[0];
             let query = db.from('activity_logs').select('*').order('created_at', { ascending: false });
 
@@ -271,6 +313,7 @@
                 return;
             }
             logsDB = data || [];
+            renderRolePills();
             renderUserPills();
             renderLogs();
         }
@@ -278,14 +321,36 @@
         function renderLogs() {
             renderTechSubnav('tech-subnav', 'logs');
             const q = (document.getElementById('log-search').value || '').trim().toLowerCase();
+            const sortVal = document.getElementById('log-sort').value || 'date-desc';
             const box = document.getElementById('logs-list');
 
             const filtered = logsDB.filter((l) => {
                 if (disabledCats.has(l.category)) return false;
                 const actor = (l.actor_name || 'Besucher').trim();
                 if (disabledUsers.has(actor)) return false;
+                const roles = getLogRoles(l);
+                if (!roles.some((r) => !disabledRoles.has(r))) return false;
                 if (!q) return true;
-                return `${l.summary} ${actor} ${l.category} ${l.action}`.toLowerCase().includes(q);
+                return `${l.summary} ${actor} ${roles.join(' ')} ${l.category} ${l.action}`.toLowerCase().includes(q);
+            });
+
+            filtered.sort((a, b) => {
+                const tA = new Date(a.created_at).getTime() || 0;
+                const tB = new Date(b.created_at).getTime() || 0;
+                if (sortVal === 'date-asc') return tA - tB;
+                if (sortVal === 'role-asc') {
+                    return getLogRoles(a).join(', ').localeCompare(getLogRoles(b).join(', '), 'de') || (tB - tA);
+                }
+                if (sortVal === 'role-desc') {
+                    return getLogRoles(b).join(', ').localeCompare(getLogRoles(a).join(', '), 'de') || (tB - tA);
+                }
+                if (sortVal === 'actor-asc') {
+                    return (a.actor_name || 'Besucher').localeCompare(b.actor_name || 'Besucher', 'de') || (tB - tA);
+                }
+                if (sortVal === 'cat-asc') {
+                    return (CAT_META[a.category]?.label || a.category).localeCompare(CAT_META[b.category]?.label || b.category, 'de') || (tB - tA);
+                }
+                return tB - tA;
             });
 
             lastFilteredLogs = filtered;
@@ -299,6 +364,8 @@
 
             box.innerHTML = filtered.map((l) => {
                 const meta = CAT_META[l.category] || { label: l.category, color: 'var(--border-l)' };
+                const roles = getLogRoles(l);
+                const roleTag = roles.join(', ');
                 const target = resolveLogTarget(l);
                 const tabArg = escJsArg(target.detailTab || '');
                 const repArg = target.focusReportId || 0;
@@ -312,6 +379,7 @@
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                 <span class="perm-tag-pill" style="border-color:${meta.color}; color:${meta.color}; font-weight:700;">${escHtml(meta.label)}</span>
                                 <strong style="color:var(--gold-l); font-size:13px;">${escHtml(l.actor_name || 'Besucher')}</strong>
+                                <span class="perm-tag-pill" style="font-size:11px; color:#d8b4fe; border-color:rgba(168,85,247,0.45);">${escHtml(roleTag)}</span>
                                 <span style="font-size:14px; color:var(--text);">${escHtml(l.summary)}</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:8px; white-space:nowrap;">
@@ -343,7 +411,8 @@
                 });
                 const cat = (CAT_META[l.category]?.label || l.category || '-').toUpperCase();
                 const actor = (l.actor_name || 'Besucher').trim();
-                return `[${ts}] [${cat}] [${actor}] ${l.summary}`;
+                const roles = getLogRoles(l).join(', ');
+                return `[${ts}] [${cat}] [${actor} | ${roles}] ${l.summary}`;
             });
 
             const content = [...headerLines, ...rows].join('\n') + '\n';
