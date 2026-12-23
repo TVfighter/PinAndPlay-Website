@@ -25,7 +25,7 @@
         <div id="tech-subnav" class="tech-subnav-bar"></div>
 
         <p style="font-size: 13px; color: var(--muted); margin: 0 0 14px 0;">
-            Deine persönliche Arbeitsliste — nur für deinen Account sichtbar. Sortiere Defekte und eigene Aufgaben per <strong>▲ / ▼</strong> oder am PC per Drag &amp; Drop.
+            Deine persönliche Arbeitsliste — nur für deinen Account sichtbar. Sortiere per <strong>▲ / ▼</strong> oder am PC per Drag &amp; Drop.
         </p>
 
         <div id="todo-list"><p style="padding: 15px;">Lade deine To-Do-Liste...</p></div>
@@ -88,6 +88,7 @@
         let resolveTodoReportId = null;
         let draggedTodoId = null;
         let isSavingOrder = false;
+        const expandedTodoIds = new Set();
 
         const getPinNameById = (id) => pinballs.find((p) => p.id === id)?.name || `Flipper #${id}`;
         const getPinShortById = (id) => pinballs.find((p) => p.id === id)?.short || '';
@@ -97,6 +98,14 @@
             setNavOrigin('/technik/todo');
             sessionStorage.setItem('pinplay_detail_tab', 'offen');
             sessionStorage.setItem('pinplay_focus_report', String(reportId));
+        }
+
+        function toggleTodoCardExpand(todoId, event) {
+            if (event && event.target.closest('button, a, input, select, textarea, label')) return;
+            const id = Number(todoId);
+            if (expandedTodoIds.has(id)) expandedTodoIds.delete(id);
+            else expandedTodoIds.add(id);
+            renderTodoList();
         }
 
         function getOrderedTodoEntries() {
@@ -135,6 +144,7 @@
                 const r = entry.report;
                 const isFirst = idx === 0;
                 const isLast = idx === entries.length - 1;
+                const isExpanded = expandedTodoIds.has(t.id);
 
                 const moveControls = `
                     <div class="todo-move-group">
@@ -148,7 +158,9 @@
                 // Fall A: Eigenes Custom To-Do
                 if (!r) {
                     return `
-                        <div class="report-comment todo-card" data-todo-id="${t.id}" ${dragAttrs} style="border-left: 5px solid #ec4899; cursor: grab;">
+                        <div class="report-comment todo-card report-expandable" data-todo-id="${t.id}" ${dragAttrs}
+                             onclick="toggleTodoCardExpand(${t.id}, event)"
+                             style="border-left: 5px solid #ec4899; cursor: pointer;">
                             <div class="report-header-bar">
                                 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                                     <span class="todo-rank-badge">#${idx + 1}</span>
@@ -160,44 +172,45 @@
                             <div class="report-body-text" style="font-weight:700;">${escHtml(t.customTitle)}</div>
                             ${t.customNotes ? `<div class="report-cause-box">${escHtml(t.customNotes)}</div>` : ''}
                             <div class="report-actions">
-                                <span></span>
+                                <span class="report-more-hint">${isExpanded ? 'Weniger ▲' : 'Mehr Optionen ▾'}</span>
                                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                    <button class="btn-switch" onclick="openCustomTodoModal(${t.id})">Bearbeiten</button>
                                     <button class="btn-green" onclick="removeTodoRow(${t.id}, true)">✓ Erledigt</button>
                                 </div>
                             </div>
+                            ${isExpanded ? `
+                                <div class="report-extra-actions">
+                                    <button class="btn-switch" onclick="openCustomTodoModal(${t.id})">Bearbeiten</button>
+                                </div>` : ''}
                         </div>`;
                 }
 
-                // Fall B: Verknüpfter Flipper-Defekt
+                // Fall B: Verknüpfter Flipper-Defekt (nur 1-2 relevante Knöpfe direkt sichtbar, Rest per Klick ausklappbar)
                 const pCol = r.prio === 1 ? 'var(--red)' : (r.prio === 2 ? 'var(--orange)' : (r.prio === 3 ? 'var(--blue)' : 'var(--gold)'));
                 const pLbl = r.prio === 1 ? 'PRIO 1' : (r.prio === 2 ? 'PRIO 2' : (r.prio === 3 ? 'PRIO 3' : 'PRIO OFFEN'));
                 const effortHtml = r.zeitaufwand >= 1 ? `<span class="badge-effort effort-${r.zeitaufwand}">${getEffortLabel(r.zeitaufwand)}</span>` : '';
                 const linkedParts = partsOrdersDB.filter((o) => o.reportId === r.id && o.status !== 'geliefert').length;
                 const f1 = escJsArg(r.foto_url || '');
 
-                const photoBtn = r.foto_url
-                    ? `<button id="tb-d-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('tx-d-${r.id}','tb-d-${r.id}','${f1}','Defekt-Foto','Ausblenden','Defekt-Foto')">Defekt-Foto</button>`
-                    : '';
+                const primaryActs = [];
+                if (canManageRep) primaryActs.push(`<button class="btn-green" onclick="openTodoResolveModal(${r.id})">✓ Behoben</button>`);
+                primaryActs.push(`<button class="btn-switch" style="border-color:var(--red); color:#ff7b72;" onclick="removeTodoRow(${t.id}, false)">Entfernen</button>`);
 
-                let acts = '';
-                if (canManageRep) {
-                    acts += `<button class="btn-green" onclick="openTodoResolveModal(${r.id})">✓ Defekt behoben</button>`;
-                }
-                if (hasPerm('request_parts')) {
-                    acts += `<a href="/lager/anfordern/${r.pinballId}/${r.id}" class="btn-yellow">+ Ersatzteil</a>`;
-                }
-                acts += `<button class="btn-switch" style="border-color:var(--red); color:#ff7b72;" onclick="removeTodoRow(${t.id}, false)">Entfernen</button>`;
+                const extraActs = [];
+                if (r.foto_url) extraActs.push(`<button id="tb-d-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('tx-d-${r.id}','tb-d-${r.id}','${f1}','Defekt-Foto','Ausblenden','Defekt-Foto')">Defekt-Foto</button>`);
+                if (hasPerm('request_parts')) extraActs.push(`<a href="/lager/anfordern/${r.pinballId}/${r.id}" class="btn-yellow">+ Ersatzteil</a>`);
+                extraActs.push(`<a href="${getFlipperUrl(r.pinballId, true)}" class="btn-switch" onclick="prepTodoFlipperNav(${r.id})">Zum Flipper →</a>`);
 
                 return `
-                    <div class="report-comment todo-card" data-todo-id="${t.id}" ${dragAttrs} style="border-left: 5px solid ${pCol}; cursor: grab;">
+                    <div class="report-comment todo-card report-expandable" data-todo-id="${t.id}" ${dragAttrs}
+                         onclick="toggleTodoCardExpand(${t.id}, event)"
+                         style="border-left: 5px solid ${pCol}; cursor: pointer;">
                         <div class="report-header-bar">
-                            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; min-width:0;">
                                 <span class="todo-rank-badge">#${idx + 1}</span>
                                 <a href="${getFlipperUrl(r.pinballId, true)}" class="flipper-origin-badge" onclick="prepTodoFlipperNav(${r.id})">📍 ${escHtml(getPinNameById(r.pinballId))}</a>
                                 <span class="badge-prio badge-prio-${r.prio}">${pLbl}</span>
                                 ${effortHtml}
-                                ${r.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
+                                ${!r.verifiziert ? '<span class="badge-unverified">UNVERIFIZIERT</span>' : ''}
                                 ${r.mergeCount >= 2 ? `<span class="badge-merged">🔗 ${r.mergeCount}x</span>` : ''}
                                 ${linkedParts ? `<a href="/lager" class="badge-part-status part-status-benoetigt" style="text-decoration:none;">🔧 ${linkedParts} Teil(e)</a>` : ''}
                             </div>
@@ -207,9 +220,10 @@
                         ${r.ursache ? `<div class="report-cause-box"><strong>Techniker-Notiz:</strong> ${escHtml(r.ursache)}</div>` : ''}
                         <div id="tx-d-${r.id}" style="margin:8px 0; display:none;"></div>
                         <div class="report-actions">
-                            <div>${photoBtn}</div>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">${acts}</div>
+                            <span class="report-more-hint">${isExpanded ? 'Weniger ▲' : 'Mehr Optionen ▾'}</span>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">${primaryActs.join('')}</div>
                         </div>
+                        ${isExpanded ? `<div class="report-extra-actions">${extraActs.join('')}</div>` : ''}
                     </div>`;
             }).join('');
         }
@@ -292,7 +306,7 @@
             document.querySelectorAll('.todo-card').forEach((el) => { el.style.opacity = ''; });
         }
 
-        // --- CUSTOM TO-DOS ANLEGEN / BEARBEITEN / ERLEDIGEN ---
+        // --- CUSTOM TO-DOS ---
 
         function openCustomTodoModal(todoId = null) {
             editingCustomTodoId = todoId;
@@ -395,7 +409,7 @@
                     <div style="min-width:0; flex:1;">
                         <strong style="color:var(--gold-l);">[${escHtml(getPinShortById(r.pinballId))}] ${escHtml(getPinNameById(r.pinballId))}</strong>
                         <span class="badge-prio badge-prio-${r.prio}" style="font-size:10px; padding:2px 6px; margin-left:6px;">${r.prio ? 'P' + r.prio : 'Offen'}</span>
-                        ${r.zeitaufwand >= 1 ? `<span class="badge-effort effort-${r.zeitaufwand}" style="font-size:10px; padding:1px 5px; margin-left:4px;">⏱ ${r.zeitaufwand}/5</span>` : ''}
+                        ${r.zeitaufwand >= 1 ? `<span class="badge-effort effort-${r.zeitaufwand}" style="font-size:10px; padding:1px 5px; margin-left:4px;">${getEffortLabel(r.zeitaufwand)}</span>` : ''}
                         <div style="margin-top:4px; color:var(--text);">${escHtml(r.text.substring(0, 115))}${r.text.length > 115 ? '…' : ''}</div>
                     </div>
                     <button type="button" class="btn-green" style="padding:6px 11px; font-size:12px; flex-shrink:0;" onclick="addReportToTodo(${r.id})">+ Hinzufügen</button>

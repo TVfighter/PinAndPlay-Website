@@ -59,7 +59,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <script src="/app.js"></script>
     <script>
         const pathSec = parseInt(getPathSegments()[1] || '12', 10);
@@ -129,14 +129,8 @@
 
         function renderQrIntoBox(text) {
             const box = document.getElementById('tv-qr-canvas');
-            box.innerHTML = '';
             const size = Math.max(88, Math.min(138, Math.round(window.innerHeight * 0.145)));
-            new QRCode(box, {
-                text,
-                width: size,
-                height: size,
-                correctLevel: QRCode.CorrectLevel.L
-            });
+            renderCompactQr(box, text, size);
         }
 
         async function loadTvDailyQr() {
@@ -173,9 +167,7 @@
             const base = pinballs.some((p) => p.isAktiv) ? pinballs.filter((p) => p.isAktiv) : pinballs;
             tvSlides = base.map((pin) => ({
                 pin,
-                scores: highscoresDB
-                    .filter((h) => h.pinballId === pin.id && h.verifiziert)
-                    .sort((a, b) => b.score - a.score)
+                scores: getVisiblePinballHighscores(pin.id)
             }));
 
             if (currentSlidePinId !== null) {

@@ -1,7 +1,6 @@
-const STATIC_CACHE = 'pinplay-static-v27';
-const PAGES_CACHE = 'pinplay-pages-v27';
+const STATIC_CACHE = 'pinplay-static-v28';
+const PAGES_CACHE = 'pinplay-pages-v28';
 
-// Nur rein oeffentliche statische Assets beim Installieren vorladen
 const PUBLIC_STATIC_PRECACHE = [
     '/logo.png',
     '/favicon.png',
@@ -9,7 +8,7 @@ const PUBLIC_STATIC_PRECACHE = [
     '/style.css',
     '/app.js',
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
-    'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js',
+    'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
     'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'
 ];
 
@@ -52,14 +51,12 @@ self.addEventListener('message', (e) => {
             const cache = await caches.open(PAGES_CACHE);
             const existingReqs = await cache.keys();
 
-            // Alle nicht mehr erlaubten Seiten sofort aus dem Cache entfernen
             await Promise.all(existingReqs.map((req) => {
                 const p = new URL(req.url).pathname;
                 if (!allowedPagesSet.has(p)) return cache.delete(req);
                 return null;
             }));
 
-            // Nur die ausdruecklich erlaubten Seiten schonend vorladen
             for (const path of normalized) {
                 try {
                     const already = await cache.match(path);
@@ -84,7 +81,6 @@ self.addEventListener('fetch', (e) => {
 
     const isLocal = url.origin === self.location.origin;
 
-    // HTML-Seiten: Network-First; Offline-Fallback nur wenn Pfad fuer aktuellen Zugang erlaubt ist
     if (req.mode === 'navigate' || req.destination === 'document') {
         e.respondWith((async () => {
             try {

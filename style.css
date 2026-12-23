@@ -2232,3 +2232,371 @@ body.pinplay-closed-theme .flipper-card:hover {
     border-color: var(--gold-l);
     color: #111;
 }
+
+/* ==========================================================================
+ *  BUGFIXES: 1-ZEICHEN-DROPDOWN, UNTERSTRICHENES +, LANGE FLIPPERNAMEN
+ *  ========================================================================== */
+.nav-dropdown-menu {
+    min-width: 175px !important;
+    width: max-content !important;
+    right: 0 !important;
+    left: auto !important;
+}
+.nav-dropdown-item,
+.nav-dropdown-header strong,
+.nav-dropdown-header span {
+    white-space: nowrap !important;
+}
+
+a.btn-add-score,
+.btn-add-score {
+    text-decoration: none !important;
+}
+
+/* Lange Namen schneiden sauber mit "..." ab, damit Knöpfe nie umbrechen */
+.detail-header {
+    flex-wrap: nowrap !important;
+    gap: 12px;
+}
+.detail-header-left {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+}
+.detail-header-left > div,
+.detail-header-left h2 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.detail-header-actions {
+    flex-shrink: 0 !important;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+@media (max-width: 780px) {
+    .detail-header {
+        flex-wrap: wrap !important;
+    }
+    .detail-header-left {
+        flex: 1 1 200px !important;
+    }
+    .detail-header-actions {
+        margin-left: auto;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+}
+
+.pin-name-truncate {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+
+/* Turnier-Match-Kopfzeile: Arena-Badge schneidet bei langen Namen ab, Timer & Dango bleiben fix */
+.tourney-match-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+}
+.tourney-match-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.tourney-match-left .flipper-origin-badge {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+}
+.tourney-match-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* ==========================================================================
+ *  FLIPPER-ÜBERSICHT: SCHNELLABSPRUNG-LEISTE & LIVE-SUCHVORSCHLÄGE
+ *  ========================================================================== */
+.overview-quick-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: -6px 0 16px 0;
+}
+.quick-chip-select {
+    padding: 7px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--border-l);
+    background: var(--elev);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    max-width: 210px;
+}
+.quick-chip-select.is-active {
+    border-color: var(--gold);
+    color: var(--gold-l);
+    background: rgba(212, 175, 55, 0.14);
+}
+.search-suggest-box {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 5px);
+    background: var(--elev);
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
+    z-index: 70;
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 5px;
+}
+.search-suggest-item {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: 5px;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    box-sizing: border-box;
+}
+.search-suggest-item:hover {
+    background: rgba(212, 175, 55, 0.16);
+    color: var(--gold-l);
+}
+.search-suggest-tag {
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+/* ==========================================================================
+ *  DETAIL: KLICKBARES GROSSBILD (LIGHTBOX) & AUFKLAPPBARE DEFEKT-AKTIONEN
+ *  ========================================================================== */
+#detail-img-box.clickable-photo {
+cursor: zoom-in;
+}
+.photo-lightbox-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.92);
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    cursor: zoom-out;
+}
+.photo-lightbox-overlay img {
+    max-width: 96vw;
+    max-height: 86vh;
+    border-radius: 8px;
+    border: 2px solid var(--gold-b);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+    object-fit: contain;
+}
+
+.report-comment.report-expandable {
+    cursor: pointer;
+}
+.report-extra-actions {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--border-l);
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+.report-more-hint {
+    font-size: 11px;
+    color: var(--muted);
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+}
+
+/* ==========================================================================
+ *  TECHNIK-TABELLE: GANZE ZELLE KLICKBAR, GLEICHBREITE POWER-KNÖPFE, MOBILE-FIX
+ *  ========================================================================== */
+table.tech-table td.tc-name {
+    padding: 0 !important;
+    text-align: left !important;
+}
+table.tech-table td.tc-name a.tech-cell-link {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 700;
+    box-sizing: border-box;
+}
+table.tech-table td.tc-name a.tech-cell-link:hover {
+    color: var(--gold-l);
+    background: rgba(212, 175, 55, 0.07);
+}
+table.tech-table td.tc-power {
+    text-align: center !important;
+}
+table.tech-table td.tc-power button.btn-power-fixed {
+    min-width: 64px;
+    width: 64px;
+    justify-content: center;
+    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    padding-left: 0;
+    padding-right: 0;
+}
+table.tech-table td.tc-loc {
+    white-space: nowrap;
+    text-align: center;
+}
+.mobile-sort-bar {
+    display: none;
+    gap: 8px;
+    align-items: center;
+    margin: -4px 0 12px 0;
+}
+
+@media (max-width: 720px) {
+    .mobile-sort-bar {
+        display: flex;
+    }
+    table.tech-table,
+    table.tech-table tbody {
+        display: block !important;
+        width: 100% !important;
+    }
+    table.tech-table thead {
+        display: none !important;
+    }
+    table.tech-table tr.tech-pin-row {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto auto !important;
+        grid-template-areas:
+        "name status power"
+        "loc reports action" !important;
+        gap: 8px 10px !important;
+        align-items: center !important;
+        padding: 10px 12px !important;
+        margin-bottom: 8px !important;
+        background: var(--elev) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 8px !important;
+    }
+    table.tech-table tr.tech-pin-row.row-expanded {
+        margin-bottom: 0 !important;
+        border-bottom-left-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+        border-bottom-color: transparent !important;
+    }
+    table.tech-table tr.tech-pin-row td {
+        display: block !important;
+        border: none !important;
+        padding: 0 !important;
+        text-align: left !important;
+        width: auto !important;
+    }
+    table.tech-table tr.tech-pin-row td::before {
+        content: none !important;
+        display: none !important;
+    }
+    table.tech-table td.tc-short { display: none !important; }
+    table.tech-table td.tc-name { grid-area: name; min-width: 0; text-align: left !important; }
+    table.tech-table td.tc-name a.tech-cell-link {
+        padding: 2px 0 !important;
+        min-height: 28px !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+    }
+    table.tech-table td.tc-status { grid-area: status; text-align: center !important; }
+    table.tech-table td.tc-power { grid-area: power; text-align: right !important; }
+    table.tech-table td.tc-loc { grid-area: loc; text-align: left !important; }
+    table.tech-table td.tc-reports { grid-area: reports; }
+    table.tech-table td.tc-action { grid-area: action; text-align: right !important; }
+}
+
+/* ==========================================================================
+ *  MATCHPLAY-STIL: KLICKBARE EINZEL-EINSTELLUNGEN & HIGHSCORE-KAMERA
+ *  ========================================================================== */
+button.mp-config-btn {
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin: -4px -6px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+button.mp-config-btn:hover {
+    background: rgba(212, 175, 55, 0.1);
+    border-color: var(--gold-b);
+}
+button.mp-config-btn .mp-config-val {
+    text-decoration: underline;
+    text-decoration-color: rgba(212, 175, 55, 0.45);
+    text-underline-offset: 3px;
+}
+
+.hs-camera-viewport {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    aspect-ratio: 4 / 3;
+    margin: 0 auto 10px auto;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #07080b;
+    border: 2px solid var(--gold-b);
+}
+.hs-camera-viewport video,
+.hs-camera-viewport img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}

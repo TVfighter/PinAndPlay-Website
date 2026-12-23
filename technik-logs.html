@@ -164,34 +164,34 @@
             if (cat === 'meldung') {
                 const tab = (act.includes('behoben') || sum.includes('behoben')) ? 'behoben' : 'offen';
                 if (flipperExists) {
-                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: tab, focusReportId: reportId, hint: 'Zur Meldung am Flipper ↗' };
+                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: tab, focusReportId: reportId, hint: 'Zur Meldung am Flipper →' };
                 }
-                return { href: tab === 'behoben' ? '/technik/archiv' : '/technik/defekte', hint: 'Zur Defekt-Übersicht ↗' };
+                return { href: tab === 'behoben' ? '/technik/archiv' : '/technik/defekte', hint: 'Zur Defekt-Übersicht →' };
             }
             if (cat === 'highscore') {
                 if (flipperExists) {
-                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: 'highscore', hint: 'Zu den Highscores am Flipper ↗' };
+                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: 'highscore', hint: 'Zu den Highscores am Flipper →' };
                 }
-                return { href: '/technik/highscores', hint: 'Zur Highscore-Übersicht ↗' };
+                return { href: '/technik/highscores', hint: 'Zur Highscore-Übersicht →' };
             }
             if (cat === 'flipper') {
                 if (flipperExists) {
-                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: 'offen', hint: 'Zum Flipper ↗' };
+                    return { href: getFlipperUrl(flipperId, hasPinballTechViewAccess()), detailTab: 'offen', hint: 'Zum Flipper →' };
                 }
-                return { href: '/technik', hint: 'Zur Flipper-Tabelle ↗' };
+                return { href: '/technik', hint: 'Zur Flipper-Tabelle →' };
             }
-            if (cat === 'betrieb') return { href: '/technik', hint: 'Zum Technik-Center ↗' };
+            if (cat === 'betrieb') return { href: '/technik', hint: 'Zum Technik-Center →' };
             if (cat === 'ersatzteil') {
-                if (partId) return { href: `/T/${partId}`, hint: 'Zum Ersatzteil im Inventar ↗' };
-                if (sum.includes('bestellt')) return { href: '/lager/bestellt', hint: 'Zu Bestellungen ↗' };
-                if (sum.includes('geliefert')) return { href: '/lager/geliefert', hint: 'Zu gelieferten Teilen ↗' };
-                if (sum.includes('bestand') || sum.includes('inventar') || sum.includes('katalog')) return { href: '/lager/inventar', hint: 'Zum Inventar ↗' };
-                return { href: '/lager/einkaufsliste', hint: 'Zum Lager ↗' };
+                if (partId) return { href: `/T/${partId}`, hint: 'Zum Ersatzteil im Inventar →' };
+                if (sum.includes('bestellt')) return { href: '/lager/bestellt', hint: 'Zu Bestellungen →' };
+                if (sum.includes('geliefert')) return { href: '/lager/geliefert', hint: 'Zu gelieferten Teilen →' };
+                if (sum.includes('bestand') || sum.includes('inventar') || sum.includes('katalog')) return { href: '/lager/inventar', hint: 'Zum Inventar →' };
+                return { href: '/lager/einkaufsliste', hint: 'Zum Lager →' };
             }
-            if (cat === 'turnier') return { href: tourneyId ? `/turnier/${tourneyId}` : '/turnier', hint: 'Zum Turnier ↗' };
-            if (cat === 'account') return { href: hasPerm('manage_accounts') ? '/accounts' : '/konto', hint: hasPerm('manage_accounts') ? 'Zu Accounts & Rollen ↗' : 'Zu Initialen ↗' };
-            if (cat === 'feedback') return { href: '/technik/feedback', hint: 'Zum Spieler-Feedback ↗' };
-            return { href: '/technik', hint: 'Öffnen ↗' };
+            if (cat === 'turnier') return { href: tourneyId ? `/turnier/${tourneyId}` : '/turnier', hint: 'Zum Turnier →' };
+            if (cat === 'account') return { href: hasPerm('manage_accounts') ? '/accounts' : '/konto', hint: hasPerm('manage_accounts') ? 'Zu Accounts & Rollen →' : 'Zu Initialen →' };
+            if (cat === 'feedback') return { href: '/technik/feedback', hint: 'Zum Spieler-Feedback →' };
+            return { href: '/technik', hint: 'Öffnen →' };
         }
 
         function onLogCardClick(detailTab, focusReportId) {
@@ -384,7 +384,7 @@
                             </div>
                             <div style="display:flex; align-items:center; gap:8px; white-space:nowrap;">
                                 <span style="font-size:12px; color:var(--muted);">${formatDateTime(l.created_at)}</span>
-                                <span style="font-size:13px; color:var(--gold-l); font-weight:800;">↗</span>
+                                <span style="font-size:13px; color:var(--gold-l); font-weight:800;">→</span>
                             </div>
                         </div>
                     </a>`;

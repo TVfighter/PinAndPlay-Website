@@ -18,7 +18,7 @@
             <div class="detail-header-left">
                 <a id="detail-back-link" href="/" class="btn-back" onclick="goBackFromDetail(event)" title="Zurück">←</a>
                 <div>
-                    <h2 id="detail-title" style="margin: 0;">Lade Flipper...</h2>
+                    <h2 id="detail-title" style="margin: 0;" title="">Lade Flipper...</h2>
                     <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:4px;">
                         <span id="detail-loaner-badge" class="badge-loaner hidden">Leihgabe (Fremdeigentum)</span>
                         <span id="detail-location-badge" class="badge-location hidden"></span>
@@ -31,7 +31,7 @@
                 <button class="btn-status-tech hidden" id="detail-status-btn" onclick="toggleMachineStatus()" title="Zwischen Spielbereit und Wartung umschalten">Status: Spielbereit</button>
                 <a id="detail-manual-btn" class="btn-yellow hidden" target="_blank" rel="noopener noreferrer">Manual (PDF)</a>
                 <button class="btn-yellow hidden" id="detail-edit-btn" onclick="enterInlineEditMode()">✏️ Editieren</button>
-                <button class="btn-yellow hidden" id="detail-tech-toggle" onclick="toggleTechSubview()">Technik-Ansicht</button>
+                <button class="btn-yellow hidden" id="detail-tech-toggle" onclick="toggleTechSubview()">Technik →</button>
                 <a id="detail-report-btn" href="#" class="btn-report" onclick="handleReportLinkClick(event)">Defekt melden</a>
 
                 <!-- INLINE-EDITIERMODUS AKTIONEN -->
@@ -42,7 +42,7 @@
 
         <div class="detail-top-section">
             <div class="detail-left">
-                <div class="placeholder-img-large" id="detail-img-box"></div>
+                <div class="placeholder-img-large" id="detail-img-box" onclick="openPhotoLightbox()"></div>
                 <div id="ie-img-controls" class="hidden" style="margin-top:10px; padding:10px 12px; background:var(--elev); border:1px solid var(--border); border-radius:6px;">
                     <label style="display:block; font-size:13px; color:var(--gold-l); margin-bottom:6px;"><strong>Flipper-Foto tauschen (VPS-Upload)</strong></label>
                     <input type="file" id="ie-img-file" accept="image/*" onchange="onInlineImgSelected()" style="width:100%; margin:0 0 6px 0; font-size:13px;">
@@ -53,7 +53,7 @@
             </div>
 
             <div class="detail-right">
-                <!-- NORMALE INFOBOX MIT TIMELINE-, HERSTELLER- & FILTER-LINKS -->
+                <!-- NORMALE INFOBOX MIT TIMELINE-, HERSTELLER- & DESIGNER-LINKS -->
                 <div id="detail-info-view" class="info-box">
                     <strong>Highscore:</strong> <span id="detail-score"></span>
                     <button type="button" id="detail-hs-toggle" class="hs-mini-toggle hidden" onclick="toggleMiniHighscores()">Weitere ▾</button>
@@ -96,7 +96,6 @@
                     <label for="ie-prod" style="font-size:12px;"><strong>Produktionsanzahl</strong></label>
                     <input type="text" id="ie-prod" style="margin-bottom:8px; padding:7px 9px;">
 
-                    <!-- STANDORT (RAUM 0-3 & PLATZNUMMER FÜR SHELLY-ZUORDNUNG) -->
                     <div style="display:flex; gap:8px; flex-wrap:wrap; padding:8px 10px; background:var(--card); border:1px solid var(--border); border-radius:5px; margin-bottom:10px;">
                         <div style="flex:1.6; min-width:140px;">
                             <label for="ie-room" style="font-size:12px;"><strong>Standort / Raum</strong></label>
@@ -150,7 +149,7 @@
         <!-- UNTERER BEREICH A: USER-ANSICHT (GEORGS TEXT) -->
         <div id="detail-desc" class="georg-text-container"></div>
 
-        <!-- UNTERER BEREICH EDIT: GEORGS TEXT DIREKT AN ORIGINAL-POSITION EDITIEREN -->
+        <!-- UNTERER BEREICH EDIT: GEORGS TEXT -->
         <div id="detail-inline-georg-wrap" class="hidden" style="margin-top: 20px;">
             <label for="ie-desc" style="display:block; font-weight:bold; color:var(--gold-l); margin-bottom:8px;">
                 Beschreibungstext (User-Ansicht / Georgs Text):
@@ -158,10 +157,10 @@
             <textarea id="ie-desc" class="inline-georg-editor"></textarea>
         </div>
 
-        <!-- UNTERER BEREICH B: TECHNIK-ANSICHT -->
+        <!-- UNTERER BEREICH B: TECHNIK-BEREICH (5 TABS: OFFEN, ARCHIV, HIGHSCORES, ERSATZTEILE, AUSGABEN) -->
         <div id="detail-tech-section" class="hidden" style="margin-top: 26px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px;">
-                <h3 style="margin: 0;">Technik: Meldungen, Archiv, Highscores &amp; Ausgaben</h3>
+                <h3 style="margin: 0;">Technik: Meldungen, Highscores, Ersatzteile &amp; Ausgaben</h3>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                     <button class="btn-switch" style="padding:6px 10px; font-size:12px;" onclick="copyFlipperQrUrl()" title="Kurze QR-Code-URL (ohne https://) kopieren">📱 QR-Link</button>
                     <button id="btn-toggle-loaner" class="btn-switch hidden" style="padding:6px 10px; font-size:12px;" onclick="toggleLoanerStatus()">Leihgabe: Nein</button>
@@ -172,6 +171,7 @@
                 <button id="tab-open" class="report-tab-btn" onclick="switchTechTab('offen')">Offen (<span id="cnt-open">0</span>)</button>
                 <button id="tab-resolved" class="report-tab-btn" onclick="switchTechTab('behoben')">Archiv (<span id="cnt-resolved">0</span>)</button>
                 <button id="tab-hs" class="report-tab-btn" onclick="switchTechTab('highscore')">Highscores (<span id="cnt-hs">0</span>)</button>
+                <button id="tab-parts" class="report-tab-btn" onclick="switchTechTab('ersatzteile')">Ersatzteile (<span id="cnt-parts">0</span>)</button>
                 <button id="tab-exp" class="report-tab-btn" onclick="switchTechTab('ausgaben')">Ausgaben (<span id="cnt-exp">0 €</span>)</button>
             </div>
 
@@ -188,8 +188,8 @@
                             <button id="pf-3" class="filter-pill pill-p3" onclick="toggleRepFilter(3)">Prio 3</button>
                         </div>
                         <div id="pills-hs" class="filter-pills-group hidden">
-                            <button id="phs-unverif" class="filter-pill pill-unverif" onclick="toggleHsFilter('unverif')">Unverifiziert</button>
-                            <button id="phs-verif" class="filter-pill pill-verif" onclick="toggleHsFilter('verif')">Verifiziert</button>
+                            <button id="phs-unverif" class="filter-pill pill-unverif" onclick="toggleHsFilter('unverif')">Ungeprüft</button>
+                            <button id="phs-verif" class="filter-pill pill-verif" onclick="toggleHsFilter('verif')">Geprüft</button>
                         </div>
                     </div>
 
@@ -242,7 +242,6 @@
             <label for="report-desc"><strong>Beschreibung des Defekts *</strong></label>
             <textarea id="report-desc" rows="5" oninput="updateUserReportNoteSlot()"></textarea>
 
-            <!-- WACKELFREIER SLOT: ERSCHEINT ERST NACH EINGABE IM DEFEKT-FELD -->
             <div id="report-note-slot" class="tech-note-slot note-hidden hidden">
                 <label for="report-cause"><strong>Techniker-Notiz (Optional)</strong></label>
                 <textarea id="report-cause" rows="2"></textarea>
@@ -259,15 +258,24 @@
         </div>
     </div>
 
-    <!-- MODAL 1: MELDUNG ANLEGEN / BEARBEITEN / VERIFIZIEREN -->
+    <!-- LIGHTBOX FÜR GROSSANSICHT DES FLIPPER-FOTOS -->
+    <div id="photo-lightbox" class="photo-lightbox-overlay hidden" onclick="closePhotoLightbox()">
+        <img id="photo-lightbox-img" alt="Flipper Großansicht" onclick="event.stopPropagation()">
+        <div id="photo-lightbox-caption" style="color:var(--gold-l); font-weight:800; margin-top:12px; font-size:16px;"></div>
+        <div style="color:var(--muted); font-size:12px; margin-top:4px;">Antippen oder ESC zum Schließen</div>
+    </div>
+
+    <!-- MODAL 1: MELDUNG ANLEGEN / BEARBEITEN / VERIFIZIEREN (INKL. ZERTEILEN-KNOPF) -->
     <div id="modal-report" class="modal-overlay hidden">
         <div class="modal-box" style="max-width: 640px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
                 <h3 id="mr-title" style="margin: 0;">Meldung bearbeiten</h3>
-                <button class="btn-switch" onclick="closeReportModal()">Abbrechen</button>
+                <div style="display:flex; gap:8px;">
+                    <button type="button" id="mr-split-btn" class="btn-yellow hidden" onclick="switchModalToSplit()">✂️ Zerteilen</button>
+                    <button class="btn-switch" onclick="closeReportModal()">Abbrechen</button>
+                </div>
             </div>
 
-            <!-- POTENTIELLE GLEICHE DEFEKTE BEIM VERIFIZIEREN -->
             <div id="mr-dup-box" class="dup-suggest-box hidden"></div>
 
             <div class="report-form">
@@ -297,7 +305,6 @@
                 <label for="mr-desc"><strong>Beschreibung *</strong></label>
                 <textarea id="mr-desc" rows="4" oninput="updateModalReportNoteSlot()"></textarea>
 
-                <!-- WACKELFREIER SLOT: ERSCHEINT ERST NACH EINGABE IM BESCHREIBUNGSFELD -->
                 <div id="mr-note-slot" class="tech-note-slot">
                     <label for="mr-cause"><strong>Techniker-Notiz (Optional)</strong></label>
                     <textarea id="mr-cause" rows="2"></textarea>
@@ -311,7 +318,67 @@
         </div>
     </div>
 
-    <!-- MODAL 2: ALS BEHOBEN ABSCHLIESSEN -->
+    <!-- MODAL 2: MELDUNG ZERTEILEN (VERFASSER & DATUM BLEIBEN ERHALTEN) -->
+    <div id="modal-split-report" class="modal-overlay hidden">
+        <div class="modal-box" style="max-width: 700px;">
+            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+                <h3 style="margin: 0;">✂️ Meldung zerteilen</h3>
+                <button class="btn-switch" onclick="closeSplitModal()">Abbrechen</button>
+            </div>
+            <div id="split-origin-banner" class="prev-score-banner" style="font-size:13px;"></div>
+            <div id="split-parts-container" style="max-height: 58vh; overflow-y: auto; padding-right: 4px;"></div>
+            <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+                <button type="button" class="btn-switch" onclick="addSplitPartRow()">+ Weiteres Stück</button>
+                <button type="button" id="split-save-btn" class="btn-green" style="flex:1; padding:12px;" onclick="confirmSplitReport()">✂️ Zerteilen &amp; speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: FLIPPER-ERSATZTEIL REGISTRIEREN / BEARBEITEN -->
+    <div id="modal-flipper-part" class="modal-overlay hidden">
+        <div class="modal-box" style="max-width: 600px;">
+            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+                <h3 id="fp-modal-title" style="margin: 0;">Ersatzteil registrieren</h3>
+                <button class="btn-switch" onclick="closeFlipperPartModal()">Abbrechen</button>
+            </div>
+            <div class="report-form">
+                <label for="fp-catalog-pick"><strong>Aus Lager-Katalog übernehmen (Optional)</strong></label>
+                <select id="fp-catalog-pick" onchange="onFpCatalogPick()"></select>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <div style="flex:1.2; min-width:190px;">
+                        <label for="fp-group"><strong>Baugruppe / Kategorie *</strong></label>
+                        <input type="text" id="fp-group" list="fp-groups-list">
+                    </div>
+                    <div style="flex:1; min-width:140px;">
+                        <label for="fp-qty"><strong>Anzahl / Einbauort (Opt.)</strong></label>
+                        <input type="text" id="fp-qty">
+                    </div>
+                </div>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <div style="flex:1.6; min-width:200px;">
+                        <label for="fp-name"><strong>Ersatzteil-Bezeichnung *</strong></label>
+                        <input type="text" id="fp-name">
+                    </div>
+                    <div style="flex:1; min-width:140px;">
+                        <label for="fp-num"><strong>Teilenummer (Opt.)</strong></label>
+                        <input type="text" id="fp-num">
+                    </div>
+                </div>
+
+                <label for="fp-url"><strong>Shop-Link (Optional)</strong></label>
+                <input type="url" id="fp-url">
+
+                <label for="fp-notes"><strong>Hinweise / Spezifikation (Optional)</strong></label>
+                <textarea id="fp-notes" rows="3"></textarea>
+
+                <button id="fp-save-btn" class="btn-green" style="width:100%; padding:13px;" onclick="saveFlipperPartModal()">Ersatzteil speichern</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: ALS BEHOBEN ABSCHLIESSEN -->
     <div id="modal-resolve" class="modal-overlay hidden">
         <div class="modal-box">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -330,7 +397,7 @@
         </div>
     </div>
 
-    <!-- MODAL 3: MELDUNG ANHÄNGEN (MERGE) -->
+    <!-- MODAL 5: MELDUNG ANHÄNGEN (MERGE) -->
     <div id="modal-merge" class="modal-overlay hidden">
         <div class="modal-box">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -347,7 +414,7 @@
         </div>
     </div>
 
-    <!-- MODAL 4: HIGHSCORE VERIFIZIEREN -->
+    <!-- MODAL 6: HIGHSCORE VERIFIZIEREN -->
     <div id="modal-verify-hs" class="modal-overlay hidden">
         <div class="modal-box" style="max-width: 620px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -359,7 +426,7 @@
                 <i>Lade Beweisfoto...</i>
             </div>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                <button id="vhs-confirm-btn" class="btn-green" style="flex: 2; padding: 13px;" onclick="confirmVerifyHs()">✓ Verifizieren &amp; Foto löschen</button>
+                <button id="vhs-confirm-btn" class="btn-green" style="flex: 2; padding: 13px;" onclick="confirmVerifyHs()">✓ Bestätigen &amp; Foto löschen</button>
                 <button class="btn-report" style="flex: 1; padding: 13px;" onclick="rejectVerifyHs()">Ablehnen &amp; Löschen</button>
             </div>
         </div>
@@ -378,12 +445,24 @@
         <option value="Dutch Pinball"></option>
     </datalist>
     <datalist id="ie-designers-list"></datalist>
+    <datalist id="fp-groups-list">
+        <option value="Flippermechaniken"></option>
+        <option value="Gummis &amp; Hülsen"></option>
+        <option value="Spulen &amp; Plunger"></option>
+        <option value="Kontakte &amp; Optos"></option>
+        <option value="Lampen &amp; LEDs"></option>
+        <option value="Plastics &amp; Rampen"></option>
+        <option value="Platinen &amp; Sicherungen"></option>
+        <option value="Pop-Bumper &amp; Slingshots"></option>
+        <option value="Allgemein"></option>
+    </datalist>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/app.js"></script>
     <script>
         const PENDING_FILTER_KEY = 'pinplay_pending_filter';
         const PENDING_MAKER_KEY = 'pinplay_pending_maker';
+        const PENDING_DESIGNER_KEY = 'pinplay_pending_designer';
         const PENDING_TIMELINE_YEAR_KEY = 'pinplay_pending_timeline_year';
 
         let currentPinball = null;
@@ -394,10 +473,15 @@
         let techTab = 'offen';
         let repFilters = { u: true, 1: true, 2: true, 3: true };
         let hsFilters = { unverif: true, verif: true };
+        let selectedPartGroup = 'all';
         let visibleDetailReportIds = [];
         let pendingFocusReportId = null;
+        const expandedReportIds = new Set();
 
         let editRepId = null;
+        let splitRepId = null;
+        let splitPartsDraft = [];
+        let editFlipperPartId = null;
         let resolveRepId = null;
         let mergeSrcId = null;
         let verifyHsId = null;
@@ -419,7 +503,7 @@
                 { v: 'merge-desc', l: 'Anzahl Meldungen ↓' }
             ],
             highscore: [
-                { v: 'hs-unverif', l: 'Unverifiziert & Punkte ↓' },
+                { v: 'hs-unverif', l: 'Ungeprüft & Punkte ↓' },
                 { v: 'hs-score', l: 'Punkte: Höchste zuerst' },
                 { v: 'hs-date', l: 'Datum: Neueste zuerst' }
             ]
@@ -432,17 +516,14 @@
         }
 
         function setFilterForIndex(query) {
-            try {
-                localStorage.setItem(PENDING_FILTER_KEY, JSON.stringify({ q: String(query || '').trim(), ts: Date.now() }));
-            } catch (e) {}
+            try { localStorage.setItem(PENDING_FILTER_KEY, JSON.stringify({ q: String(query || '').trim(), ts: Date.now() })); } catch (e) {}
         }
-
         function setMakerForIndex(makerName) {
-            try {
-                localStorage.setItem(PENDING_MAKER_KEY, JSON.stringify({ val: normalizeMakerName(makerName), ts: Date.now() }));
-            } catch (e) {}
+            try { localStorage.setItem(PENDING_MAKER_KEY, JSON.stringify({ val: normalizeMakerName(makerName), ts: Date.now() })); } catch (e) {}
         }
-
+        function setDesignerForIndex(designerName) {
+            try { localStorage.setItem(PENDING_DESIGNER_KEY, JSON.stringify({ val: String(designerName || '').trim(), ts: Date.now() })); } catch (e) {}
+        }
         function setTimelineYear(yearVal) {
             try {
                 setNavOrigin(window.location.pathname);
@@ -456,20 +537,39 @@
             const jsArg = escJsArg(clean);
             return `<a href="/" class="info-filter-link" title="${escHtml(titlePrefix)}: Nach „${escHtml(clean)}“ filtern" onmousedown="setFilterForIndex('${jsArg}')" onclick="setFilterForIndex('${jsArg}')">${escHtml(clean)}</a>`;
         }
-
         function makeMakerLink(value) {
             const clean = normalizeMakerName(value);
             if (!clean || clean === '-') return escHtml(clean || '-');
             const jsArg = escJsArg(clean);
             return `<a href="/" class="info-filter-link" title="Alle Flipper von ${escHtml(clean)} anzeigen" onmousedown="setMakerForIndex('${jsArg}')" onclick="setMakerForIndex('${jsArg}')">${escHtml(clean)}</a>`;
         }
-
+        function makeDesignerLink(value) {
+            const clean = String(value || '').trim();
+            if (!clean || clean === '-' || clean === 'Unbekannt') return escHtml(clean || '-');
+            const jsArg = escJsArg(clean);
+            return `<a href="/" class="info-filter-link" title="Alle Flipper von ${escHtml(clean)} anzeigen" onmousedown="setDesignerForIndex('${jsArg}')" onclick="setDesignerForIndex('${jsArg}')">${escHtml(clean)}</a>`;
+        }
         function makeYearTimelineLink(value) {
             const clean = String(value || '').trim();
             if (!clean || clean === '-') return escHtml(clean || '-');
             const jsArg = escJsArg(clean);
             return `<a href="/timeline" class="info-filter-link" title="Jahr ${escHtml(clean)} in der Flipper-Timeline ansehen" onmousedown="setTimelineYear('${jsArg}')" onclick="setTimelineYear('${jsArg}')">${escHtml(clean)}</a>`;
         }
+
+        // --- KLICKBARES GROSSBILD (LIGHTBOX) ---
+
+        function openPhotoLightbox() {
+            if (isInlineEditMode || !currentPinball || !currentPinball.imgUrl) return;
+            document.getElementById('photo-lightbox-img').src = currentPinball.imgUrl;
+            document.getElementById('photo-lightbox-caption').innerText = currentPinball.name;
+            document.getElementById('photo-lightbox').classList.remove('hidden');
+        }
+        function closePhotoLightbox() {
+            document.getElementById('photo-lightbox').classList.add('hidden');
+        }
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closePhotoLightbox();
+        });
 
         function toggleMiniHighscores() {
             miniHsExpanded = !miniHsExpanded;
@@ -524,6 +624,14 @@
         async function handleToggleTodo(reportId) {
             const ok = await toggleReportTodo(reportId);
             if (ok) renderTechTab();
+        }
+
+        function toggleReportCardExpand(reportId, event) {
+            if (event && event.target.closest('button, a, input, select, textarea, label')) return;
+            const id = Number(reportId);
+            if (expandedReportIds.has(id)) expandedReportIds.delete(id);
+            else expandedReportIds.add(id);
+            renderTechTab();
         }
 
         // --- INLINE-EDITIERMODUS ---
@@ -694,7 +802,10 @@
 
         function renderDetailInfoBox() {
             const p = currentPinball;
-            document.getElementById('detail-title').innerText = p.name;
+            const titleEl = document.getElementById('detail-title');
+            titleEl.innerText = p.name;
+            titleEl.title = p.name;
+
             document.getElementById('detail-score').innerText = p.score;
             document.getElementById('detail-year').innerHTML = makeYearTimelineLink(p.year);
             document.getElementById('detail-maker').innerHTML = makeMakerLink(p.maker);
@@ -704,13 +815,11 @@
                 ? p.designerList
                 : String(p.designer || '').split(',').map((s) => s.trim()).filter(Boolean);
             document.getElementById('detail-designer').innerHTML = dList.length > 0 && dList[0] !== 'Unbekannt'
-                ? dList.map((d) => makeInfoFilterLink(d, 'Designer')).join(', ')
+                ? dList.map((d) => makeDesignerLink(d)).join(', ')
                 : 'Unbekannt';
 
-            const verified = highscoresDB
-                .filter((h) => h.pinballId === p.id && h.verifiziert)
-                .sort((a, b) => b.score - a.score);
-            const runnerUps = verified.slice(1, 6);
+            const visibleScores = getVisiblePinballHighscores(p.id);
+            const runnerUps = visibleScores.slice(1, 6);
             const toggleBtn = document.getElementById('detail-hs-toggle');
             const miniList = document.getElementById('detail-hs-mini-list');
 
@@ -723,11 +832,12 @@
                     const rankHtml = rank <= 3
                         ? `<span class="rank-badge rank-${rank}" style="min-width:24px; height:20px; font-size:11px;">${rank}.</span>`
                         : `<strong style="color:var(--muted); min-width:24px; display:inline-block; text-align:center;">${rank}.</strong>`;
+                    const pend = !entry.verifiziert ? ' <span title="Wird noch geprüft" style="font-size:11px; color:var(--muted);">⏳</span>' : '';
                     return `
                         <div class="hs-mini-row">
                             <div style="display:flex; align-items:center; gap:7px;">
                                 ${rankHtml}
-                                <strong>${escHtml(getFormattedPlayerDisplay(entry.initials))}</strong>
+                                <strong>${escHtml(getFormattedPlayerDisplay(entry.initials))}</strong>${pend}
                             </div>
                             <strong style="color:var(--gold-l); font-variant-numeric:tabular-nums;">${formatScore(entry.score)}</strong>
                         </div>`;
@@ -739,6 +849,8 @@
             }
 
             const imgBox = document.getElementById('detail-img-box');
+            imgBox.classList.toggle('clickable-photo', !isInlineEditMode && !!p.imgUrl);
+            imgBox.title = (!isInlineEditMode && p.imgUrl) ? 'Zum Vergrößern klicken' : '';
             if (!isInlineEditMode) {
                 const html = p.imgUrl ? `<img src="${p.imgUrl}" alt="${escHtml(p.name)}">` : '';
                 if (imgBox.innerHTML !== html) imgBox.innerHTML = html;
@@ -839,9 +951,10 @@
 
             editBtn.classList.toggle('hidden', !(showTechView && canEditPin));
 
+            // Switch-Knopf ohne das Wort "Ansicht", stattdessen mit horizontalem Pfeil
             if (canTechView) {
                 techToggle.classList.remove('hidden');
-                techToggle.innerText = showTechView ? 'User-Ansicht' : 'Technik-Ansicht';
+                techToggle.innerText = showTechView ? 'User →' : 'Technik →';
             } else {
                 techToggle.classList.add('hidden');
             }
@@ -982,7 +1095,7 @@
 
                 await reloadMachine();
                 btn.classList.remove('btn-busy');
-                btn.innerText = autoVerify ? `✓ Direkt verifiziert (Prio ${prioVal}) gemeldet!` : '✓ Defekt gemeldet!';
+                btn.innerText = autoVerify ? `✓ Defekt (Prio ${prioVal}) gemeldet!` : '✓ Defekt gemeldet!';
                 st.style.color = '#3fb950'; st.innerText = btn.innerText;
                 showActionToast(btn.innerText, 'success');
 
@@ -1005,10 +1118,17 @@
             }
         }
 
-        // --- TECHNIK-SUBTABS ---
+        // --- TECHNIK-SUBTABS (INKL. NEUEM 4. TAB: ERSATZTEILE) ---
+
+        function canViewFlipperParts() {
+            return hasPerm('view_reports') || hasPerm('request_parts') || hasPerm('manage_parts') || hasPerm('manage_flippers');
+        }
+        function canManageFlipperParts() {
+            return hasPerm('manage_parts') || hasPerm('manage_flippers') || hasPerm('manage_reports') || hasPerm('request_parts');
+        }
 
         function populateSort(tab) {
-            if (tab === 'ausgaben') return;
+            if (tab === 'ausgaben' || tab === 'ersatzteile') return;
             const sel = document.getElementById('tech-sort-select');
             const prev = sel.value;
             const opts = SORT_OPTS[tab] || SORT_OPTS.offen;
@@ -1017,9 +1137,10 @@
         }
 
         function switchTechTab(tab) {
-            if ((tab === 'offen' || tab === 'behoben') && !hasPerm('view_reports')) tab = hasPerm('verify_highscores') ? 'highscore' : 'ausgaben';
-            if (tab === 'highscore' && !hasPerm('verify_highscores') && hasPerm('view_reports')) tab = 'offen';
-            if (tab === 'ausgaben' && !hasPerm('view_expenses')) tab = hasPerm('view_reports') ? 'offen' : 'highscore';
+            if ((tab === 'offen' || tab === 'behoben') && !hasPerm('view_reports')) tab = hasPerm('verify_highscores') ? 'highscore' : (canViewFlipperParts() ? 'ersatzteile' : 'ausgaben');
+            if (tab === 'highscore' && !hasPerm('verify_highscores')) tab = hasPerm('view_reports') ? 'offen' : 'ersatzteile';
+            if (tab === 'ersatzteile' && !canViewFlipperParts()) tab = hasPerm('view_reports') ? 'offen' : 'ausgaben';
+            if (tab === 'ausgaben' && !hasPerm('view_expenses')) tab = hasPerm('view_reports') ? 'offen' : 'ersatzteile';
             techTab = tab;
             populateSort(tab);
             renderTechTab();
@@ -1047,6 +1168,11 @@
             else openReportModal(null);
         }
 
+        function selectPartGroupFilter(grp) {
+            selectedPartGroup = grp;
+            renderTechTab();
+        }
+
         function pickRandomDetailReport() {
             if (!visibleDetailReportIds.length) { showActionToast('Keine Meldungen zum Auswählen sichtbar.', 'info'); return; }
             const chosenId = visibleDetailReportIds[Math.floor(Math.random() * visibleDetailReportIds.length)];
@@ -1061,41 +1187,134 @@
             showActionToast(`🎲 Zufalls-Meldung #${chosenId}${rep ? ': ' + rep.text.substring(0, 55) : ''}`, 'info', 3800);
         }
 
+        function renderFlipperPartsTab() {
+            const box = document.getElementById('tech-tab-list');
+            const canEdit = canManageFlipperParts();
+            const canReq = hasPerm('request_parts');
+            const allPinParts = flipperPartsDB.filter((fp) => fp.pinballId === currentPinball.id);
+
+            const groups = Array.from(new Set(allPinParts.map((fp) => fp.partGroup || 'Allgemein'))).sort((a, b) => a.localeCompare(b, 'de'));
+            if (selectedPartGroup !== 'all' && !groups.includes(selectedPartGroup)) {
+                selectedPartGroup = 'all';
+            }
+
+            const groupPillsHtml = groups.length > 0
+                ? `<div class="filter-pills-group" style="margin-bottom: 14px;">
+                       <button type="button" class="filter-pill pill-unverif ${selectedPartGroup === 'all' ? '' : 'inactive'}" onclick="selectPartGroupFilter('all')">Alle Gruppen (${allPinParts.length})</button>
+                       ${groups.map((g) => {
+                           const cnt = allPinParts.filter((x) => (x.partGroup || 'Allgemein') === g).length;
+                           return `<button type="button" class="filter-pill pill-p3 ${selectedPartGroup === g ? '' : 'inactive'}" onclick="selectPartGroupFilter('${escJsArg(g)}')">${escHtml(g)} (${cnt})</button>`;
+                       }).join('')}
+                   </div>`
+                : '';
+
+            const headerRow = `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+                    <span style="font-size:13px; color:var(--muted);">Registrierte Ersatzteile &amp; Baugruppen für <strong>${escHtml(currentPinball.name)}</strong></span>
+                    ${canEdit ? '<button type="button" class="btn-green" onclick="openFlipperPartModal(null)">+ Ersatzteil registrieren</button>' : ''}
+                </div>
+                ${groupPillsHtml}`;
+
+            if (!allPinParts.length) {
+                box.innerHTML = headerRow + `
+                    <div class="report-comment" style="text-align:center; padding:24px;">
+                        <p style="color:var(--muted); margin:0 0 12px 0;">Für diesen Flipper wurden noch keine Ersatzteile registriert (z. B. Flippermechaniken, Spulen, Gummis oder Optos).</p>
+                        ${canEdit ? '<button type="button" class="btn-green" onclick="openFlipperPartModal(null)">+ Erstes Ersatzteil anlegen</button>' : ''}
+                    </div>`;
+                return;
+            }
+
+            const visibleGroups = selectedPartGroup === 'all' ? groups : [selectedPartGroup];
+
+            const sectionsHtml = visibleGroups.map((grp) => {
+                const items = allPinParts.filter((fp) => (fp.partGroup || 'Allgemein') === grp);
+                const rowsHtml = items.map((fp) => {
+                    const cat = fp.partId ? partsCatalogDB.find((c) => c.id === fp.partId) : null;
+                    const stockBadge = cat
+                        ? `<a href="/T/${cat.id}" class="perm-tag-pill" style="text-decoration:none; border-color:${cat.stockQty > 0 ? 'var(--green)' : 'var(--red)'}; color:${cat.stockQty > 0 ? '#7ee787' : '#ff7b72'};">📦 Lager: ${cat.stockQty} Stk.</a>`
+                        : '';
+                    const shopHref = fp.shopUrl || cat?.shopUrl || '';
+                    const partNo = fp.partNumber || cat?.partNumber || '';
+
+                    return `
+                        <div class="dup-suggest-row" style="align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                            <div style="min-width:200px; flex:1;">
+                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    <strong style="font-size:15px; color:var(--text);">${escHtml(fp.partName)}</strong>
+                                    ${partNo ? `<code style="font-size:12px; color:var(--gold-l); background:var(--elev); padding:1px 6px; border-radius:4px;">${escHtml(partNo)}</code>` : ''}
+                                    ${fp.quantityInstalled ? `<span class="perm-tag-pill">${escHtml(fp.quantityInstalled)}</span>` : ''}
+                                    ${stockBadge}
+                                </div>
+                                ${fp.notes ? `<div style="font-size:12px; color:var(--muted); margin-top:4px;">${escHtml(fp.notes)}</div>` : ''}
+                            </div>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                                ${shopHref ? `<a href="${escHtml(shopHref)}" target="_blank" rel="noopener noreferrer" class="btn-switch" style="padding:5px 9px; font-size:12px;">Shop ↗</a>` : ''}
+                                ${canReq ? `<a href="/lager/anfordern/${currentPinball.id}" class="btn-yellow" style="padding:5px 9px; font-size:12px;">+ Anfordern</a>` : ''}
+                                ${canEdit ? `<button type="button" class="btn-switch" style="padding:5px 9px; font-size:12px;" onclick="openFlipperPartModal(${fp.id})">✏️</button>` : ''}
+                                ${canEdit ? `<button type="button" class="btn-report" style="padding:5px 9px; font-size:12px;" onclick="deleteFlipperPart(${fp.id})">🗑️</button>` : ''}
+                            </div>
+                        </div>`;
+                }).join('');
+
+                return `
+                    <div class="report-comment" style="border-left:4px solid var(--blue); margin-bottom:14px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                            <strong style="font-size:16px; color:var(--gold-l);">${escHtml(grp)}</strong>
+                            <span class="perm-tag-pill">${items.length} Teil${items.length === 1 ? '' : 'e'}</span>
+                        </div>
+                        ${rowsHtml}
+                    </div>`;
+            }).join('');
+
+            box.innerHTML = headerRow + sectionsHtml;
+        }
+
         function renderTechTab() {
             if (!currentPinball) return;
             const canRep = hasPerm('view_reports');
             const canManageRep = hasPerm('manage_reports');
             const canVerifyHs = hasPerm('verify_highscores');
+            const canParts = canViewFlipperParts();
             const canExp = hasPerm('view_expenses');
 
             const pinReps = reportsDB.filter((r) => r.pinballId === currentPinball.id);
+            const pinPartsCount = flipperPartsDB.filter((fp) => fp.pinballId === currentPinball.id).length;
             const accData = canExp ? computePinballAccounting() : null;
             const pinBucket = accData ? (accData.perPin.get(String(currentPinball.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [] }) : null;
 
             document.getElementById('cnt-open').innerText = pinReps.filter((r) => r.status === 'offen').length;
             document.getElementById('cnt-resolved').innerText = pinReps.filter((r) => r.status === 'behoben').length;
             document.getElementById('cnt-hs').innerText = highscoresDB.filter((h) => h.pinballId === currentPinball.id).length;
+            document.getElementById('cnt-parts').innerText = pinPartsCount;
             document.getElementById('cnt-exp').innerText = pinBucket ? formatEuro(pinBucket.total) : '0 €';
 
             document.getElementById('tab-open').className = 'report-tab-btn' + (techTab === 'offen' ? ' active-open' : '') + (!canRep ? ' hidden' : '');
             document.getElementById('tab-resolved').className = 'report-tab-btn' + (techTab === 'behoben' ? ' active-resolved' : '') + (!canRep ? ' hidden' : '');
             document.getElementById('tab-hs').className = 'report-tab-btn' + (techTab === 'highscore' ? ' active-highscore' : '') + (!canVerifyHs ? ' hidden' : '');
+            document.getElementById('tab-parts').className = 'report-tab-btn' + (techTab === 'ersatzteile' ? ' active-open' : '') + (!canParts ? ' hidden' : '');
             document.getElementById('tab-exp').className = 'report-tab-btn' + (techTab === 'ausgaben' ? ' active-open' : '') + (!canExp ? ' hidden' : '');
 
+            const hideCtrl = techTab === 'ausgaben' || techTab === 'ersatzteile';
             const ctrl = document.getElementById('tech-controls-box');
-            ctrl.className = 'report-controls' + (techTab === 'behoben' ? ' resolved-mode-controls' : (techTab === 'highscore' ? ' highscore-mode-controls' : '')) + (techTab === 'ausgaben' ? ' hidden' : '');
+            ctrl.className = 'report-controls' + (techTab === 'behoben' ? ' resolved-mode-controls' : (techTab === 'highscore' ? ' highscore-mode-controls' : '')) + (hideCtrl ? ' hidden' : '');
 
             document.getElementById('pills-reports').classList.toggle('hidden', techTab === 'highscore');
             document.getElementById('pills-hs').classList.toggle('hidden', techTab !== 'highscore');
-            document.getElementById('detail-rand-rep-btn').classList.toggle('hidden', techTab === 'highscore' || techTab === 'ausgaben');
+            document.getElementById('detail-rand-rep-btn').classList.toggle('hidden', techTab === 'highscore' || hideCtrl);
 
             const addBtn = document.getElementById('tech-add-btn');
             if (techTab === 'highscore') {
                 addBtn.classList.remove('hidden');
                 addBtn.innerText = '+ Neuer Highscore';
             } else {
-                addBtn.classList.toggle('hidden', !canManageRep);
+                addBtn.classList.toggle('hidden', !canManageRep || hideCtrl);
                 addBtn.innerText = '+ Neue Meldung';
+            }
+
+            if (techTab === 'ersatzteile') {
+                visibleDetailReportIds = [];
+                renderFlipperPartsTab();
+                return;
             }
 
             const box = document.getElementById('tech-tab-list');
@@ -1131,7 +1350,7 @@
                             <strong style="font-size:19px; color:var(--gold-l); margin-left:6px;">${formatEuro(pinBucket.total)}</strong><br>
                             <span style="font-size:12px; color:var(--muted);">${ownerNote}</span>
                         </div>
-                        <a href="/lager/ausgaben" class="btn-yellow">Alle Flipper-Ausgaben ↗</a>
+                        <a href="/lager/ausgaben" class="btn-yellow">Alle Flipper-Ausgaben →</a>
                     </div>
                     ${rowsHtml}`;
                 return;
@@ -1161,13 +1380,13 @@
                         <div class="report-comment ${!h.verifiziert ? 'unverified-card' : ''}" style="border-left:5px solid ${h.verifiziert ? 'var(--green)' : 'var(--gold)'};">
                             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                                 <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
-                                    ${h.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">Unverifiziert</span>'}
+                                    ${h.verifiziert ? '' : '<span class="badge-unverified">Ungeprüft</span>'}
                                     <strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(h.initials))}</strong>
                                     — <strong style="font-size:16px;">${formatScore(h.score)} Punkte</strong>
                                     <span style="color:var(--muted); font-size:13px;">(${new Date(h.date).toLocaleDateString('de-DE')})</span>
                                 </div>
                                 <div style="display:flex; gap:8px;">
-                                    ${(!h.verifiziert && canVerifyHs) ? `<button class="btn-green" onclick="openVerifyHsModal(${h.id})">Verifizieren</button>` : ''}
+                                    ${(!h.verifiziert && canVerifyHs) ? `<button class="btn-green" onclick="openVerifyHsModal(${h.id})">Prüfen</button>` : ''}
                                     ${canVerifyHs ? `<button class="btn-report" onclick="deleteHighscore(${h.id}, '${safeFoto}')">Löschen</button>` : ''}
                                 </div>
                             </div>
@@ -1188,13 +1407,8 @@
                 if (sortVal === 'res-desc') return rB - rA;
                 if (sortVal === 'res-asc') return rA - rB;
                 if (sortVal === 'merge-desc') return (b.mergeCount - a.mergeCount) || (dB - dA);
-                if (sortVal === 'effort-asc') {
-                    const eA = a.zeitaufwand || 99, eB = b.zeitaufwand || 99;
-                    return (eA - eB) || (dB - dA);
-                }
-                if (sortVal === 'effort-desc') {
-                    return ((b.zeitaufwand || 0) - (a.zeitaufwand || 0)) || (dB - dA);
-                }
+                if (sortVal === 'effort-asc') return ((a.zeitaufwand || 99) - (b.zeitaufwand || 99)) || (dB - dA);
+                if (sortVal === 'effort-desc') return ((b.zeitaufwand || 0) - (a.zeitaufwand || 0)) || (dB - dA);
                 if (a.verifiziert !== b.verifiziert) return a.verifiziert ? 1 : -1;
                 if (a.prio !== b.prio) return a.prio - b.prio;
                 return dB - dA;
@@ -1209,44 +1423,56 @@
 
             box.innerHTML = list.map((r) => {
                 const pCol = r.prio === 1 ? 'var(--red)' : (r.prio === 2 ? 'var(--orange)' : (r.prio === 3 ? 'var(--blue)' : 'var(--gold)'));
-                const pLabel = r.prio === 1 ? 'PRIO 1 — UNSPIELBAR' : (r.prio === 2 ? 'PRIO 2 — SPIELSPAß NEGATIV' : (r.prio === 3 ? 'PRIO 3 — KAUM SPÜRBAR' : 'PRIO OFFEN'));
+                const pLabel = r.prio === 1 ? 'PRIO 1' : (r.prio === 2 ? 'PRIO 2' : (r.prio === 3 ? 'PRIO 3' : 'PRIO OFFEN'));
                 const safeF1 = escJsArg(r.foto_url || ''), safeF2 = escJsArg(r.loesung_foto_url || '');
                 const inTodo = isReportInTodo(r.id);
+                const isExpanded = expandedReportIds.has(r.id);
                 const effortHtml = r.zeitaufwand >= 1 ? `<span class="badge-effort effort-${r.zeitaufwand}">${getEffortLabel(r.zeitaufwand)}</span>` : '';
 
-                const photoBtns = [];
-                if (r.foto_url) photoBtns.push(`<button id="b-def-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('p-def-${r.id}','b-def-${r.id}','${safeF1}','Defekt-Foto','Ausblenden','Foto der Meldung')">Defekt-Foto</button>`);
-                if (r.loesung_foto_url) photoBtns.push(`<button id="b-sol-${r.id}" class="btn-switch" style="border-color:var(--green);color:#7ee787;" onclick="togglePrivatePhoto('p-sol-${r.id}','b-sol-${r.id}','${safeF2}','Lösungs-Foto','Ausblenden','Foto der Lösung')">Lösungs-Foto</button>`);
-
-                let acts = '';
-                if (r.status === 'offen' && isLoggedIn) {
-                    acts += `<button class="btn-switch btn-todo-toggle ${inTodo ? 'todo-active' : ''}" onclick="handleToggleTodo(${r.id})" title="Auf deine persönliche To-Do-Liste setzen">${inTodo ? '📌 Meine To-Do ✓' : '📌 To-Do'}</button>`;
+                // 1-2 primäre, direkt sichtbare Knöpfe für diese Seite
+                const primaryActs = [];
+                if (r.status === 'offen') {
+                    if (canManageRep) {
+                        primaryActs.push(r.verifiziert
+                            ? `<button class="btn-green" onclick="openResolveModal(${r.id})">✓ Behoben</button>`
+                            : `<button class="btn-green" onclick="openReportModal(${r.id})">Verifizieren &amp; Prio</button>`);
+                    }
+                    if (isLoggedIn) {
+                        primaryActs.push(`<button class="btn-switch btn-todo-toggle ${inTodo ? 'todo-active' : ''}" onclick="handleToggleTodo(${r.id})">${inTodo ? '📌 To-Do ✓' : '📌 To-Do'}</button>`);
+                    }
+                } else if (r.loesung_foto_url) {
+                    primaryActs.push(`<button id="b-sol-${r.id}" class="btn-switch" style="border-color:var(--green);color:#7ee787;" onclick="togglePrivatePhoto('p-sol-${r.id}','b-sol-${r.id}','${safeF2}','Lösungs-Foto','Ausblenden','Foto der Lösung')">Lösungs-Foto</button>`);
                 }
+
+                // Restliche Knöpfe sauber aufklappbar durch Klick auf die Meldung selbst
+                const extraActs = [];
+                if (r.foto_url) extraActs.push(`<button id="b-def-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('p-def-${r.id}','b-def-${r.id}','${safeF1}','Defekt-Foto','Ausblenden','Foto der Meldung')">Defekt-Foto</button>`);
+                if (r.status === 'offen' && r.loesung_foto_url) extraActs.push(`<button id="b-sol-${r.id}" class="btn-switch" style="border-color:var(--green);color:#7ee787;" onclick="togglePrivatePhoto('p-sol-${r.id}','b-sol-${r.id}','${safeF2}','Lösungs-Foto','Ausblenden','Foto der Lösung')">Lösungs-Foto</button>`);
                 if (canManageRep) {
-                    acts += r.verifiziert
-                        ? `<button class="btn-switch" onclick="openReportModal(${r.id})">Bearbeiten</button>`
-                        : `<button class="btn-green" onclick="openReportModal(${r.id})">Verifizieren &amp; Prio</button>`;
-                    if (peers.length >= 2) acts += `<button class="btn-switch" onclick="openMergeModal(${r.id})">Anhängen</button>`;
-                    if (r.status === 'offen') acts += `<button class="btn-green" onclick="openResolveModal(${r.id})">Behoben</button>`;
+                    if (r.verifiziert || r.status === 'behoben') extraActs.push(`<button class="btn-switch" onclick="openReportModal(${r.id})">Bearbeiten</button>`);
+                    extraActs.push(`<button class="btn-switch" onclick="openSplitModal(${r.id})">✂️ Zerteilen</button>`);
+                    if (peers.length >= 2) extraActs.push(`<button class="btn-switch" onclick="openMergeModal(${r.id})">Anhängen</button>`);
                 }
                 if (hasPerm('request_parts') && r.status === 'offen') {
-                    acts += `<a href="/lager/anfordern/${currentPinball.id}/${r.id}" class="btn-yellow">+ Ersatzteil</a>`;
+                    extraActs.push(`<a href="/lager/anfordern/${currentPinball.id}/${r.id}" class="btn-yellow">+ Ersatzteil</a>`);
                 }
-                if (canManageRep) acts += `<button class="btn-report" onclick="deleteReport(${r.id}, '${safeF1}', '${safeF2}')">Löschen</button>`;
+                if (canManageRep) extraActs.push(`<button class="btn-report" onclick="deleteReport(${r.id}, '${safeF1}', '${safeF2}')">Löschen</button>`);
 
                 return `
-                    <div id="det-rep-${r.id}" class="report-comment ${r.status === 'behoben' ? 'resolved-card' : (!r.verifiziert ? 'unverified-card' : '')}" style="border-left:5px solid ${r.status === 'behoben' ? 'var(--green)' : pCol};">
+                    <div id="det-rep-${r.id}" class="report-comment report-expandable ${r.status === 'behoben' ? 'resolved-card' : (!r.verifiziert ? 'unverified-card' : '')}"
+                         onclick="toggleReportCardExpand(${r.id}, event)"
+                         style="border-left:5px solid ${r.status === 'behoben' ? 'var(--green)' : pCol};">
                         <div class="report-header-bar">
                             <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                                 <span class="badge-prio badge-prio-${r.prio}">${pLabel}</span>
                                 ${effortHtml}
-                                ${r.verifiziert ? '<span class="badge-verified">Verifiziert</span>' : '<span class="badge-unverified">UNVERIFIZIERT</span>'}
+                                ${!r.verifiziert ? '<span class="badge-unverified">UNVERIFIZIERT</span>' : ''}
                                 ${inTodo && r.status === 'offen' ? '<a href="/technik/todo" class="perm-tag-pill" style="border-color:#ec4899; color:#f9a8d4; text-decoration:none;">📌 To-Do</a>' : ''}
                                 ${r.createdByName ? `<span class="perm-tag-pill" style="color:var(--gold-l);">👤 ${escHtml(r.createdByName)}</span>` : ''}
-                                ${r.mergeCount >= 2 ? `<span class="badge-merged">🔗 ${r.mergeCount} Meldungen</span>` : ''}
-                                ${r.status === 'behoben' ? `<span class="badge-resolved">Behoben am ${formatDateTime(r.behobenAm || r.date)}</span>` : ''}
+                                ${r.mergeCount >= 2 ? `<span class="badge-merged">🔗 ${r.mergeCount}x</span>` : ''}
+                                ${r.status === 'behoben' ? `<span class="badge-resolved">Behoben ${formatDateTime(r.behobenAm || r.date)}</span>` : ''}
                             </div>
-                            <span style="color:var(--muted); font-size:13px;">Gemeldet am ${formatDateTime(r.date)}</span>
+                            <span style="color:var(--muted); font-size:12px;">${formatDateTime(r.date)}</span>
                         </div>
                         <div class="report-body-text">${escHtml(r.text)}</div>
                         ${r.ursache ? `<div class="report-cause-box"><strong>Techniker-Notiz:</strong><br>${escHtml(r.ursache)}</div>` : ''}
@@ -1255,9 +1481,10 @@
                         <div id="p-def-${r.id}" style="margin:8px 0; display:none;"></div>
                         <div id="p-sol-${r.id}" style="margin:8px 0; display:none;"></div>
                         <div class="report-actions">
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">${photoBtns.join('')}</div>
-                            <div style="display:flex; gap:8px; flex-wrap:wrap;">${acts}</div>
+                            <span class="report-more-hint">${extraActs.length ? (isExpanded ? 'Weniger ▲' : 'Mehr Optionen ▾') : ''}</span>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">${primaryActs.join('')}</div>
                         </div>
+                        ${(isExpanded && extraActs.length) ? `<div class="report-extra-actions">${extraActs.join('')}</div>` : ''}
                     </div>`;
             }).join('');
 
@@ -1274,7 +1501,234 @@
             }
         }
 
-        // --- MODALS (PRIO PFLICHT OHNE VORAUSWAHL, ZEITAUFWAND 0..5, DUPLIKATE) ---
+        // --- FLIPPER-ERSATZTEIL MODAL ---
+
+        function openFlipperPartModal(fpId = null) {
+            if (!canManageFlipperParts() || !currentPinball) return;
+            editFlipperPartId = fpId;
+
+            const catSel = document.getElementById('fp-catalog-pick');
+            catSel.innerHTML = '<option value="">-- Frei eingeben oder aus Lager-Katalog wählen --</option>'
+                + partsCatalogDB.map((c) => `<option value="${c.id}">${escHtml(c.partName)}${c.partNumber ? ` (${escHtml(c.partNumber)})` : ''} — Lager: ${c.stockQty}</option>`).join('');
+
+            const existing = fpId !== null ? flipperPartsDB.find((x) => x.id === fpId) : null;
+            if (!existing) {
+                document.getElementById('fp-modal-title').innerText = `Ersatzteil registrieren (${currentPinball.name})`;
+                catSel.value = '';
+                document.getElementById('fp-group').value = selectedPartGroup !== 'all' ? selectedPartGroup : 'Flippermechaniken';
+                document.getElementById('fp-qty').value = '';
+                document.getElementById('fp-name').value = '';
+                document.getElementById('fp-num').value = '';
+                document.getElementById('fp-url').value = '';
+                document.getElementById('fp-notes').value = '';
+            } else {
+                document.getElementById('fp-modal-title').innerText = 'Ersatzteil bearbeiten';
+                catSel.value = existing.partId ? String(existing.partId) : '';
+                document.getElementById('fp-group').value = existing.partGroup || 'Allgemein';
+                document.getElementById('fp-qty').value = existing.quantityInstalled || '';
+                document.getElementById('fp-name').value = existing.partName || '';
+                document.getElementById('fp-num').value = existing.partNumber || '';
+                document.getElementById('fp-url').value = existing.shopUrl || '';
+                document.getElementById('fp-notes').value = existing.notes || '';
+            }
+
+            document.getElementById('modal-flipper-part').classList.remove('hidden');
+        }
+
+        function closeFlipperPartModal() {
+            document.getElementById('modal-flipper-part').classList.add('hidden');
+            editFlipperPartId = null;
+        }
+
+        function onFpCatalogPick() {
+            const cid = Number(document.getElementById('fp-catalog-pick').value || 0);
+            if (!cid) return;
+            const cat = partsCatalogDB.find((c) => c.id === cid);
+            if (!cat) return;
+            document.getElementById('fp-name').value = cat.partName || '';
+            if (cat.partNumber) document.getElementById('fp-num').value = cat.partNumber;
+            if (cat.shopUrl) document.getElementById('fp-url').value = cat.shopUrl;
+        }
+
+        async function saveFlipperPartModal() {
+            const group = document.getElementById('fp-group').value.trim() || 'Allgemein';
+            const partName = document.getElementById('fp-name').value.trim();
+            if (!partName) { showActionToast('Bitte eine Ersatzteil-Bezeichnung eingeben!', 'error'); return; }
+
+            const cid = Number(document.getElementById('fp-catalog-pick').value || 0) || null;
+            const payload = {
+                flipper_id: currentPinball.id,
+                part_group: group,
+                part_id: cid,
+                part_name: partName,
+                part_number: document.getElementById('fp-num').value.trim(),
+                quantity_installed: document.getElementById('fp-qty').value.trim(),
+                shop_url: document.getElementById('fp-url').value.trim(),
+                notes: document.getElementById('fp-notes').value.trim()
+            };
+
+            const btn = document.getElementById('fp-save-btn');
+            btn.disabled = true; btn.classList.add('btn-busy');
+            try {
+                const res = editFlipperPartId === null
+                    ? await db.from('flipper_parts').insert([payload])
+                    : await db.from('flipper_parts').update(payload).eq('id', editFlipperPartId);
+                if (res.error) throw res.error;
+                closeFlipperPartModal();
+                showActionToast('✓ Ersatzteil gespeichert!', 'success');
+                await reloadMachine();
+            } catch (err) {
+                showActionToast('Fehler: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false; btn.classList.remove('btn-busy');
+            }
+        }
+
+        async function deleteFlipperPart(fpId) {
+            if (!confirm('Dieses registrierte Ersatzteil wirklich entfernen?')) return;
+            const { error } = await db.from('flipper_parts').delete().eq('id', fpId);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            showActionToast('Ersatzteil entfernt.', 'info');
+            await reloadMachine();
+        }
+
+        // --- MELDUNG ZERTEILEN (SPLIT) ---
+
+        function switchModalToSplit() {
+            const id = editRepId;
+            if (!id) return;
+            closeReportModal();
+            openSplitModal(id);
+        }
+
+        function openSplitModal(reportId) {
+            const r = reportsDB.find((x) => x.id === reportId);
+            if (!r || !hasPerm('manage_reports')) return;
+            splitRepId = reportId;
+
+            const authorStr = r.createdByName || r.email || 'Besucher';
+            document.getElementById('split-origin-banner').innerHTML =
+                `Ursprüngliche Meldung von <strong style="color:var(--gold-l);">${escHtml(authorStr)}</strong> vom <strong>${formatDateTime(r.date)}</strong> — Verfasser und Datum bleiben auf allen Teilen erhalten.`;
+
+            const lines = String(r.text || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
+            const firstText = lines.length >= 2 ? lines[0] : r.text;
+            const secondText = lines.length >= 2 ? lines.slice(1).join('\n') : '';
+
+            splitPartsDraft = [
+                { meldung: firstText, intensitaet: (r.verifiziert && r.prio >= 1) ? String(r.prio) : '', zeitaufwand: String(r.zeitaufwand || 0), ursache: r.ursache || '' },
+                { meldung: secondText, intensitaet: '', zeitaufwand: '0', ursache: '' }
+            ];
+            renderSplitPartsForm();
+            document.getElementById('modal-split-report').classList.remove('hidden');
+        }
+
+        function closeSplitModal() {
+            document.getElementById('modal-split-report').classList.add('hidden');
+            splitRepId = null;
+            splitPartsDraft = [];
+        }
+
+        function syncSplitDraftFromDom() {
+            splitPartsDraft.forEach((item, idx) => {
+                const descEl = document.getElementById(`sp-desc-${idx}`);
+                const prioEl = document.getElementById(`sp-prio-${idx}`);
+                const effEl = document.getElementById(`sp-eff-${idx}`);
+                const causeEl = document.getElementById(`sp-cause-${idx}`);
+                if (descEl) item.meldung = descEl.value;
+                if (prioEl) item.intensitaet = prioEl.value;
+                if (effEl) item.zeitaufwand = effEl.value;
+                if (causeEl) item.ursache = causeEl.value;
+            });
+        }
+
+        function addSplitPartRow() {
+            syncSplitDraftFromDom();
+            splitPartsDraft.push({ meldung: '', intensitaet: '', zeitaufwand: '0', ursache: '' });
+            renderSplitPartsForm();
+        }
+
+        function removeSplitPartRow(idx) {
+            if (splitPartsDraft.length <= 2) return;
+            syncSplitDraftFromDom();
+            splitPartsDraft.splice(idx, 1);
+            renderSplitPartsForm();
+        }
+
+        function renderSplitPartsForm() {
+            const box = document.getElementById('split-parts-container');
+            box.innerHTML = splitPartsDraft.map((item, idx) => `
+                <div class="report-comment" style="border-left:4px solid var(--gold); margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <strong style="color:var(--gold-l);">Teil ${idx + 1}</strong>
+                        ${splitPartsDraft.length > 2 ? `<button type="button" class="btn-report" style="padding:4px 8px; font-size:11px;" onclick="removeSplitPartRow(${idx})">Entfernen</button>` : ''}
+                    </div>
+                    <div class="report-form">
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <div style="flex:1.4; min-width:170px;">
+                                <label for="sp-prio-${idx}" style="font-size:12px;"><strong>Priorität *</strong></label>
+                                <select id="sp-prio-${idx}" style="margin-bottom:8px; padding:7px;">
+                                    <option value="" ${item.intensitaet === '' ? 'selected' : ''}>-- Priorität wählen --</option>
+                                    <option value="1" ${item.intensitaet === '1' ? 'selected' : ''}>Prio 1 — Hoch</option>
+                                    <option value="2" ${item.intensitaet === '2' ? 'selected' : ''}>Prio 2 — Mittel</option>
+                                    <option value="3" ${item.intensitaet === '3' ? 'selected' : ''}>Prio 3 — Niedrig</option>
+                                </select>
+                            </div>
+                            <div style="flex:1; min-width:140px;">
+                                <label for="sp-eff-${idx}" style="font-size:12px;"><strong>Zeitaufwand</strong></label>
+                                <select id="sp-eff-${idx}" style="margin-bottom:8px; padding:7px;">
+                                    <option value="0" ${item.zeitaufwand === '0' ? 'selected' : ''}>Nicht angegeben</option>
+                                    <option value="1" ${item.zeitaufwand === '1' ? 'selected' : ''}>1 — Sehr kurz</option>
+                                    <option value="2" ${item.zeitaufwand === '2' ? 'selected' : ''}>2 — Kurz</option>
+                                    <option value="3" ${item.zeitaufwand === '3' ? 'selected' : ''}>3 — Mittel</option>
+                                    <option value="4" ${item.zeitaufwand === '4' ? 'selected' : ''}>4 — Aufwändig</option>
+                                    <option value="5" ${item.zeitaufwand === '5' ? 'selected' : ''}>5 — Sehr aufwändig</option>
+                                </select>
+                            </div>
+                        </div>
+                        <label for="sp-desc-${idx}" style="font-size:12px;"><strong>Beschreibung *</strong></label>
+                        <textarea id="sp-desc-${idx}" rows="2" style="margin-bottom:8px;">${escHtml(item.meldung)}</textarea>
+                        <label for="sp-cause-${idx}" style="font-size:12px;"><strong>Techniker-Notiz (Optional)</strong></label>
+                        <input type="text" id="sp-cause-${idx}" value="${escHtml(item.ursache)}" style="margin-bottom:0; padding:7px;">
+                    </div>
+                </div>`).join('');
+            document.getElementById('split-save-btn').innerText = `✂️ In ${splitPartsDraft.length} Meldungen zerteilen`;
+        }
+
+        async function confirmSplitReport() {
+            if (!splitRepId) return;
+            syncSplitDraftFromDom();
+
+            for (let i = 0; i < splitPartsDraft.length; i++) {
+                const it = splitPartsDraft[i];
+                if (!it.meldung.trim()) {
+                    showActionToast(`Bitte Beschreibung für Teil ${i + 1} eingeben!`, 'error');
+                    return;
+                }
+                if (!['1', '2', '3'].includes(String(it.intensitaet))) {
+                    showActionToast(`Bitte Priorität (1–3) für Teil ${i + 1} auswählen!`, 'error');
+                    return;
+                }
+            }
+
+            const btn = document.getElementById('split-save-btn');
+            btn.disabled = true; btn.classList.add('btn-busy');
+            try {
+                const { error } = await db.rpc('split_report', {
+                    p_report_id: splitRepId,
+                    p_parts: splitPartsDraft
+                });
+                if (error) throw error;
+                closeSplitModal();
+                showActionToast(`✓ Meldung in ${splitPartsDraft.length} Einzelmeldungen zerteilt!`, 'success');
+                await reloadMachine();
+            } catch (err) {
+                showActionToast('Fehler beim Zerteilen: ' + err.message, 'error', 4800);
+            } finally {
+                btn.disabled = false; btn.classList.remove('btn-busy');
+            }
+        }
+
+        // --- MELDUNGS-, BEHOBEN-, MERGE- & HIGHSCORE-MODALS ---
 
         function updateModalReportNoteSlot() {
             const slot = document.getElementById('mr-note-slot');
@@ -1345,19 +1799,19 @@
         function openReportModal(id) {
             editRepId = id;
             document.getElementById('mr-file').value = '';
+            document.getElementById('mr-split-btn').classList.toggle('hidden', id === null);
             if (id === null) {
                 document.getElementById('mr-title').innerText = `Neue Meldung (${currentPinball.name})`;
                 document.getElementById('mr-prio').value = '';
                 document.getElementById('mr-effort').value = '0';
                 document.getElementById('mr-desc').value = '';
                 document.getElementById('mr-cause').value = '';
-                document.getElementById('mr-save-btn').innerText = 'Verifiziert eintragen';
+                document.getElementById('mr-save-btn').innerText = 'Eintragen';
                 renderDuplicateSuggestionsForModal(null);
             } else {
                 const r = reportsDB.find((x) => x.id === id);
                 if (!r) return;
                 document.getElementById('mr-title').innerText = r.verifiziert ? 'Meldung bearbeiten' : 'Verifizieren & Prio setzen';
-                // Beim Verifizieren bewusst KEINE vorausgewaehlte Prioritaet
                 document.getElementById('mr-prio').value = (r.verifiziert && r.prio >= 1 && r.prio <= 3) ? String(r.prio) : '';
                 document.getElementById('mr-effort').value = String(r.zeitaufwand || 0);
                 document.getElementById('mr-desc').value = r.text;
@@ -1538,7 +1992,7 @@
                 if (error) throw error;
                 await removeOldLowerPlayerScores(h.pinballId, h.initials, h.id, h.score);
                 closeVerifyHsModal();
-                showActionToast('✓ Highscore verifiziert & Beweisfoto gelöscht!', 'success');
+                showActionToast('✓ Highscore bestätigt & Beweisfoto gelöscht!', 'success');
                 await reloadMachine();
             } catch (err) {
                 showActionToast('Fehler: ' + err.message, 'error');
@@ -1549,11 +2003,11 @@
 
         async function rejectVerifyHs() {
             const h = highscoresDB.find((x) => x.id === verifyHsId);
-            if (!h || !confirm('Highscore wirklich ablehnen und löschen?')) return;
+            if (!h || !confirm('Highscore wirklich ablehnen und aus der Tabelle entfernen?')) return;
             if (h.beweisfoto) await deleteMediaFile(h.beweisfoto, 'highscore');
             await db.from('highscore').delete().eq('id', h.id);
             closeVerifyHsModal();
-            showActionToast('Highscore gelöscht.', 'info');
+            showActionToast('Highscore abgelehnt & entfernt.', 'info');
             await reloadMachine();
         }
 
@@ -1598,9 +2052,9 @@
             }
             const preferredTab = sessionStorage.getItem('pinplay_detail_tab') || '';
             sessionStorage.removeItem('pinplay_detail_tab');
-            const initialTab = ['offen', 'behoben', 'highscore', 'ausgaben'].includes(preferredTab)
+            const initialTab = ['offen', 'behoben', 'highscore', 'ersatzteile', 'ausgaben'].includes(preferredTab)
                 ? preferredTab
-                : (hasPerm('view_reports') ? 'offen' : (hasPerm('verify_highscores') ? 'highscore' : 'ausgaben'));
+                : (hasPerm('view_reports') ? 'offen' : (hasPerm('verify_highscores') ? 'highscore' : (canViewFlipperParts() ? 'ersatzteile' : 'ausgaben')));
 
             populateSort(initialTab);
             techTab = initialTab;

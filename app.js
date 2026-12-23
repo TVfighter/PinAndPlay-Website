@@ -4,7 +4,7 @@ const POST_LOGIN_REDIRECT_KEY = 'pinplay_post_login_redirect';
 const NAV_ORIGIN_KEY = 'pinplay_nav_origin';
 const PENDING_ACTION_KEY = 'pinplay_pending_action';
 const JUST_CHECKED_IN_KEY = 'pinplay_just_checked_in';
-const CACHE_KEY_STATE = 'pinplay_state_cache_v15';
+const CACHE_KEY_STATE = 'pinplay_state_cache_v16';
 const CACHE_TTL_MS = 15 * 1000;
 const LIVE_SYNC_INTERVAL_MS = 15 * 1000;
 const ROOT_ACCOUNT_EMAIL = 'technik@pinandplay.de';
@@ -58,6 +58,21 @@ const wasBackNavigation = (function detectBackNav() {
     return browserBack || customBack;
 })();
 
+// Global: Mit Enter aus Suchfeldern herausgehen (schließt auch Handy-Tastatur)
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const t = e.target;
+    if (!t || t.tagName !== 'INPUT') return;
+    const id = String(t.id || '').toLowerCase();
+    const isSearchField = t.type === 'search'
+        || id.includes('search')
+        || !!t.closest('.search-input-wrap');
+    if (isSearchField) {
+        e.preventDefault();
+        t.blur();
+    }
+});
+
 // Supabase Client
 const supabaseUrl = 'https://gwvxctkowtiyfrhoozhj.supabase.co';
 const supabaseKey = 'sb_publishable__H6Yjq1-Tift6S7NHxSGcw_ihus2Zbw';
@@ -73,6 +88,7 @@ let designersDB = [];
 let reportsDB = [];
 let userTodosDB = [];
 let shellySlotsDB = [];
+let flipperPartsDB = [];
 let highscoresDB = [];
 let feedbackDB = [];
 let playerTagsDB = [];
@@ -91,7 +107,7 @@ let currentPageUpdateCallback = null;
 let liveSyncTimer = null;
 let isRestoringScroll = true;
 
-// --- HILFSFUNKTIONEN FÜR FORMATIERUNG, QR-URLS & STANDORTE ---
+// --- HILFSFUNKTIONEN FÜR FORMATIERUNG, VERSION-1-QR & STANDORTE ---
 
 function escHtml(s) {
     return String(s || '')
@@ -116,7 +132,6 @@ function getFlipperUrl(id, techView = false) {
     return techView ? `/F/${id}/technik` : `/F/${id}`;
 }
 
-// Kompakte QR-URLs bewusst OHNE https:// (leichter scanbar & direkt abtippbar)
 function getCompactCheckinUrl(token) {
     const clean = String(token || '').trim().toUpperCase();
     return `${window.location.host.toUpperCase()}/L/${clean}`;
@@ -128,6 +143,48 @@ function getPartQrUrl(id) {
 
 function getFlipperQrUrl(id) {
     return `${window.location.host.toUpperCase()}/F/${id}`;
+}
+
+// Rendert echten Minimal-QR-Code (Version 1 = 21x21 im Alphanumeric-Modus mit Error-Correction L) als scharfes SVG
+function renderCompactQr(containerEl, rawText, sizePx = 160) {
+    if (!containerEl) return;
+    const text = String(rawText || '').trim();
+    containerEl.innerHTML = '';
+    if (!text) return;
+
+    if (typeof window.qrcode === 'function') {
+        const upper = text.toUpperCase();
+        const isAlnum = /^[0-9A-Z $%*+\-./:]+$/.test(upper);
+        const qr = window.qrcode(0, 'L');
+        qr.addData(isAlnum ? upper : text, isAlnum ? 'Alphanumeric' : 'Byte');
+        qr.make();
+
+        const count = qr.getModuleCount();
+        let pathData = '';
+        for (let r = 0; r < count; r++) {
+            for (let c = 0; c < count; c++) {
+                if (qr.isDark(r, c)) {
+                    pathData += `M${c},${r}h1v1h-1z`;
+                }
+            }
+        }
+        containerEl.innerHTML = `
+            <svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 ${count} ${count}" shape-rendering="crispEdges" style="display:block;">
+                <rect width="${count}" height="${count}" fill="#ffffff"/>
+                <path d="${pathData}" fill="#000000"/>
+            </svg>`;
+        return;
+    }
+
+    // Fallback falls eine Seite noch qrcodejs lädt
+    if (typeof window.QRCode === 'function') {
+        new window.QRCode(containerEl, {
+            text,
+            width: sizePx,
+            height: sizePx,
+            correctLevel: window.QRCode.CorrectLevel.L
+        });
+    }
 }
 
 function normalizeMakerName(raw) {
@@ -144,16 +201,16 @@ function getRoomLabel(room) {
 function getLocationLabel(pin, compact = false) {
     if (!pin) return '';
     const r = Number(pin.room || 0);
-    if (r === 0) return compact ? '' : 'Nicht zugewiesen';
+    if (r === 0) return compact ? '-' : 'Nicht zugewiesen';
     const name = getRoomLabel(r);
-    if (pin.slot) return compact ? `R${r} • #${pin.slot}` : `${name} • Platz ${pin.slot}`;
+    if (pin.slot) return compact ? `R${r} • ${pin.slot}` : `${name} • Platz ${pin.slot}`;
     return compact ? `R${r}` : name;
 }
 
 function getEffortLabel(val) {
     const n = Number(val || 0);
     if (!n || n < 1 || n > 5) return '';
-    return `⏱ Aufwand ${n}/5`;
+    return `⏱ ${n}/5`;
 }
 
 function getFlipperImageUrl(rawValue) {
@@ -218,7 +275,6 @@ function stylePowerButton(btn, state) {
     btn.style.borderColor = state === 'ON' ? '#2ea043' : '#cf3432';
 }
 
-// Leihgabe-Status wird absichtlich NICHT in die öffentliche Suche aufgenommen
 function matchesPinballSearch(pin, rawQuery) {
     const q = String(rawQuery || '').trim().toLowerCase();
     if (!q) return true;
@@ -226,6 +282,20 @@ function matchesPinballSearch(pin, rawQuery) {
         pin.name, pin.short, pin.year, pin.maker, pin.designer, pin.prod, String(pin.id)
     ].join(' ').toLowerCase();
     return q.split(/\s+/).every((token) => hay.includes(token));
+}
+
+// Alle sichtbaren Highscores eines Flippers (inkl. noch unverifizierter, pro Spieler nur der höchste Score)
+function getVisiblePinballHighscores(pinballId) {
+    const raw = highscoresDB
+        .filter((h) => h.pinballId === pinballId)
+        .sort((a, b) => (b.score - a.score) || (new Date(a.date) - new Date(b.date)));
+
+    const kept = [];
+    for (const entry of raw) {
+        const alreadyHasHigher = kept.some((k) => isSamePlayerIdentity(k.initials, entry.initials, pinballId));
+        if (!alreadyHasHigher) kept.push(entry);
+    }
+    return kept;
 }
 
 // --- RECHTESYSTEM ---
@@ -468,7 +538,6 @@ function isCreatedByMe(createdByUserId) {
     return !!(isLoggedIn && currentUserAccount && createdByUserId && createdByUserId === currentUserAccount.user_id);
 }
 
-// Neuigkeiten zählt ab sofort ausschließlich unverifizierte Defekte und unverifizierte Highscores
 function getUnseenNewsCount() {
     if (!isLoggedIn || !currentUserAccount) return 0;
     let count = 0;
@@ -485,7 +554,6 @@ function getUnseenNewsCount() {
     return count;
 }
 
-// Kompatibilitäts-Noop für ältere Aufrufe
 async function markFeedItemSeen() {}
 
 function findSimilarOpenReports(pinballId, rawText, excludeReportId = null) {
@@ -530,7 +598,7 @@ function findSimilarOpenReports(pinballId, rawText, excludeReportId = null) {
     });
 }
 
-// --- INDIVIDUELLE TO-DO-LISTE PRO ACCOUNT (DEFEKTE + CUSTOM TO-DOS) ---
+// --- INDIVIDUELLE TO-DO-LISTE PRO ACCOUNT ---
 
 function isReportInTodo(reportId) {
     return userTodosDB.some((t) => t.reportId === Number(reportId));
@@ -984,7 +1052,6 @@ function renderTechSubnav(containerId, activeKey) {
         html += `<a href="/technik/eingang" class="tech-tab-link tcolor-eingang ${activeKey === 'eingang' ? 'tab-active' : ''}">Neuigkeiten (${newsCnt})</a>`;
     }
 
-    // Hybrid-Reiter: 1. Klick führt direkt auf Defekte; 2. Klick (bereits auf Defekte/Archiv/Highscores/Feedback) öffnet Dropdown
     const subItems = [];
     if (canRep) subItems.push({ key: 'defekte', href: '/technik/defekte', label: 'Defekte', count: openVerifiedCnt, cls: 'tcolor-defekte' });
     if (canRep) subItems.push({ key: 'archiv', href: '/technik/archiv', label: 'Archiv', count: resCnt, cls: 'tcolor-archiv' });
@@ -1000,7 +1067,7 @@ function renderTechSubnav(containerId, activeKey) {
             : `${primary.label} (${primary.count})`;
 
         const triggerHtml = activeSub
-            ? `<button type="button" class="tech-tab-link ${btnColorCls} tab-active" onclick="toggleHeaderDropdown('tech-sub-menu', event)" title="Erneut tippen für Archiv, Highscores &amp; Feedback">${btnLabel}</button>`
+            ? `<button type="button" class="tech-tab-link ${btnColorCls} tab-active" onclick="toggleHeaderDropdown('tech-sub-menu', event)">${btnLabel}</button>`
             : `<a href="${primary.href}" class="tech-tab-link ${btnColorCls}">${btnLabel}</a>`;
 
         html += `
@@ -1083,9 +1150,10 @@ function saveStateToCache() {
     if (!Array.isArray(pinballs) || pinballs.length === 0) return;
     try {
         localStorage.setItem(CACHE_KEY_STATE, JSON.stringify({
-            pinballs, designersDB, reportsDB, userTodosDB, shellySlotsDB, highscoresDB, feedbackDB, playerTagsDB,
-            partsOrdersDB, partsBatchesDB, partsCatalogDB, partsTagsDB, accountsDB, rolesDB,
-            publicTournamentsDB, currentUserAccount, hasValidDailyToken, isPinPlayClosed, timestamp: Date.now()
+            pinballs, designersDB, reportsDB, userTodosDB, shellySlotsDB, flipperPartsDB, highscoresDB,
+            feedbackDB, playerTagsDB, partsOrdersDB, partsBatchesDB, partsCatalogDB, partsTagsDB,
+            accountsDB, rolesDB, publicTournamentsDB, currentUserAccount, hasValidDailyToken,
+            isPinPlayClosed, timestamp: Date.now()
         }));
     } catch (e) {}
 }
@@ -1101,6 +1169,7 @@ function restoreStateFromCache() {
         reportsDB = p.reportsDB || [];
         userTodosDB = p.userTodosDB || [];
         shellySlotsDB = p.shellySlotsDB || [];
+        flipperPartsDB = p.flipperPartsDB || [];
         highscoresDB = p.highscoresDB || [];
         feedbackDB = p.feedbackDB || [];
         playerTagsDB = p.playerTagsDB || [];
@@ -1229,8 +1298,8 @@ async function syncSessionInBackground() {
             if (!isLoggedIn) {
                 localStorage.removeItem('pinplay_logged_in');
                 currentUserAccount = null;
-                feedbackDB = []; reportsDB = []; userTodosDB = []; shellySlotsDB = []; partsOrdersDB = []; partsBatchesDB = [];
-                partsCatalogDB = []; partsTagsDB = []; accountsDB = []; rolesDB = [];
+                feedbackDB = []; reportsDB = []; userTodosDB = []; shellySlotsDB = []; flipperPartsDB = [];
+                partsOrdersDB = []; partsBatchesDB = []; partsCatalogDB = []; partsTagsDB = []; accountsDB = []; rolesDB = [];
             } else {
                 localStorage.setItem('pinplay_logged_in', 'true');
                 await loadCurrentUserAccount(data.session.user.id);
@@ -1261,6 +1330,7 @@ async function loadAllDatabaseData() {
     const canParts = hasPerm('request_parts') || hasPerm('manage_parts') || hasPerm('view_reports');
     const canAcc = hasPerm('manage_accounts');
     const canShelly = hasPerm('power_off') || hasPerm('manage_flippers');
+    const canFlipParts = canRep || canParts || hasPerm('manage_flippers');
 
     const res = await Promise.allSettled([
         db.from('flipper').select('*').order('name', { ascending: true }),
@@ -1272,6 +1342,7 @@ async function loadAllDatabaseData() {
         canRep ? db.from('reports').select('*') : Promise.resolve({ data: [] }),
         isLoggedIn ? db.from('user_todos').select('*').order('sort_order', { ascending: true }) : Promise.resolve({ data: [] }),
         canShelly ? db.from('room_shelly_slots').select('*').order('room', { ascending: true }).order('slot', { ascending: true }) : Promise.resolve({ data: [] }),
+        canFlipParts ? db.from('flipper_parts').select('*').order('part_group', { ascending: true }).order('part_name', { ascending: true }) : Promise.resolve({ data: [] }),
         canFb ? db.from('feedback').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_orders').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         canParts ? db.from('parts_order_batches').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
@@ -1290,13 +1361,14 @@ async function loadAllDatabaseData() {
     const dbReps = settledData(res[6], []);
     const dbTodos = settledData(res[7], []);
     const dbShelly = settledData(res[8], []);
-    const dbFb = settledData(res[9], []);
-    const dbOrders = settledData(res[10], []);
-    const dbBatches = settledData(res[11], []);
-    const dbCatalog = settledData(res[12], []);
-    const dbPartTags = settledData(res[13], []);
-    const dbAccs = settledData(res[14], []);
-    const dbRoles = settledData(res[15], []);
+    const dbFlipParts = settledData(res[9], []);
+    const dbFb = settledData(res[10], []);
+    const dbOrders = settledData(res[11], []);
+    const dbBatches = settledData(res[12], []);
+    const dbCatalog = settledData(res[13], []);
+    const dbPartTags = settledData(res[14], []);
+    const dbAccs = settledData(res[15], []);
+    const dbRoles = settledData(res[16], []);
 
     designersDB = dbDes.map((d) => ({ id: d.designer_id, name: d.designer || '' }));
 
@@ -1362,6 +1434,19 @@ async function loadAllDatabaseData() {
         notes: s.notes || ''
     }));
 
+    flipperPartsDB = dbFlipParts.map((fp) => ({
+        id: Number(fp.id),
+        pinballId: Number(fp.flipper_id),
+        partGroup: fp.part_group || 'Allgemein',
+        partId: fp.part_id ? Number(fp.part_id) : null,
+        partName: fp.part_name || '',
+        partNumber: fp.part_number || '',
+        quantityInstalled: fp.quantity_installed || '',
+        shopUrl: fp.shop_url || '',
+        notes: fp.notes || '',
+        date: fp.created_at
+    }));
+
     feedbackDB = dbFb.map((f) => ({
         id: f.id,
         date: f.created_at,
@@ -1425,9 +1510,9 @@ async function loadAllDatabaseData() {
                 : [];
             const designers = designerList.length ? designerList.join(', ') : 'Unbekannt';
             const isAktiv = p.aktiv === true;
-            const verified = highscoresDB.filter((h) => h.pinballId === p.id && h.verifiziert).sort((a, b) => b.score - a.score);
-            const topScore = verified.length > 0
-                ? `${formatScore(verified[0].score)} (${getFormattedPlayerDisplay(verified[0].initials)})`
+            const visibleScores = getVisiblePinballHighscores(p.id);
+            const topScore = visibleScores.length > 0
+                ? `${formatScore(visibleScores[0].score)} (${getFormattedPlayerDisplay(visibleScores[0].initials)})`
                 : 'Noch kein Rekord';
             const maxLen = (p.hs_max_length !== null && p.hs_max_length !== undefined && p.hs_max_length !== '') ? Number(p.hs_max_length) : 3;
             const rawImg = p.bild || p.foto_url || p.foto || '';
@@ -1614,23 +1699,7 @@ async function togglePrivatePhoto(boxId, btnId, filePath, showText, hideText, la
     }
 }
 
-// --- FLIPPER-INFOBOX, POWER & SCORE-BEREINIGUNG ---
-
-function populatePinballInfoBox(pin, prefix) {
-    if (!pin) return;
-    document.getElementById(`${prefix}-title`).innerText = pin.name;
-    document.getElementById(`${prefix}-score`).innerText = pin.score;
-    document.getElementById(`${prefix}-year`).innerText = pin.year;
-    document.getElementById(`${prefix}-maker`).innerText = pin.maker;
-    document.getElementById(`${prefix}-designer`).innerText = pin.designer;
-    document.getElementById(`${prefix}-prod`).innerText = pin.prod;
-
-    const imgBox = document.getElementById(`${prefix}-img-box`);
-    if (imgBox) {
-        const html = pin.imgUrl ? `<img src="${pin.imgUrl}" alt="${escHtml(pin.name)}">` : '';
-        if (imgBox.innerHTML !== html) imgBox.innerHTML = html;
-    }
-}
+// --- POWER & SCORE-BEREINIGUNG ---
 
 async function togglePinballPower(pinballId, btnEl, onDone = null) {
     const pin = pinballs.find((p) => p.id === pinballId);
@@ -1671,7 +1740,7 @@ async function togglePinballPower(pinballId, btnEl, onDone = null) {
     if (btnEl) {
         btnEl.disabled = true;
         btnEl.classList.add('btn-busy');
-        btnEl.innerText = next ? '⏳ Schalte ein...' : '⏳ Schalte aus...';
+        btnEl.innerText = next ? '⏳ ...' : '⏳ ...';
     }
 
     const { error } = await db.from('flipper').update({ an: next }).eq('id', pin.id);

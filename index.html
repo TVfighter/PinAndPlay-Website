@@ -14,23 +14,38 @@
         <div id="index-closed-banner"></div>
 
         <div class="detail-header" style="margin-bottom: 14px;">
-            <h2 style="margin: 0;">Aktuelle Flipper</h2>
-            <a href="/feedback" class="btn-green" onclick="handleFeedbackLinkClick(event)">+ Feedback geben</a>
+            <div class="detail-header-left">
+                <h2 style="margin: 0;">Aktuelle Flipper</h2>
+            </div>
+            <div class="detail-header-actions">
+                <a href="/feedback" class="btn-green" onclick="handleFeedbackLinkClick(event)">+ Feedback geben</a>
+            </div>
         </div>
 
         <div class="search-bar-row">
             <div class="search-input-wrap" id="index-search-wrap">
                 <input type="text" id="index-search" placeholder="Suchen..."
                     oninput="onIndexSearchInput()"
-                    onclick="onIndexSearchClick(event)"
+                    onfocus="onIndexSearchFocus()"
                     onkeydown="onIndexSearchKeydown(event)"
                     autocomplete="off"
                     style="padding-right: 76px;">
                 <span id="index-search-count" class="search-count-mini hidden" aria-live="polite"></span>
                 <button type="button" id="index-search-clear" class="search-clear-btn hidden" onclick="clearIndexSearch()" title="Suche leeren">×</button>
-                <div id="index-maker-dropdown" class="search-maker-dropdown hidden" onclick="event.stopPropagation()"></div>
+                <div id="index-suggest-box" class="search-suggest-box hidden" onclick="event.stopPropagation()"></div>
             </div>
             <button type="button" class="btn-random-icon" onclick="pickRandomFlipper()" title="Zufälligen Flipper auswählen" aria-label="Zufälligen Flipper auswählen">🎲</button>
+        </div>
+
+        <!-- ABSPRUNG AUF TIMELINE SOWIE HERSTELLER- & DESIGNER-FILTER (OHNE HANDY-TASTATUR) -->
+        <div class="overview-quick-bar">
+            <a href="/timeline" class="btn-switch" style="padding:7px 12px; font-size:13px; text-decoration:none;" onclick="saveCurrentScrollPos(); setNavOrigin('/');">📅 Timeline →</a>
+            <select id="index-maker-select" class="quick-chip-select" onchange="onMakerSelectChange()" aria-label="Nach Hersteller filtern">
+                <option value="all">Hersteller: Alle</option>
+            </select>
+            <select id="index-designer-select" class="quick-chip-select" onchange="onDesignerSelectChange()" aria-label="Nach Designer filtern">
+                <option value="all">Designer: Alle</option>
+            </select>
         </div>
 
         <div class="grid-overview" id="user-grid">
@@ -68,12 +83,17 @@
     <script src="/app.js"></script>
     <script>
         const INDEX_SEARCH_KEY = 'pinplay_search_index';
+        const INDEX_MAKER_KEY = 'pinplay_maker_index';
+        const INDEX_DESIGNER_KEY = 'pinplay_designer_index';
         const PENDING_FILTER_KEY = 'pinplay_pending_filter';
         const PENDING_MAKER_KEY = 'pinplay_pending_maker';
+        const PENDING_DESIGNER_KEY = 'pinplay_pending_designer';
+        const PENDING_TIMELINE_YEAR_KEY = 'pinplay_pending_timeline_year';
         const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 
         let renderedPins = [];
-        let makerDropdownOpen = false;
+        let selectedMaker = 'all';
+        let selectedDesigner = 'all';
         let existingLettersSet = new Set();
         let isScrubbing = false;
         let currentScrubLetter = null;
@@ -106,7 +126,7 @@
             return null;
         }
 
-        // --- HERSTELLER-HYBRID IM SUCHFELD ---
+        // --- HERSTELLER- & DESIGNER-SELECTS ---
 
         function getMakerStats() {
             const counts = new Map();
@@ -120,87 +140,190 @@
                 .sort((a, b) => a.name.localeCompare(b.name, 'de'));
         }
 
-        function findExactMakerName(rawVal) {
-            const clean = String(rawVal || '').trim().toLowerCase();
-            if (!clean) return null;
-            const found = getMakerStats().find((m) => m.name.toLowerCase() === clean);
-            return found ? found.name : null;
+        function getDesignerStats() {
+            const counts = new Map();
+            pinballs.forEach((p) => {
+                const list = (Array.isArray(p.designerList) && p.designerList.length > 0)
+                    ? p.designerList
+                    : String(p.designer || '').split(',').map((s) => s.trim()).filter(Boolean);
+                list.forEach((d) => {
+                    if (!d || d === '-' || d === 'Unbekannt') return;
+                    counts.set(d, (counts.get(d) || 0) + 1);
+                });
+            });
+            return Array.from(counts.entries())
+                .map(([name, count]) => ({ name, count }))
+                .sort((a, b) => a.name.localeCompare(b.name, 'de'));
         }
 
-        function isMakerKeyword(rawVal) {
-            const clean = String(rawVal || '').trim().toLowerCase();
-            return clean === 'hersteller' || clean === 'manufacturer';
-        }
-
-        function isMakerHybridEligible(rawVal) {
-            return isMakerKeyword(rawVal) || !!findExactMakerName(rawVal);
-        }
-
-        function renderMakerDropdown() {
-            const box = document.getElementById('index-maker-dropdown');
+        function populateFilterSelects() {
+            const makerSel = document.getElementById('index-maker-select');
             const makers = getMakerStats();
-            const currentExact = findExactMakerName(document.getElementById('index-search').value);
+            makerSel.innerHTML = `<option value="all">Hersteller: Alle</option>`
+                + makers.map((m) => `<option value="${escHtml(m.name)}">${escHtml(m.name)} (${m.count})</option>`).join('');
+            if (selectedMaker !== 'all') {
+                const exact = makers.find((m) => m.name.toLowerCase() === selectedMaker.toLowerCase());
+                selectedMaker = exact ? exact.name : 'all';
+            }
+            makerSel.value = selectedMaker;
+            makerSel.classList.toggle('is-active', selectedMaker !== 'all');
 
-            box.innerHTML = `
-                <div class="search-maker-header">Hersteller auswählen (2. Klick ins Feld = Freitext)</div>
-                <button type="button" class="search-maker-option ${!currentExact ? 'maker-selected' : ''}" onclick="selectMakerFromHybrid('')">
-                    <span>Alle Hersteller</span>
-                    <small>${pinballs.length}</small>
-                </button>
-                ${makers.map((m) => `
-                    <button type="button" class="search-maker-option ${currentExact === m.name ? 'maker-selected' : ''}" onclick="selectMakerFromHybrid('${escJsArg(m.name)}')">
-                        <span>${escHtml(m.name)}</span>
-                        <small>${m.count}</small>
-                    </button>`).join('')}`;
+            const desSel = document.getElementById('index-designer-select');
+            const designers = getDesignerStats();
+            desSel.innerHTML = `<option value="all">Designer: Alle</option>`
+                + designers.map((d) => `<option value="${escHtml(d.name)}">${escHtml(d.name)} (${d.count})</option>`).join('');
+            if (selectedDesigner !== 'all') {
+                const exactD = designers.find((d) => d.name.toLowerCase() === selectedDesigner.toLowerCase());
+                selectedDesigner = exactD ? exactD.name : 'all';
+            }
+            desSel.value = selectedDesigner;
+            desSel.classList.toggle('is-active', selectedDesigner !== 'all');
         }
 
-        function openMakerDropdown() {
-            if (!pinballs.length) return;
-            renderMakerDropdown();
-            makerDropdownOpen = true;
-            document.getElementById('index-maker-dropdown').classList.remove('hidden');
-        }
-
-        function closeMakerDropdown() {
-            makerDropdownOpen = false;
-            document.getElementById('index-maker-dropdown')?.classList.add('hidden');
-        }
-
-        function selectMakerFromHybrid(makerName) {
-            const input = document.getElementById('index-search');
-            input.value = makerName || '';
+        function onMakerSelectChange() {
+            const sel = document.getElementById('index-maker-select');
+            selectedMaker = sel.value || 'all';
+            sel.classList.toggle('is-active', selectedMaker !== 'all');
             try {
-                if (makerName) sessionStorage.setItem(INDEX_SEARCH_KEY, makerName);
-                else sessionStorage.removeItem(INDEX_SEARCH_KEY);
+                if (selectedMaker !== 'all') sessionStorage.setItem(INDEX_MAKER_KEY, selectedMaker);
+                else sessionStorage.removeItem(INDEX_MAKER_KEY);
             } catch (e) {}
-            closeMakerDropdown();
             renderUserGrid();
         }
 
-        function onIndexSearchClick(event) {
-            event.stopPropagation();
-            const input = document.getElementById('index-search');
-            if (!isMakerHybridEligible(input.value)) {
-                closeMakerDropdown();
+        function onDesignerSelectChange() {
+            const sel = document.getElementById('index-designer-select');
+            selectedDesigner = sel.value || 'all';
+            sel.classList.toggle('is-active', selectedDesigner !== 'all');
+            try {
+                if (selectedDesigner !== 'all') sessionStorage.setItem(INDEX_DESIGNER_KEY, selectedDesigner);
+                else sessionStorage.removeItem(INDEX_DESIGNER_KEY);
+            } catch (e) {}
+            renderUserGrid();
+        }
+
+        // --- LIVE-SUCHVORSCHLÄGE ---
+
+        function closeSuggestBox() {
+            document.getElementById('index-suggest-box')?.classList.add('hidden');
+        }
+
+        function jumpToTimelineYear(yearStr) {
+            closeSuggestBox();
+            saveCurrentScrollPos();
+            setNavOrigin('/');
+            try {
+                localStorage.setItem(PENDING_TIMELINE_YEAR_KEY, JSON.stringify({ year: String(yearStr), ts: Date.now() }));
+            } catch (e) {}
+            window.location.href = '/timeline';
+        }
+
+        function applySuggestedMaker(makerName) {
+            selectedMaker = makerName;
+            document.getElementById('index-search').value = '';
+            try {
+                sessionStorage.setItem(INDEX_MAKER_KEY, makerName);
+                sessionStorage.removeItem(INDEX_SEARCH_KEY);
+            } catch (e) {}
+            closeSuggestBox();
+            renderUserGrid();
+        }
+
+        function applySuggestedDesigner(designerName) {
+            selectedDesigner = designerName;
+            document.getElementById('index-search').value = '';
+            try {
+                sessionStorage.setItem(INDEX_DESIGNER_KEY, designerName);
+                sessionStorage.removeItem(INDEX_SEARCH_KEY);
+            } catch (e) {}
+            closeSuggestBox();
+            renderUserGrid();
+        }
+
+        function renderSearchSuggestions() {
+            const box = document.getElementById('index-suggest-box');
+            const raw = (document.getElementById('index-search').value || '').trim();
+            if (!raw || !pinballs.length) {
+                box.classList.add('hidden');
                 return;
             }
-            // 1. Klick -> Hersteller-Dropdown öffnen; 2. Klick -> Dropdown schließen für normale Texteingabe
-            if (!makerDropdownOpen) {
-                openMakerDropdown();
-            } else {
-                closeMakerDropdown();
-                input.focus();
+            const q = raw.toLowerCase();
+            const items = [];
+
+            // 1. Passende Flipper (direkter Sprung)
+            const pinHits = pinballs
+                .filter((p) => p.name.toLowerCase().includes(q) || p.short.toLowerCase().includes(q))
+                .sort((a, b) => {
+                    const aStart = a.name.toLowerCase().startsWith(q) || a.short.toLowerCase() === q ? 0 : 1;
+                    const bStart = b.name.toLowerCase().startsWith(q) || b.short.toLowerCase() === q ? 0 : 1;
+                    return (aStart - bStart) || a.name.localeCompare(b.name, 'de');
+                })
+                .slice(0, 5);
+
+            pinHits.forEach((p) => {
+                items.push(`
+                    <a href="${getFlipperUrl(p.id, false)}" class="search-suggest-item" onclick="saveCurrentScrollPos(); setNavOrigin('/');">
+                        <span class="pin-name-truncate"><strong>${escHtml(p.name)}</strong> <span style="color:var(--muted); font-size:12px;">(${escHtml(p.year)})</span></span>
+                        <span class="search-suggest-tag">Flipper →</span>
+                    </a>`);
+            });
+
+            // 2. Passende Hersteller
+            getMakerStats()
+                .filter((m) => m.name.toLowerCase().includes(q))
+                .slice(0, 3)
+                .forEach((m) => {
+                    items.push(`
+                        <button type="button" class="search-suggest-item" onclick="applySuggestedMaker('${escJsArg(m.name)}')">
+                            <span>${escHtml(m.name)} <span style="color:var(--muted); font-size:12px;">(${m.count})</span></span>
+                            <span class="search-suggest-tag">Hersteller</span>
+                        </button>`);
+                });
+
+            // 3. Passende Designer
+            getDesignerStats()
+                .filter((d) => d.name.toLowerCase().includes(q))
+                .slice(0, 3)
+                .forEach((d) => {
+                    items.push(`
+                        <button type="button" class="search-suggest-item" onclick="applySuggestedDesigner('${escJsArg(d.name)}')">
+                            <span>${escHtml(d.name)} <span style="color:var(--muted); font-size:12px;">(${d.count})</span></span>
+                            <span class="search-suggest-tag">Designer</span>
+                        </button>`);
+                });
+
+            // 4. Passendes Baujahr -> Direkt-Absprung in Timeline
+            if (/^\d{2,4}$/.test(q)) {
+                const years = Array.from(new Set(
+                    pinballs.map((p) => String(p.year || '').match(/(19|20)\d{2}/)?.[0]).filter(Boolean)
+                )).filter((y) => y.includes(q)).sort().slice(0, 2);
+
+                years.forEach((yr) => {
+                    items.push(`
+                        <button type="button" class="search-suggest-item" onclick="jumpToTimelineYear('${yr}')">
+                            <span>Baujahr <strong>${yr}</strong></span>
+                            <span class="search-suggest-tag">Timeline →</span>
+                        </button>`);
+                });
+            }
+
+            if (!items.length) {
+                box.classList.add('hidden');
+                return;
+            }
+            box.innerHTML = items.join('');
+            box.classList.remove('hidden');
+        }
+
+        function onIndexSearchFocus() {
+            if ((document.getElementById('index-search').value || '').trim()) {
+                renderSearchSuggestions();
             }
         }
 
         function onIndexSearchKeydown(event) {
-            if (event.key === 'Escape') {
-                closeMakerDropdown();
-                return;
-            }
-            // Bei Eingabe oder Löschen eines Zeichens sofort aus dem Dropdown-Modus herausspringen
-            if (makerDropdownOpen && (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Delete')) {
-                closeMakerDropdown();
+            if (event.key === 'Escape' || event.key === 'Enter') {
+                closeSuggestBox();
             }
         }
 
@@ -210,29 +333,22 @@
                 if (val) sessionStorage.setItem(INDEX_SEARCH_KEY, val);
                 else sessionStorage.removeItem(INDEX_SEARCH_KEY);
             } catch (e) {}
-
-            // Beim Tippen/Löschen immer aus dem Dropdown herausspringen; nur bei exaktem Keyword öffnen
-            if (isMakerKeyword(val)) {
-                openMakerDropdown();
-            } else {
-                closeMakerDropdown();
-            }
-
             document.getElementById('index-search-clear').classList.toggle('hidden', !val);
             renderUserGrid();
+            renderSearchSuggestions();
         }
 
         function clearIndexSearch() {
             document.getElementById('index-search').value = '';
             try { sessionStorage.removeItem(INDEX_SEARCH_KEY); } catch (e) {}
-            closeMakerDropdown();
+            closeSuggestBox();
             document.getElementById('index-search-clear').classList.add('hidden');
             renderUserGrid();
         }
 
         document.addEventListener('click', (e) => {
             const wrap = document.getElementById('index-search-wrap');
-            if (wrap && !wrap.contains(e.target)) closeMakerDropdown();
+            if (wrap && !wrap.contains(e.target)) closeSuggestBox();
         });
 
         function onFlipperCardClick(event) {
@@ -250,9 +366,11 @@
 
         function renderUserGrid() {
             document.getElementById('index-closed-banner').innerHTML = getClosedBannerHtml();
+            populateFilterSelects();
 
             const grid = document.getElementById('user-grid');
             const query = (document.getElementById('index-search').value || '').trim();
+            const isFiltered = query !== '' || selectedMaker !== 'all' || selectedDesigner !== 'all';
             document.getElementById('index-search-clear').classList.toggle('hidden', !query);
 
             const countBadge = document.getElementById('index-search-count');
@@ -267,21 +385,24 @@
                 return;
             }
 
-            const exactMaker = findExactMakerName(query);
-            const keywordMode = isMakerKeyword(query);
-
             const sorted = pinballs
                 .filter((p) => {
-                    if (!query || keywordMode) return true;
-                    if (exactMaker) return String(p.maker || '').trim().toLowerCase() === exactMaker.toLowerCase();
+                    if (selectedMaker !== 'all' && String(p.maker || '').trim().toLowerCase() !== selectedMaker.toLowerCase()) {
+                        return false;
+                    }
+                    if (selectedDesigner !== 'all') {
+                        const dList = (Array.isArray(p.designerList) && p.designerList.length > 0)
+                            ? p.designerList
+                            : String(p.designer || '').split(',').map((s) => s.trim());
+                        if (!dList.some((d) => d.toLowerCase() === selectedDesigner.toLowerCase())) return false;
+                    }
                     return matchesPinballSearch(p, query);
                 })
                 .sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
 
             renderedPins = sorted;
 
-            // Nur eine kleine Zahl direkt im Suchfeld, sobald aktiv gesucht/gefiltert wird
-            if (query && !keywordMode) {
+            if (isFiltered) {
                 countBadge.innerText = String(sorted.length);
                 countBadge.classList.remove('hidden');
             } else {
@@ -289,7 +410,7 @@
             }
 
             if (!sorted.length) {
-                grid.innerHTML = '<p style="grid-column:1/-1; padding:16px; color:var(--muted);"><i>Kein Flipper passt zur Suche.</i></p>';
+                grid.innerHTML = '<p style="grid-column:1/-1; padding:16px; color:var(--muted);"><i>Kein Flipper passt zur Auswahl.</i></p>';
                 document.getElementById('alpha-scrubber').classList.add('hidden');
                 return;
             }
@@ -594,19 +715,44 @@
 
         window.addEventListener('DOMContentLoaded', async () => {
             const incomingMaker = consumeTempStorage(PENDING_MAKER_KEY);
+            const incomingDesigner = consumeTempStorage(PENDING_DESIGNER_KEY);
             const incomingFilter = consumeTempStorage(PENDING_FILTER_KEY);
 
             if (incomingMaker) {
-                const norm = normalizeMakerName(incomingMaker);
-                document.getElementById('index-search').value = norm;
-                try { sessionStorage.setItem(INDEX_SEARCH_KEY, norm); } catch (e) {}
+                selectedMaker = normalizeMakerName(incomingMaker);
+                selectedDesigner = 'all';
+                document.getElementById('index-search').value = '';
+                try {
+                    sessionStorage.setItem(INDEX_MAKER_KEY, selectedMaker);
+                    sessionStorage.removeItem(INDEX_DESIGNER_KEY);
+                    sessionStorage.removeItem(INDEX_SEARCH_KEY);
+                } catch (e) {}
+            } else if (incomingDesigner) {
+                selectedDesigner = incomingDesigner;
+                selectedMaker = 'all';
+                document.getElementById('index-search').value = '';
+                try {
+                    sessionStorage.setItem(INDEX_DESIGNER_KEY, selectedDesigner);
+                    sessionStorage.removeItem(INDEX_MAKER_KEY);
+                    sessionStorage.removeItem(INDEX_SEARCH_KEY);
+                } catch (e) {}
             } else if (incomingFilter) {
+                selectedMaker = 'all';
+                selectedDesigner = 'all';
                 document.getElementById('index-search').value = incomingFilter;
-                try { sessionStorage.setItem(INDEX_SEARCH_KEY, incomingFilter); } catch (e) {}
+                try {
+                    sessionStorage.setItem(INDEX_SEARCH_KEY, incomingFilter);
+                    sessionStorage.removeItem(INDEX_MAKER_KEY);
+                    sessionStorage.removeItem(INDEX_DESIGNER_KEY);
+                } catch (e) {}
             } else if (wasBackNavigation) {
                 document.getElementById('index-search').value = sessionStorage.getItem(INDEX_SEARCH_KEY) || '';
+                selectedMaker = sessionStorage.getItem(INDEX_MAKER_KEY) || 'all';
+                selectedDesigner = sessionStorage.getItem(INDEX_DESIGNER_KEY) || 'all';
             } else {
                 sessionStorage.removeItem(INDEX_SEARCH_KEY);
+                sessionStorage.removeItem(INDEX_MAKER_KEY);
+                sessionStorage.removeItem(INDEX_DESIGNER_KEY);
             }
 
             await initSharedApp(() => renderUserGrid());

@@ -39,19 +39,34 @@
             <button type="button" class="btn-random-icon" onclick="pickRandomTechPin()" title="Zufälligen Flipper auswählen" aria-label="Zufälligen Flipper auswählen">🎲</button>
         </div>
 
+        <!-- SORTIER-LEISTE FÜR HANDY-ANSICHT (UNTER 720PX) -->
+        <div class="mobile-sort-bar">
+            <label for="mobile-sort-col" style="font-size:12px; font-weight:700; color:var(--muted); white-space:nowrap;">Sortieren:</label>
+            <select id="mobile-sort-col" class="quick-chip-select" style="flex:1; max-width:none;" onchange="onMobileSortColChange()">
+                <option value="name">Flippername</option>
+                <option value="short">Kürzel</option>
+                <option value="location">Standort (Raum &amp; Platz)</option>
+                <option value="status">Status</option>
+                <option value="reports">Offene Defekte</option>
+                <option value="power">Power (AN / AUS)</option>
+            </select>
+            <button type="button" id="mobile-sort-dir" class="btn-switch" style="padding:7px 11px; min-width:42px;" onclick="toggleSortDirection()" title="Sortierrichtung umkehren">▲</button>
+        </div>
+
         <table class="tech-table">
             <thead>
                 <tr>
-                    <th class="sortable-th" onclick="sortTable('short')">Kürzel <span id="si-short" class="sort-indicator"></span></th>
-                    <th class="sortable-th" onclick="sortTable('name')">Flipper &amp; Standort <span id="si-name" class="sort-indicator"></span></th>
-                    <th class="sortable-th" style="width: 85px; text-align: center;" onclick="sortTable('status')">Status <span id="si-status" class="sort-indicator"></span></th>
+                    <th class="sortable-th" style="width: 78px;" onclick="sortTable('short')">Kürzel <span id="si-short" class="sort-indicator"></span></th>
+                    <th class="sortable-th" onclick="sortTable('name')">Flipper <span id="si-name" class="sort-indicator"></span></th>
+                    <th class="sortable-th" style="width: 96px; text-align: center;" onclick="sortTable('location')">Standort <span id="si-location" class="sort-indicator"></span></th>
+                    <th class="sortable-th" style="width: 78px; text-align: center;" onclick="sortTable('status')">Status <span id="si-status" class="sort-indicator"></span></th>
                     <th class="sortable-th" onclick="sortTable('reports')">Offene Defekte <span id="si-reports" class="sort-indicator"></span></th>
-                    <th class="sortable-th" onclick="sortTable('power')">Power <span id="si-power" class="sort-indicator"></span></th>
-                    <th id="th-last-col">Handbuch</th>
+                    <th class="sortable-th" style="width: 88px; text-align: center;" onclick="sortTable('power')">Power <span id="si-power" class="sort-indicator"></span></th>
+                    <th id="th-last-col" style="width: 95px; text-align: right;">Handbuch</th>
                 </tr>
             </thead>
             <tbody id="tech-table-body">
-                <tr><td colspan="6" style="text-align:center;">Lade Daten...</td></tr>
+                <tr><td colspan="7" style="text-align:center;">Lade Daten...</td></tr>
             </tbody>
         </table>
     </div>
@@ -121,7 +136,7 @@
                     </label>
                     <label class="perm-checkbox-compact" style="flex:1; min-width:190px;">
                         <input type="checkbox" id="fm-loaner">
-                        <div><strong>Leihgabe (Fremdeigentum)</strong><small>Nur für Techniker &amp; Buchhaltung sichtbar</small></div>
+                        <div><strong>Leihgabe (Fremdeigentum)</strong><small>Für Ausgaben-Abrechnung getrennt ausweisbar</small></div>
                     </label>
                 </div>
 
@@ -235,12 +250,33 @@
     <script src="/app.js"></script>
     <script>
         const TECH_SEARCH_KEY = 'pinplay_search_technik';
+        const TECH_SORT_COL_KEY = 'pinplay_tech_sort_col';
+        const TECH_SORT_ASC_KEY = 'pinplay_tech_sort_asc';
+        const VALID_SORT_COLS = new Set(['short', 'name', 'location', 'status', 'reports', 'power']);
+
         let sortCol = 'name';
         let sortAsc = true;
         let isEditMode = false;
         let editingFlipperId = null;
         let visibleTechPins = [];
         const expandedPinIds = new Set();
+
+        function loadPersistedSort() {
+            try {
+                const savedCol = localStorage.getItem(TECH_SORT_COL_KEY);
+                const savedAsc = localStorage.getItem(TECH_SORT_ASC_KEY);
+                if (savedCol && VALID_SORT_COLS.has(savedCol)) sortCol = savedCol;
+                if (savedAsc === 'false') sortAsc = false;
+                else if (savedAsc === 'true') sortAsc = true;
+            } catch (e) {}
+        }
+
+        function persistSortState() {
+            try {
+                localStorage.setItem(TECH_SORT_COL_KEY, sortCol);
+                localStorage.setItem(TECH_SORT_ASC_KEY, String(sortAsc));
+            } catch (e) {}
+        }
 
         function prepFlipperTechNav(tab = 'offen', focusRepId = 0) {
             saveCurrentScrollPos();
@@ -335,7 +371,7 @@
             const itemsHtml = open.length
                 ? open.map((r) => {
                     const pLbl = r.prio ? `P${r.prio}` : 'Offen';
-                    const effHtml = r.zeitaufwand >= 1 ? `<span class="badge-effort effort-${r.zeitaufwand}" style="font-size:10px; padding:1px 5px;">⏱ ${r.zeitaufwand}/5</span>` : '';
+                    const effHtml = r.zeitaufwand >= 1 ? `<span class="badge-effort effort-${r.zeitaufwand}" style="font-size:10px; padding:1px 5px;">${getEffortLabel(r.zeitaufwand)}</span>` : '';
                     const unvHtml = !r.verifiziert ? '<span class="badge-unverified" style="font-size:10px; padding:1px 5px;">Unverif.</span>' : '';
                     const mergeHtml = r.mergeCount >= 2 ? `<span class="badge-merged" style="font-size:10px; padding:1px 5px;">${r.mergeCount}x</span>` : '';
                     return `
@@ -349,18 +385,18 @@
                                 <div style="color:var(--text); line-height:1.35;">${escHtml(r.text)}</div>
                                 ${r.ursache ? `<div style="font-size:12px; color:var(--muted); margin-top:2px;">Notiz: ${escHtml(r.ursache)}</div>` : ''}
                             </div>
-                            <a href="${detailHref}" class="btn-switch" style="padding:4px 8px; font-size:11px; flex-shrink:0;" onclick="prepFlipperTechNav('offen', ${r.id})">Öffnen ↗</a>
+                            <a href="${detailHref}" class="btn-switch" style="padding:4px 8px; font-size:11px; flex-shrink:0;" onclick="prepFlipperTechNav('offen', ${r.id})">Öffnen →</a>
                         </div>`;
                 }).join('')
                 : '<div style="font-size:13px; color:var(--muted);">Keine offenen Defekte.</div>';
 
             return `
                 <tr class="tech-expand-row">
-                    <td colspan="6">
+                    <td colspan="7">
                         <div class="tech-expand-box">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; padding-bottom:6px; border-bottom:1px solid var(--border);">
                                 <strong style="font-size:12px; color:var(--gold-l);">Offene Defekte — ${escHtml(pin.name)} (${open.length})</strong>
-                                <a href="${detailHref}" style="font-size:12px; color:var(--gold-l); text-decoration:none; font-weight:700;" onclick="prepFlipperTechNav('offen')">Alle Details ↗</a>
+                                <a href="${detailHref}" style="font-size:12px; color:var(--gold-l); text-decoration:none; font-weight:700;" onclick="prepFlipperTechNav('offen')">Alle Details →</a>
                             </div>
                             ${itemsHtml}
                         </div>
@@ -377,8 +413,24 @@
         }
 
         function sortTable(col) {
+            if (!VALID_SORT_COLS.has(col)) return;
             if (sortCol === col) sortAsc = !sortAsc;
             else { sortCol = col; sortAsc = true; }
+            persistSortState();
+            renderDashboard();
+        }
+
+        function onMobileSortColChange() {
+            const val = document.getElementById('mobile-sort-col').value;
+            if (!VALID_SORT_COLS.has(val)) return;
+            sortCol = val;
+            persistSortState();
+            renderDashboard();
+        }
+
+        function toggleSortDirection() {
+            sortAsc = !sortAsc;
+            persistSortState();
             renderDashboard();
         }
 
@@ -411,10 +463,14 @@
 
             document.getElementById('th-last-col').innerText = isEditMode ? 'Bearbeiten' : 'Handbuch';
 
-            ['short', 'name', 'status', 'reports', 'power'].forEach((c) => {
+            ['short', 'name', 'location', 'status', 'reports', 'power'].forEach((c) => {
                 const el = document.getElementById(`si-${c}`);
                 if (el) el.innerText = sortCol === c ? (sortAsc ? '▲' : '▼') : '';
             });
+            const mobColSel = document.getElementById('mobile-sort-col');
+            const mobDirBtn = document.getElementById('mobile-sort-dir');
+            if (mobColSel) mobColSel.value = sortCol;
+            if (mobDirBtn) mobDirBtn.innerText = sortAsc ? '▲' : '▼';
 
             const query = (document.getElementById('tech-search').value || '').trim();
             document.getElementById('tech-search-clear').classList.toggle('hidden', !query);
@@ -423,12 +479,20 @@
                 .filter((p) => {
                     if (!query) return true;
                     if (matchesPinballSearch(p, query)) return true;
-                    return getLocationLabel(p, false).toLowerCase().includes(query.toLowerCase());
+                    return getLocationLabel(p, false).toLowerCase().includes(query.toLowerCase())
+                        || getLocationLabel(p, true).toLowerCase().includes(query.toLowerCase());
                 })
                 .sort((a, b) => {
                     let cmp = 0;
                     if (sortCol === 'short') cmp = a.short.localeCompare(b.short, 'de');
                     else if (sortCol === 'name') cmp = a.name.localeCompare(b.name, 'de');
+                    else if (sortCol === 'location') {
+                        const rA = a.room > 0 ? a.room : 99;
+                        const rB = b.room > 0 ? b.room : 99;
+                        const sA = (a.room > 0 && a.slot) ? a.slot : 9999;
+                        const sB = (b.room > 0 && b.slot) ? b.slot : 9999;
+                        cmp = (rA - rB) || (sA - sB) || a.name.localeCompare(b.name, 'de');
+                    }
                     else if (sortCol === 'status') cmp = (a.isAktiv === b.isAktiv) ? 0 : (a.isAktiv ? -1 : 1);
                     else if (sortCol === 'reports') cmp = getReportWeight(b.id) - getReportWeight(a.id);
                     else if (sortCol === 'power') cmp = (a.power === b.power) ? 0 : (a.power === 'ON' ? -1 : 1);
@@ -447,7 +511,7 @@
 
             const tbody = document.getElementById('tech-table-body');
             if (!sorted.length) {
-                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);"><i>Kein Flipper passt zur Suche.</i></td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--muted);"><i>Kein Flipper passt zur Suche.</i></td></tr>';
                 return;
             }
 
@@ -460,9 +524,10 @@
                 const pAttr = pDis
                     ? `disabled style="opacity:0.5; cursor:not-allowed; color:${pCol};"`
                     : `style="color:${pCol};"`;
-                const loanerTag = p.isLoaner ? ' <span class="badge-loaner" style="margin-left:4px;">Leihgabe</span>' : '';
-                const locText = getLocationLabel(p, true);
-                const locTag = locText ? ` <span class="badge-location" style="margin-left:4px;" title="${escHtml(getLocationLabel(p, false))}">${escHtml(locText)}</span>` : '';
+                const locShort = getLocationLabel(p, true);
+                const locCellHtml = p.room > 0
+                    ? `<span class="badge-location" title="${escHtml(getLocationLabel(p, false))}">${escHtml(locShort)}</span>`
+                    : '<span style="color:var(--muted);">-</span>';
                 const detailHref = getFlipperUrl(p.id, useTechUrl);
                 const isExpanded = canRep && expandedPinIds.has(p.id);
 
@@ -479,12 +544,15 @@
                     <tr id="tech-row-${p.id}" class="tech-pin-row ${isExpanded ? 'row-expanded' : ''}">
                         <td class="tc-short"><strong style="color:var(--gold-l);">${escHtml(p.short)}</strong></td>
                         <td class="tc-name">
-                            <a href="${detailHref}" class="clickable-name" onclick="prepFlipperTechNav('${defTab}')">${escHtml(p.name)}</a>${locTag}${loanerTag}
+                            <a href="${detailHref}" class="tech-cell-link" onclick="prepFlipperTechNav('${defTab}')" title="${escHtml(p.name)}">
+                                <span class="pin-name-truncate">${escHtml(p.name)}</span>
+                            </a>
                         </td>
-                        <td class="tc-status"><span class="status-color-box ${p.isAktiv ? 'status-box-green' : 'status-box-orange'}" title="${p.status}"></span></td>
+                        <td class="tc-loc">${locCellHtml}</td>
+                        <td class="tc-status" style="text-align:center;"><span class="status-color-box ${p.isAktiv ? 'status-box-green' : 'status-box-orange'}" title="${p.status}"></span></td>
                         <td class="tc-reports">${canRep ? getCountsButtonHtml(p.id) : '<span style="color:var(--muted);">-</span>'}</td>
-                        <td class="tc-power"><button id="pwr-${p.id}" class="btn-switch" onclick="handleRowPower(${p.id})" ${pAttr}>${p.power}</button></td>
-                        <td class="tc-action">${lastCell}</td>
+                        <td class="tc-power"><button id="pwr-${p.id}" class="btn-switch btn-power-fixed" onclick="handleRowPower(${p.id})" ${pAttr}>${p.power}</button></td>
+                        <td class="tc-action" style="text-align:right;">${lastCell}</td>
                     </tr>`;
 
                 return isExpanded ? (mainRow + buildExpandedDefectsRowHtml(p)) : mainRow;
@@ -596,7 +664,7 @@
                 }
 
                 if (pin.manualUrl) {
-                    document.getElementById('fm-current-manual').innerHTML = `Aktuell: <a href="${escHtml(pin.manualUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--gold-l); font-weight:bold;">${escHtml(pin.manual)} ↗</a>`;
+                    document.getElementById('fm-current-manual').innerHTML = `Aktuell: <a href="${escHtml(pin.manualUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--gold-l); font-weight:bold;">${escHtml(pin.manual)}</a>`;
                     document.getElementById('fm-remove-manual-wrap').classList.remove('hidden');
                 } else {
                     document.getElementById('fm-current-manual').innerHTML = '<i>Kein Manual hinterlegt.</i>';
@@ -819,6 +887,8 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
+            loadPersistedSort();
+
             if (wasBackNavigation) {
                 document.getElementById('tech-search').value = sessionStorage.getItem(TECH_SEARCH_KEY) || '';
             } else {

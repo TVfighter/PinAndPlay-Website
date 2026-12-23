@@ -523,9 +523,7 @@
                     : `<span class="clickable-name" style="font-size:16px;" onclick="openFlipperFromParts(${e.pin.id}, 'ausgaben')">${escHtml(e.pin.name)}</span>
                        <span class="perm-tag-pill">${escHtml(e.pin.short)}</span>
                        ${e.pin.isLoaner ? '<span class="badge-loaner">Leihgabe</span>' : ''}`;
-                const loanerBtn = (!e.isLager && canEditLoaner)
-                    ? `<button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="toggleLoanerFromExpenses(${e.pin.id})">${e.pin.isLoaner ? 'Als Eigentum setzen' : 'Als Leihgabe markieren'}</button>`
-                    : '';
+                const loanerBtn = '';
 
                 const detailsHtml = open ? `
                     <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);">

@@ -21,7 +21,7 @@
         <div id="ci-info-banner" class="prev-score-banner hidden" style="border-left-color: var(--gold);"></div>
         <div id="ci-closed-note" class="closed-notice-banner hidden"></div>
 
-        <!-- 2 TABS: ZUERST TAGES-CHECK-IN (QR + CODE ZUSAMMEN), DANACH ACCOUNT-LOGIN -->
+        <!-- 2 TABS: ZUERST TAGES-CHECK-IN (QR + CODE), DANACH ACCOUNT-LOGIN -->
         <div class="checkin-tabs">
             <button id="ctab-checkin" class="checkin-tab-btn" onclick="switchLoginTab('checkin')">📷 Tages-Check-In</button>
             <button id="ctab-login" class="checkin-tab-btn" onclick="switchLoginTab('login')">🔑 Account Login</button>
@@ -44,8 +44,8 @@
                 <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
                     <button type="button" class="btn-switch" onclick="startQrScanner()">↻ Kamera neu starten</button>
                     <label class="btn-yellow" style="cursor:pointer; display:inline-flex; align-items:center;">
-                        📸 Foto vom QR-Code
-                        <input type="file" id="qr-photo-fallback" accept="image/*" capture="environment" class="hidden" onchange="decodeQrFromPhoto(this)">
+                        📸 Foto hochladen
+                        <input type="file" id="qr-photo-fallback" accept="image/*" class="hidden" onchange="decodeQrFromPhoto(this)">
                     </label>
                 </div>
             </div>
@@ -60,9 +60,9 @@
             </div>
         </div>
 
-        <!-- TAB 2: ACCOUNT LOGIN (BENUTZERNAME ODER E-MAIL) -->
+        <!-- TAB 2: ACCOUNT LOGIN (ANZEIGENAME ODER E-MAIL) -->
         <div id="csec-login" class="report-form hidden">
-            <label for="ci-login-user"><strong>Benutzername oder E-Mail</strong></label>
+            <label for="ci-login-user"><strong>Name oder E-Mail</strong></label>
             <input type="text" id="ci-login-user" autocomplete="username" autocapitalize="none" spellcheck="false">
             <label for="ci-login-pwd"><strong>Passwort</strong></label>
             <input type="password" id="ci-login-pwd" autocomplete="current-password" onkeydown="if(event.key==='Enter') submitAccountLogin()">
@@ -140,7 +140,6 @@
         function extractCodeFromQrText(raw) {
             const text = String(raw || '').trim();
             if (!text) return '';
-            // Erkennt I.PINANDPLAY.DE/L/CODE, https://.../L/CODE, /C/CODE und /checkin/CODE
             const shortMatch = text.match(/\/(?:l|c|checkin)\/([A-Za-z0-9]+)/i);
             if (shortMatch && shortMatch[1]) return shortMatch[1].toUpperCase();
             const queryMatch = text.match(/[?&]token=([A-Za-z0-9]+)/i);
@@ -242,7 +241,7 @@
             const video = document.getElementById('qr-video');
 
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                status.innerText = 'Live-Kamera nicht verfügbar — nutze „Foto vom QR-Code“ oder tippe den Code unten ein.';
+                status.innerText = 'Live-Kamera nicht verfügbar — nutze „Foto hochladen“ oder tippe den Code unten ein.';
                 return;
             }
 
@@ -296,7 +295,7 @@
                     } catch (e) {}
                 }, 130);
             } catch (err) {
-                status.innerText = 'Kamera nicht verfügbar — nutze „Foto vom QR-Code“ oder gib den Code unten ein.';
+                status.innerText = 'Kamera nicht verfügbar — nutze „Foto hochladen“ oder gib den Code unten ein.';
             }
         }
 
@@ -346,7 +345,7 @@
             const btn = document.getElementById('ci-login-btn');
 
             if (!identifier || !pwd) {
-                errEl.innerText = 'Bitte Benutzername und Passwort eingeben.';
+                errEl.innerText = 'Bitte Name und Passwort eingeben.';
                 errEl.style.display = 'block';
                 return;
             }
@@ -359,14 +358,14 @@
                     p_identifier: identifier
                 });
                 if (resErr || !resolvedEmail) {
-                    throw new Error('Benutzername oder Passwort falsch.');
+                    throw new Error('Name oder Passwort falsch.');
                 }
 
                 const { data, error } = await db.auth.signInWithPassword({
                     email: resolvedEmail,
                     password: pwd
                 });
-                if (error) throw new Error('Benutzername oder Passwort falsch.');
+                if (error) throw new Error('Name oder Passwort falsch.');
 
                 isLoggedIn = true;
                 localStorage.setItem('pinplay_logged_in', 'true');
@@ -403,7 +402,6 @@
                 return;
             }
 
-            // Standardmaessig startet der gemeinsame Tages-Check-In Tab (QR + Code) zuerst
             switchLoginTab('checkin');
         });
     </script>
