@@ -2600,3 +2600,403 @@ button.mp-config-btn .mp-config-val {
     object-fit: cover;
     display: block;
 }
+
+/* ==========================================================================
+ *  MOBILE: KOMPAKTER PLATZ UM ÜBERSCHRIFTEN
+ *  ========================================================================== */
+@media (max-width: 760px) {
+    .container {
+        padding: 12px 12px !important;
+        margin-top: 8px !important;
+        margin-bottom: 16px !important;
+    }
+    .detail-header {
+        gap: 8px !important;
+        margin-bottom: 10px !important;
+        padding-bottom: 8px !important;
+        padding-top: 0 !important;
+        min-height: 0 !important;
+        align-items: center !important;
+    }
+    .detail-header-left {
+        gap: 8px !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .detail-header h2,
+    .container > h2 {
+        font-size: 19px !important;
+        line-height: 1.2 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+    .container h3 {
+        margin-top: 12px !important;
+        margin-bottom: 8px !important;
+        font-size: 16px !important;
+    }
+    .detail-header-actions {
+        gap: 6px !important;
+        margin-top: 0 !important;
+    }
+    .tech-subnav-bar {
+        margin-top: 0 !important;
+        margin-bottom: 10px !important;
+    }
+    .search-bar-row {
+        margin-top: 0 !important;
+        margin-bottom: 10px !important;
+    }
+    .report-mode-tabs {
+        margin-bottom: 10px !important;
+    }
+}
+
+/* ==========================================================================
+ *  MOBILE TECH-TABELLE: SAUBERES 2-ZEILEN-GRID OHNE ÜBERLAPPEN
+ *  Zeile 1: Flippername (links) | Status | Power
+ *  Zeile 2: Defekte (links, direkt unter Name) | Standort | Handbuch/Edit
+ *  ========================================================================== */
+@media (max-width: 760px) {
+    .mobile-sort-bar {
+        display: flex !important;
+    }
+    table.tech-table {
+        display: block !important;
+        width: 100% !important;
+        border: none !important;
+        border-collapse: separate !important;
+        table-layout: auto !important;
+    }
+    table.tech-table thead {
+        display: none !important;
+    }
+    table.tech-table tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+        width: 100% !important;
+    }
+    table.tech-table tr.tech-pin-row {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto auto !important;
+        grid-template-areas:
+        "name status power"
+        "reports loc action" !important;
+        gap: 6px 8px !important;
+        align-items: center !important;
+        padding: 10px 11px !important;
+        margin: 0 !important;
+        background: var(--elev) !important;
+        border: 1px solid var(--border) !important;
+        border-radius: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+    table.tech-table tr.tech-pin-row.row-expanded {
+        border-bottom-left-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+        border-bottom-color: transparent !important;
+    }
+    table.tech-table tr.tech-pin-row td {
+        display: flex !important;
+        align-items: center !important;
+        position: static !important;
+        float: none !important;
+        border: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+        background: transparent !important;
+    }
+    table.tech-table tr.tech-pin-row td::before,
+    table.tech-table tr.tech-pin-row td::after {
+        content: none !important;
+        display: none !important;
+    }
+    table.tech-table td.tc-short {
+        display: none !important;
+    }
+    table.tech-table td.tc-name {
+        grid-area: name !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        overflow: hidden !important;
+    }
+    table.tech-table td.tc-name a.tech-cell-link {
+        display: flex !important;
+        justify-content: flex-start !important;
+        align-items: center !important;
+        text-align: left !important;
+        width: 100% !important;
+        min-height: 28px !important;
+        padding: 2px 0 !important;
+        overflow: hidden !important;
+    }
+    table.tech-table td.tc-name .pin-name-truncate {
+        display: block !important;
+        width: 100% !important;
+        text-align: left !important;
+    }
+    table.tech-table td.tc-status {
+        grid-area: status !important;
+        justify-content: center !important;
+    }
+    table.tech-table td.tc-power {
+        grid-area: power !important;
+        justify-content: flex-end !important;
+    }
+    table.tech-table td.tc-reports {
+        grid-area: reports !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+        overflow: visible !important;
+    }
+    table.tech-table td.tc-reports .btn-meldungen-expand {
+        width: auto !important;
+        max-width: 100% !important;
+        justify-content: flex-start !important;
+        padding: 5px 9px !important;
+        position: relative !important;
+        z-index: 3 !important;
+    }
+    table.tech-table td.tc-loc {
+        grid-area: loc !important;
+        justify-content: flex-end !important;
+    }
+    table.tech-table td.tc-action {
+        grid-area: action !important;
+        justify-content: flex-end !important;
+        position: relative !important;
+        z-index: 3 !important;
+    }
+    table.tech-table tr.tech-expand-row {
+        display: block !important;
+        margin: -8px 0 2px 0 !important;
+        width: 100% !important;
+    }
+    table.tech-table tr.tech-expand-row td {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+    }
+}
+
+/* ==========================================================================
+ *  TURNIER: GROSSE RUNDEN-ÜBERSCHRIFT OHNE KASTEN & SUB-LEISTE FÜR RUNDEN-DANGO
+ *  ========================================================================== */
+.mp-round-toprow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+.mp-round-title-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+.mp-round-title-btn {
+    background: transparent;
+    border: none;
+    padding: 2px 6px 2px 0;
+    color: var(--text);
+    font-size: 23px;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    line-height: 1.2;
+}
+.mp-round-title-btn:hover {
+    color: var(--gold-l);
+}
+.mp-round-title-btn .mp-caret {
+    font-size: 14px;
+    color: var(--muted);
+}
+.mp-round-dropdown-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    min-width: 210px;
+    background: var(--elev);
+    border: 1px solid var(--gold-b);
+    border-radius: 8px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
+    z-index: 80;
+    padding: 5px;
+}
+.mp-round-subbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+}
+.dango-btn-sm {
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 5px;
+    border: 1px solid var(--border-l);
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.dango-btn-sm:hover {
+    border-color: var(--gold-b);
+    color: var(--gold-l);
+    background: rgba(255, 255, 255, 0.04);
+}
+
+/* ==========================================================================
+ *  ENDGÜLTIGER MOBILE-FIX FÜR TECHNIK-TABELLE (ID-SPEZIFITÄT SCHLÄGT ALT-CSS)
+ *  Zeile 1: Flippername (links)        | Status   | Power
+ *  Zeile 2: Defekte (links, darunter)  | Standort | Handbuch / Edit
+ *  ========================================================================== */
+@media (max-width: 760px) {
+    #tech-table-body {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+    width: 100% !important;
+    }
+    #tech-table-body tr.tech-pin-row {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto auto !important;
+    grid-template-rows: auto auto !important;
+    grid-template-areas: none !important;
+    gap: 6px 8px !important;
+    align-items: center !important;
+    padding: 10px 11px !important;
+    margin: 0 !important;
+    background: var(--elev) !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 8px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    }
+    #tech-table-body tr.tech-pin-row.row-expanded {
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border-bottom-color: transparent !important;
+    }
+    #tech-table-body tr.tech-pin-row > td {
+    display: flex !important;
+    align-items: center !important;
+    position: static !important;
+    float: none !important;
+    order: 0 !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    background: transparent !important;
+    box-sizing: border-box !important;
+    text-align: left !important;
+    }
+    #tech-table-body tr.tech-pin-row > td::before,
+    #tech-table-body tr.tech-pin-row > td::after {
+    content: none !important;
+    display: none !important;
+    }
+    /* Kürzel auf Mobilgeräten garantiert ausblenden */
+    #tech-table-body tr.tech-pin-row > td.tc-short {
+    display: none !important;
+    }
+    /* Zeile 1, Spalte 1: Flippername strikt linksbündig */
+    #tech-table-body tr.tech-pin-row > td.tc-name {
+    grid-row: 1 !important;
+    grid-column: 1 !important;
+    justify-self: stretch !important;
+    justify-content: flex-start !important;
+    overflow: hidden !important;
+    }
+    #tech-table-body tr.tech-pin-row > td.tc-name a.tech-cell-link {
+    display: flex !important;
+    justify-content: flex-start !important;
+    align-items: center !important;
+    text-align: left !important;
+    width: 100% !important;
+    min-height: 28px !important;
+    padding: 2px 0 !important;
+    margin: 0 !important;
+    }
+    #tech-table-body tr.tech-pin-row > td.tc-name .pin-name-truncate {
+    display: block !important;
+    width: 100% !important;
+    text-align: left !important;
+    }
+    /* Zeile 1, Spalte 2: Status */
+    #tech-table-body tr.tech-pin-row > td.tc-status {
+    grid-row: 1 !important;
+    grid-column: 2 !important;
+    justify-self: center !important;
+    justify-content: center !important;
+    }
+    /* Zeile 1, Spalte 3: Power (ON/OFF) */
+    #tech-table-body tr.tech-pin-row > td.tc-power {
+    grid-row: 1 !important;
+    grid-column: 3 !important;
+    justify-self: end !important;
+    justify-content: flex-end !important;
+    }
+    /* Zeile 2, Spalte 1: Defekte linksbündig direkt unter dem Flippernamen */
+    #tech-table-body tr.tech-pin-row > td.tc-reports {
+    grid-row: 2 !important;
+    grid-column: 1 !important;
+    justify-self: start !important;
+    justify-content: flex-start !important;
+    }
+    #tech-table-body tr.tech-pin-row > td.tc-reports .btn-meldungen-expand {
+    width: auto !important;
+    justify-content: flex-start !important;
+    padding: 5px 9px !important;
+    position: relative !important;
+    z-index: 3 !important;
+    }
+    /* Zeile 2, Spalte 2: Standort */
+    #tech-table-body tr.tech-pin-row > td.tc-loc {
+    grid-row: 2 !important;
+    grid-column: 2 !important;
+    justify-self: center !important;
+    justify-content: center !important;
+    }
+    /* Zeile 2, Spalte 3: Handbuch / Editieren (garantiert kein Überlappen) */
+    #tech-table-body tr.tech-pin-row > td.tc-action {
+    grid-row: 2 !important;
+    grid-column: 3 !important;
+    justify-self: end !important;
+    justify-content: flex-end !important;
+    position: relative !important;
+    z-index: 3 !important;
+    }
+    #tech-table-body tr.tech-expand-row {
+    display: block !important;
+    width: 100% !important;
+    margin: -8px 0 2px 0 !important;
+    }
+    #tech-table-body tr.tech-expand-row > td {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    }
+}

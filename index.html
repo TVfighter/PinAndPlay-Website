@@ -13,12 +13,12 @@
     <div id="view-overview" class="container">
         <div id="index-closed-banner"></div>
 
-        <div class="detail-header" style="margin-bottom: 14px;">
+        <div class="detail-header" style="margin-bottom: 12px;">
             <div class="detail-header-left">
                 <h2 style="margin: 0;">Aktuelle Flipper</h2>
             </div>
             <div class="detail-header-actions">
-                <a href="/feedback" class="btn-green" onclick="handleFeedbackLinkClick(event)">+ Feedback geben</a>
+                <a href="/feedback" class="btn-green" onclick="handleFeedbackLinkClick(event)">+ Feedback</a>
             </div>
         </div>
 
@@ -34,18 +34,8 @@
                 <button type="button" id="index-search-clear" class="search-clear-btn hidden" onclick="clearIndexSearch()" title="Suche leeren">×</button>
                 <div id="index-suggest-box" class="search-suggest-box hidden" onclick="event.stopPropagation()"></div>
             </div>
+            <a href="/timeline" class="btn-random-icon" style="text-decoration:none;" onclick="saveCurrentScrollPos(); setNavOrigin('/');" title="Timeline" aria-label="Flipper-Timeline">⏳</a>
             <button type="button" class="btn-random-icon" onclick="pickRandomFlipper()" title="Zufälligen Flipper auswählen" aria-label="Zufälligen Flipper auswählen">🎲</button>
-        </div>
-
-        <!-- ABSPRUNG AUF TIMELINE SOWIE HERSTELLER- & DESIGNER-FILTER (OHNE HANDY-TASTATUR) -->
-        <div class="overview-quick-bar">
-            <a href="/timeline" class="btn-switch" style="padding:7px 12px; font-size:13px; text-decoration:none;" onclick="saveCurrentScrollPos(); setNavOrigin('/');">📅 Timeline →</a>
-            <select id="index-maker-select" class="quick-chip-select" onchange="onMakerSelectChange()" aria-label="Nach Hersteller filtern">
-                <option value="all">Hersteller: Alle</option>
-            </select>
-            <select id="index-designer-select" class="quick-chip-select" onchange="onDesignerSelectChange()" aria-label="Nach Designer filtern">
-                <option value="all">Designer: Alle</option>
-            </select>
         </div>
 
         <div class="grid-overview" id="user-grid">
@@ -53,7 +43,7 @@
         </div>
     </div>
 
-    <!-- MITSCROLLENDE ALPHABET-DRAG-LEISTE (IPAD-SICHER, SCHLANKES DESIGN) -->
+    <!-- MITSCROLLENDE ALPHABET-DRAG-LEISTE -->
     <div id="alpha-scrubber" class="alpha-scrubber alpha-hidden hidden" style="-webkit-user-select:none; -webkit-touch-callout:none;" aria-label="Alphabet-Schnellauswahl"></div>
     <div id="alpha-bubble" class="alpha-bubble hidden">A</div>
 
@@ -61,20 +51,20 @@
         <div class="detail-header">
             <div class="detail-header-left">
                 <button class="btn-back" onclick="closeFeedbackView()" title="Zurück zur Übersicht">←</button>
-                <h2 style="margin: 0;">Allgemeines Feedback &amp; Vorschläge</h2>
+                <h2 style="margin: 0;">Feedback</h2>
             </div>
         </div>
         <div class="report-form">
             <label for="feedback-desc"><strong>Nachricht</strong></label>
             <textarea id="feedback-desc" rows="6"></textarea>
 
-            <label for="feedback-email"><strong>E-Mail (Optional, für Rückfragen)</strong></label>
+            <label for="feedback-email"><strong>E-Mail (Optional)</strong></label>
             <input type="email" id="feedback-email">
 
-            <label for="feedback-file"><strong>Foto anhängen (Optional)</strong></label><br>
+            <label for="feedback-file"><strong>Foto (Optional)</strong></label><br>
             <input type="file" id="feedback-file" accept="image/*" style="margin-bottom: 15px; border: none; padding: 0;">
 
-            <button id="submit-feedback-btn" class="btn-green" style="width: 100%; padding: 14px;" onclick="submitGeneralFeedback()">Feedback absenden</button>
+            <button id="submit-feedback-btn" class="btn-green" style="width: 100%; padding: 14px;" onclick="submitGeneralFeedback()">Absenden</button>
             <p id="feedback-status" style="display: none; margin-top: 10px; font-weight: bold; text-align: center;"></p>
         </div>
     </div>
@@ -83,8 +73,6 @@
     <script src="/app.js"></script>
     <script>
         const INDEX_SEARCH_KEY = 'pinplay_search_index';
-        const INDEX_MAKER_KEY = 'pinplay_maker_index';
-        const INDEX_DESIGNER_KEY = 'pinplay_designer_index';
         const PENDING_FILTER_KEY = 'pinplay_pending_filter';
         const PENDING_MAKER_KEY = 'pinplay_pending_maker';
         const PENDING_DESIGNER_KEY = 'pinplay_pending_designer';
@@ -92,8 +80,6 @@
         const ALPHABET = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')];
 
         let renderedPins = [];
-        let selectedMaker = 'all';
-        let selectedDesigner = 'all';
         let existingLettersSet = new Set();
         let isScrubbing = false;
         let currentScrubLetter = null;
@@ -126,8 +112,6 @@
             return null;
         }
 
-        // --- HERSTELLER- & DESIGNER-SELECTS ---
-
         function getMakerStats() {
             const counts = new Map();
             pinballs.forEach((p) => {
@@ -156,52 +140,6 @@
                 .sort((a, b) => a.name.localeCompare(b.name, 'de'));
         }
 
-        function populateFilterSelects() {
-            const makerSel = document.getElementById('index-maker-select');
-            const makers = getMakerStats();
-            makerSel.innerHTML = `<option value="all">Hersteller: Alle</option>`
-                + makers.map((m) => `<option value="${escHtml(m.name)}">${escHtml(m.name)} (${m.count})</option>`).join('');
-            if (selectedMaker !== 'all') {
-                const exact = makers.find((m) => m.name.toLowerCase() === selectedMaker.toLowerCase());
-                selectedMaker = exact ? exact.name : 'all';
-            }
-            makerSel.value = selectedMaker;
-            makerSel.classList.toggle('is-active', selectedMaker !== 'all');
-
-            const desSel = document.getElementById('index-designer-select');
-            const designers = getDesignerStats();
-            desSel.innerHTML = `<option value="all">Designer: Alle</option>`
-                + designers.map((d) => `<option value="${escHtml(d.name)}">${escHtml(d.name)} (${d.count})</option>`).join('');
-            if (selectedDesigner !== 'all') {
-                const exactD = designers.find((d) => d.name.toLowerCase() === selectedDesigner.toLowerCase());
-                selectedDesigner = exactD ? exactD.name : 'all';
-            }
-            desSel.value = selectedDesigner;
-            desSel.classList.toggle('is-active', selectedDesigner !== 'all');
-        }
-
-        function onMakerSelectChange() {
-            const sel = document.getElementById('index-maker-select');
-            selectedMaker = sel.value || 'all';
-            sel.classList.toggle('is-active', selectedMaker !== 'all');
-            try {
-                if (selectedMaker !== 'all') sessionStorage.setItem(INDEX_MAKER_KEY, selectedMaker);
-                else sessionStorage.removeItem(INDEX_MAKER_KEY);
-            } catch (e) {}
-            renderUserGrid();
-        }
-
-        function onDesignerSelectChange() {
-            const sel = document.getElementById('index-designer-select');
-            selectedDesigner = sel.value || 'all';
-            sel.classList.toggle('is-active', selectedDesigner !== 'all');
-            try {
-                if (selectedDesigner !== 'all') sessionStorage.setItem(INDEX_DESIGNER_KEY, selectedDesigner);
-                else sessionStorage.removeItem(INDEX_DESIGNER_KEY);
-            } catch (e) {}
-            renderUserGrid();
-        }
-
         // --- LIVE-SUCHVORSCHLÄGE ---
 
         function closeSuggestBox() {
@@ -218,25 +156,12 @@
             window.location.href = '/timeline';
         }
 
-        function applySuggestedMaker(makerName) {
-            selectedMaker = makerName;
-            document.getElementById('index-search').value = '';
-            try {
-                sessionStorage.setItem(INDEX_MAKER_KEY, makerName);
-                sessionStorage.removeItem(INDEX_SEARCH_KEY);
-            } catch (e) {}
+        function applySuggestedSearch(val) {
+            const inp = document.getElementById('index-search');
+            inp.value = val;
+            try { sessionStorage.setItem(INDEX_SEARCH_KEY, val); } catch (e) {}
             closeSuggestBox();
-            renderUserGrid();
-        }
-
-        function applySuggestedDesigner(designerName) {
-            selectedDesigner = designerName;
-            document.getElementById('index-search').value = '';
-            try {
-                sessionStorage.setItem(INDEX_DESIGNER_KEY, designerName);
-                sessionStorage.removeItem(INDEX_SEARCH_KEY);
-            } catch (e) {}
-            closeSuggestBox();
+            inp.blur();
             renderUserGrid();
         }
 
@@ -250,7 +175,6 @@
             const q = raw.toLowerCase();
             const items = [];
 
-            // 1. Passende Flipper (direkter Sprung)
             const pinHits = pinballs
                 .filter((p) => p.name.toLowerCase().includes(q) || p.short.toLowerCase().includes(q))
                 .sort((a, b) => {
@@ -268,31 +192,28 @@
                     </a>`);
             });
 
-            // 2. Passende Hersteller
             getMakerStats()
                 .filter((m) => m.name.toLowerCase().includes(q))
                 .slice(0, 3)
                 .forEach((m) => {
                     items.push(`
-                        <button type="button" class="search-suggest-item" onclick="applySuggestedMaker('${escJsArg(m.name)}')">
+                        <button type="button" class="search-suggest-item" onclick="applySuggestedSearch('${escJsArg(m.name)}')">
                             <span>${escHtml(m.name)} <span style="color:var(--muted); font-size:12px;">(${m.count})</span></span>
                             <span class="search-suggest-tag">Hersteller</span>
                         </button>`);
                 });
 
-            // 3. Passende Designer
             getDesignerStats()
                 .filter((d) => d.name.toLowerCase().includes(q))
                 .slice(0, 3)
                 .forEach((d) => {
                     items.push(`
-                        <button type="button" class="search-suggest-item" onclick="applySuggestedDesigner('${escJsArg(d.name)}')">
+                        <button type="button" class="search-suggest-item" onclick="applySuggestedSearch('${escJsArg(d.name)}')">
                             <span>${escHtml(d.name)} <span style="color:var(--muted); font-size:12px;">(${d.count})</span></span>
                             <span class="search-suggest-tag">Designer</span>
                         </button>`);
                 });
 
-            // 4. Passendes Baujahr -> Direkt-Absprung in Timeline
             if (/^\d{2,4}$/.test(q)) {
                 const years = Array.from(new Set(
                     pinballs.map((p) => String(p.year || '').match(/(19|20)\d{2}/)?.[0]).filter(Boolean)
@@ -366,11 +287,9 @@
 
         function renderUserGrid() {
             document.getElementById('index-closed-banner').innerHTML = getClosedBannerHtml();
-            populateFilterSelects();
 
             const grid = document.getElementById('user-grid');
             const query = (document.getElementById('index-search').value || '').trim();
-            const isFiltered = query !== '' || selectedMaker !== 'all' || selectedDesigner !== 'all';
             document.getElementById('index-search-clear').classList.toggle('hidden', !query);
 
             const countBadge = document.getElementById('index-search-count');
@@ -378,7 +297,6 @@
             if (!pinballs.length) {
                 countBadge.classList.add('hidden');
                 grid.innerHTML = `<div style="grid-column:1/-1; padding:20px; text-align:center;">
-                    <p style="color:var(--muted);">Flipper konnten noch nicht geladen werden.</p>
                     <button class="btn-yellow" onclick="retryInitialLoad()">↻ Erneut laden</button>
                 </div>`;
                 document.getElementById('alpha-scrubber').classList.add('hidden');
@@ -386,23 +304,12 @@
             }
 
             const sorted = pinballs
-                .filter((p) => {
-                    if (selectedMaker !== 'all' && String(p.maker || '').trim().toLowerCase() !== selectedMaker.toLowerCase()) {
-                        return false;
-                    }
-                    if (selectedDesigner !== 'all') {
-                        const dList = (Array.isArray(p.designerList) && p.designerList.length > 0)
-                            ? p.designerList
-                            : String(p.designer || '').split(',').map((s) => s.trim());
-                        if (!dList.some((d) => d.toLowerCase() === selectedDesigner.toLowerCase())) return false;
-                    }
-                    return matchesPinballSearch(p, query);
-                })
+                .filter((p) => matchesPinballSearch(p, query))
                 .sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
 
             renderedPins = sorted;
 
-            if (isFiltered) {
+            if (query) {
                 countBadge.innerText = String(sorted.length);
                 countBadge.classList.remove('hidden');
             } else {
@@ -410,7 +317,7 @@
             }
 
             if (!sorted.length) {
-                grid.innerHTML = '<p style="grid-column:1/-1; padding:16px; color:var(--muted);"><i>Kein Flipper passt zur Auswahl.</i></p>';
+                grid.innerHTML = '<p style="grid-column:1/-1; padding:16px; color:var(--muted);"><i>Kein Treffer.</i></p>';
                 document.getElementById('alpha-scrubber').classList.add('hidden');
                 return;
             }
@@ -437,12 +344,10 @@
             renderUserGrid();
         }
 
-        // --- ZUFÄLLIGEN FLIPPER AUSWÄHLEN ---
-
         function pickRandomFlipper() {
             const activeVisible = renderedPins.filter((p) => p.isAktiv);
             const pool = activeVisible.length ? activeVisible : renderedPins;
-            if (!pool.length) { showActionToast('Keine Flipper zum Auswählen sichtbar.', 'info'); return; }
+            if (!pool.length) return;
 
             const chosen = pool[Math.floor(Math.random() * pool.length)];
             const card = document.getElementById(`pin-card-${chosen.id}`);
@@ -453,7 +358,7 @@
                 card.classList.add('random-highlight-pulse');
                 setTimeout(() => card.classList.remove('random-highlight-pulse'), 4000);
             }
-            showActionToast(`🎲 Zufalls-Flipper: ${chosen.name}`, 'info', 3800);
+            showActionToast(`🎲 ${chosen.name}`, 'info', 3500);
         }
 
         // --- ALPHABET-DRAG-LEISTE ---
@@ -635,7 +540,7 @@
         // --- FEEDBACK ANSICHT ---
 
         function openFeedbackView() {
-            if (!ensureWritePermission({ type: 'navigate', returnUrl: '/feedback', backUrl: '/', label: 'Allgemeines Feedback geben' })) return;
+            if (!ensureWritePermission({ type: 'navigate', returnUrl: '/feedback', backUrl: '/', label: 'Feedback geben' })) return;
             saveCurrentScrollPos();
             document.getElementById('view-overview').classList.add('hidden');
             document.getElementById('alpha-scrubber').classList.add('hidden');
@@ -661,14 +566,14 @@
             const statusEl = document.getElementById('feedback-status');
             const btn = document.getElementById('submit-feedback-btn');
 
-            if (!desc) { showActionToast('Bitte gib eine Nachricht ein!', 'error'); return; }
+            if (!desc) { showActionToast('Bitte eine Nachricht eingeben!', 'error'); return; }
 
             btn.disabled = true;
             btn.classList.add('btn-busy');
-            btn.innerText = fileInput.files[0] ? '⏳ Komprimiere Foto & sende...' : '⏳ Sende Feedback...';
+            btn.innerText = '⏳ Sende...';
             statusEl.style.display = 'block';
             statusEl.style.color = 'var(--gold-l)';
-            statusEl.innerText = 'Dein Feedback wird übertragen...';
+            statusEl.innerText = 'Übertrage...';
 
             try {
                 const foto = await uploadIncomingPhoto('feedback', fileInput.files[0]);
@@ -677,10 +582,10 @@
 
                 if (isLoggedIn) await loadAllDatabaseData();
                 btn.classList.remove('btn-busy');
-                btn.innerText = '✓ Feedback gesendet!';
+                btn.innerText = '✓ Gesendet!';
                 statusEl.style.color = '#3fb950';
-                statusEl.innerText = '✓ Vielen Dank! Dein Feedback wurde gespeichert.';
-                showActionToast('✓ Vielen Dank! Dein Feedback wurde gesendet.', 'success');
+                statusEl.innerText = '✓ Gespeichert.';
+                showActionToast('✓ Feedback gesendet.', 'success');
 
                 document.getElementById('feedback-desc').value = '';
                 document.getElementById('feedback-email').value = '';
@@ -688,16 +593,16 @@
                 setTimeout(() => {
                     statusEl.style.display = 'none';
                     btn.disabled = false;
-                    btn.innerText = 'Feedback absenden';
+                    btn.innerText = 'Absenden';
                     closeFeedbackView();
-                }, 1400);
+                }, 1100);
             } catch (err) {
                 btn.classList.remove('btn-busy');
                 btn.disabled = false;
-                btn.innerText = 'Feedback absenden';
+                btn.innerText = 'Absenden';
                 statusEl.style.color = '#ff7b72';
-                statusEl.innerText = 'Fehler beim Senden: ' + err.message;
-                showActionToast('Fehler beim Senden: ' + err.message, 'error');
+                statusEl.innerText = 'Fehler: ' + err.message;
+                showActionToast('Fehler: ' + err.message, 'error');
             }
         }
 
@@ -719,40 +624,19 @@
             const incomingFilter = consumeTempStorage(PENDING_FILTER_KEY);
 
             if (incomingMaker) {
-                selectedMaker = normalizeMakerName(incomingMaker);
-                selectedDesigner = 'all';
-                document.getElementById('index-search').value = '';
-                try {
-                    sessionStorage.setItem(INDEX_MAKER_KEY, selectedMaker);
-                    sessionStorage.removeItem(INDEX_DESIGNER_KEY);
-                    sessionStorage.removeItem(INDEX_SEARCH_KEY);
-                } catch (e) {}
+                const norm = normalizeMakerName(incomingMaker);
+                document.getElementById('index-search').value = norm;
+                try { sessionStorage.setItem(INDEX_SEARCH_KEY, norm); } catch (e) {}
             } else if (incomingDesigner) {
-                selectedDesigner = incomingDesigner;
-                selectedMaker = 'all';
-                document.getElementById('index-search').value = '';
-                try {
-                    sessionStorage.setItem(INDEX_DESIGNER_KEY, selectedDesigner);
-                    sessionStorage.removeItem(INDEX_MAKER_KEY);
-                    sessionStorage.removeItem(INDEX_SEARCH_KEY);
-                } catch (e) {}
+                document.getElementById('index-search').value = incomingDesigner;
+                try { sessionStorage.setItem(INDEX_SEARCH_KEY, incomingDesigner); } catch (e) {}
             } else if (incomingFilter) {
-                selectedMaker = 'all';
-                selectedDesigner = 'all';
                 document.getElementById('index-search').value = incomingFilter;
-                try {
-                    sessionStorage.setItem(INDEX_SEARCH_KEY, incomingFilter);
-                    sessionStorage.removeItem(INDEX_MAKER_KEY);
-                    sessionStorage.removeItem(INDEX_DESIGNER_KEY);
-                } catch (e) {}
+                try { sessionStorage.setItem(INDEX_SEARCH_KEY, incomingFilter); } catch (e) {}
             } else if (wasBackNavigation) {
                 document.getElementById('index-search').value = sessionStorage.getItem(INDEX_SEARCH_KEY) || '';
-                selectedMaker = sessionStorage.getItem(INDEX_MAKER_KEY) || 'all';
-                selectedDesigner = sessionStorage.getItem(INDEX_DESIGNER_KEY) || 'all';
             } else {
                 sessionStorage.removeItem(INDEX_SEARCH_KEY);
-                sessionStorage.removeItem(INDEX_MAKER_KEY);
-                sessionStorage.removeItem(INDEX_DESIGNER_KEY);
             }
 
             await initSharedApp(() => renderUserGrid());

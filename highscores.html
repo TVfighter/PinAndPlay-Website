@@ -72,9 +72,7 @@
                     <strong id="hs-photo-title" style="font-size: 15px; color: var(--gold-l);">📸 Display-Foto</strong>
                     <span id="hs-photo-req-badge" class="badge-required">Pflichtfeld</span>
                 </div>
-                <p id="hs-photo-desc" style="font-size: 13px; color: var(--text); margin: 0 0 10px 0; line-height: 1.45;">
-                    Fotografiere das Display direkt mit der Kamera oder lade ein vorhandenes Foto hoch — erkannte Scores (bis zu 6 Spieler) werden automatisch vorgeschlagen.
-                </p>
+                
 
                 <!-- LIVE-KAMERA ANSICHT -->
                 <div id="hs-cam-panel" class="hidden" style="text-align:center; margin-bottom:10px;">
@@ -125,7 +123,7 @@
             <input type="text" id="hs-score" inputmode="numeric" autocomplete="off" oninput="onScoreInput(this)">
             <div id="hs-rank-preview" class="rank-preview-banner hidden"></div>
 
-            <p id="hs-submit-note" style="font-size: 13px; color: var(--muted); margin: 0 0 14px 0;"></p>
+            
 
             <button id="submit-hs-btn" class="btn-green" style="width: 100%; padding: 14px;" onclick="submitHighscore()">Highscore mit Beweisfoto absenden</button>
             <p id="hs-status" style="display: none; margin-top: 10px; font-weight: bold; text-align: center;"></p>
@@ -591,18 +589,18 @@
                 reqBadge.style.background = 'rgba(56,139,253,0.18)';
                 reqBadge.style.color = '#79c0ff';
                 reqBadge.style.borderColor = 'var(--blue)';
-                descEl.innerText = 'Optional: Fotografiere das Display oder lade ein Foto hoch, um deinen Score automatisch auszulesen. Das Foto wird nicht hochgeladen.';
+                if (descEl) descEl.innerText = 'Optional: Fotografiere das Display oder lade ein Foto hoch, um deinen Score automatisch auszulesen. Das Foto wird nicht hochgeladen.';
             } else {
                 titleEl.innerText = '📸 Beweisfoto vom Flipper-Display';
                 reqBadge.innerText = 'Pflichtfeld';
                 reqBadge.style.background = '';
                 reqBadge.style.color = '';
                 reqBadge.style.borderColor = '';
-                descEl.innerText = 'Fotografiere das Display direkt mit der Kamera oder lade ein Foto hoch. Dein Score erscheint sofort in der Tabelle und wird anschließend anhand des Fotos geprüft.';
+                if (descEl) descEl.innerText = 'Fotografiere das Display direkt mit der Kamera oder lade ein Foto hoch. Dein Score erscheint sofort in der Tabelle und wird anschließend anhand des Fotos geprüft.';
             }
 
             document.getElementById('submit-hs-btn').innerText = auto ? 'Highscore direkt eintragen' : 'Highscore mit Beweisfoto absenden';
-            document.getElementById('hs-submit-note').innerText = auto
+            const noteEl = document.getElementById('hs-submit-note'); if (noteEl) noteEl.innerText = auto
                 ? 'Dein Account verifiziert Highscores automatisch.'
                 : 'Hinweis: Dein Score steht sofort in der Rangliste und wird im Anschluss anhand des Fotos geprüft (bei Unstimmigkeiten wird er wieder entfernt).';
             updatePhotoHintOnly();
