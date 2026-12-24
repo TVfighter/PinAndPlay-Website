@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pin&amp;Play - Lager, Ersatzteile &amp; Ausgaben</title>
+    <title>Pin&amp;Play - Lager &amp; Ersatzteile</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -13,12 +14,12 @@
         <div class="detail-header">
             <div class="detail-header-left">
                 <button class="btn-back" onclick="navigateBackTo(hasAnyTechCenterAccess() ? getDefaultTechUrl() : '/')" title="Zurück">←</button>
-                <h2 style="margin: 0;">Lager, Ersatzteile &amp; Ausgaben</h2>
+                <h2 style="margin: 0;">Lager &amp; Ersatzteile</h2>
             </div>
             <div class="detail-header-actions">
-                <button id="btn-export-csv" class="btn-yellow hidden" onclick="exportAccountingCsv()" title="Ausgaben als CSV für Buchhaltung herunterladen">⬇ CSV-Export</button>
-                <button id="btn-request-parts" class="btn-green hidden" onclick="openRequestModal()">+ Teile anfordern</button>
-                <button id="btn-register-part" class="btn-yellow hidden" onclick="openPartModal(null)">+ Neues Teil registrieren</button>
+                <button id="btn-export-csv" class="btn-yellow hidden" onclick="exportAccountingCsv()">⬇ CSV</button>
+                <button id="btn-request-parts" class="btn-green hidden" onclick="openRequestModal()">+ Bedarf / Entnahme</button>
+                <button id="btn-register-part" class="btn-yellow hidden" onclick="openPartModal(null)">+ Neues Teil</button>
             </div>
         </div>
 
@@ -33,29 +34,32 @@
                 Inventar (<span id="pcnt-inventar">0</span>)
             </button>
             <button id="ptab-geliefert" class="report-tab-btn" onclick="switchPartsTab('geliefert')">
-                Geliefert (<span id="pcnt-geliefert">0</span>)
+                Verbaut / Geliefert (<span id="pcnt-geliefert">0</span>)
             </button>
             <button id="ptab-ausgaben" class="report-tab-btn" onclick="switchPartsTab('ausgaben')">
                 Ausgaben (<span id="pcnt-ausgaben">0 €</span>)
             </button>
         </div>
 
-        <!-- FILTER FÜR EINKAUFSLISTE / BESTELLT / INVENTAR / GELIEFERT -->
+        <!-- FILTER -->
         <div id="parts-controls" class="report-controls">
             <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                <input type="text" id="parts-search" placeholder="Suche nach Teil, Nummer, Shop, Flipper oder Tag..." oninput="renderPartsView()" style="flex:1; min-width:210px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
+                <div class="search-input-wrap" style="min-width:200px;">
+                    <input type="text" id="parts-search" placeholder="Suchen..." oninput="onPartsSearchInput()" autocomplete="off" style="padding-right:34px;">
+                    <button type="button" id="parts-search-clear" class="search-clear-btn hidden" onclick="clearPartsSearch()" title="Suche leeren">×</button>
+                </div>
                 <select id="parts-pin-filter" class="bold-sort-select" style="min-width:200px; margin:0;" onchange="renderPartsView()"></select>
             </div>
 
-            <div id="inv-tag-wrap" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border);">
+            <div id="inv-tag-wrap" class="hidden" style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border);">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
                     <span style="font-size:13px; font-weight:bold; color:var(--muted);">
-                        Tags:
-                        <span id="clear-tags-link" class="hidden" style="color:var(--gold-l); text-decoration:underline; cursor:pointer; margin-left:8px;" onclick="clearTagFilters()">Filter zurücksetzen</span>
+                        Tags
+                        <span id="clear-tags-link" class="hidden" style="color:var(--gold-l); text-decoration:underline; cursor:pointer; margin-left:8px;" onclick="clearTagFilters()">Zurücksetzen</span>
                     </span>
                     <div style="display:flex; gap:6px; align-items:center;">
-                        <input type="text" id="tag-filter-search" placeholder="Tags suchen..." oninput="renderInvTagChips()" style="width:160px; margin:0; padding:5px 9px; font-size:12px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:4px;">
-                        <button id="btn-new-tag" class="btn-switch hidden" style="padding:5px 10px; font-size:12px;" onclick="promptNewTag()">+ Neuer Tag</button>
+                        <input type="text" id="tag-filter-search" placeholder="Tags suchen..." oninput="renderInvTagChips()" style="width:150px; margin:0; padding:5px 9px; font-size:12px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:4px;">
+                        <button id="btn-new-tag" class="btn-switch hidden" style="padding:5px 10px; font-size:12px;" onclick="promptNewTag()">+ Tag</button>
                     </div>
                 </div>
                 <div id="inv-tag-chips" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
@@ -64,17 +68,19 @@
 
         <div id="parts-list"></div>
 
-        <!-- INTEGRIERTER AUSGABEN- & BUCHHALTUNGS-REITER (/lager/ausgaben) -->
+        <!-- TAB 5: AUSGABEN -->
         <div id="expenses-section" class="hidden">
-            <div id="exp-kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:18px;"></div>
+            <div id="exp-kpi-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:12px; margin-bottom:16px;"></div>
 
             <div class="report-controls" style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                <input type="text" id="exp-search" placeholder="Suche nach Flipper, Kürzel, Teil oder Shop..." oninput="renderExpenses()" style="flex:1; min-width:200px; margin:0; padding:9px 11px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:6px;">
-                <select id="exp-owner-filter" class="bold-sort-select" style="min-width:190px; margin:0;" onchange="renderExpenses()">
+                <div class="search-input-wrap" style="min-width:200px;">
+                    <input type="text" id="exp-search" placeholder="Suchen..." oninput="renderExpenses()" autocomplete="off">
+                </div>
+                <select id="exp-owner-filter" class="bold-sort-select" style="min-width:185px; margin:0;" onchange="renderExpenses()">
                     <option value="all">Alle (Eigentum &amp; Leihgaben)</option>
-                    <option value="own">Nur Pin&amp;Play-Eigentum</option>
-                    <option value="loaner">Nur Leihgaben</option>
-                    <option value="lager">Nur Allgemein / Lager</option>
+                    <option value="own">Pin&amp;Play-Eigentum</option>
+                    <option value="loaner">Leihgaben</option>
+                    <option value="lager">Allgemein / Lager</option>
                 </select>
                 <label style="display:inline-flex; align-items:center; gap:7px; font-size:13px; color:var(--text); cursor:pointer; user-select:none;">
                     <input type="checkbox" id="exp-only-nonzero" onchange="renderExpenses()" style="width:16px; height:16px; margin:0; accent-color:var(--gold);">
@@ -86,42 +92,51 @@
         </div>
     </div>
 
-    <!-- MODAL 1: TEILE ANFORDERN -->
+    <!-- MODAL 1: TEILE ANFORDERN ODER AUS LAGER ENTNEHMEN (KATALOG + FREITEXT) -->
     <div id="modal-request" class="modal-overlay hidden">
-        <div class="modal-box" style="max-width: 680px;">
-            <div class="detail-header" style="margin-bottom: 16px; padding-bottom: 10px;">
-                <h3 style="margin: 0;">Ersatzteile anfordern</h3>
+        <div class="modal-box" style="max-width: 700px;">
+            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+                <h3 style="margin: 0;">Bedarf / Lager-Entnahme</h3>
                 <button class="btn-switch" onclick="closeRequestModal()">Abbrechen</button>
             </div>
             <div class="report-form">
+                <!-- 1. DEFEKT / FLIPPER -->
                 <div class="req-section-defect">
-                    <div class="req-section-title" style="color: var(--gold-l);">1. Defekt oder Flipper verknüpfen (Optional)</div>
-                    <div class="searchable-combo" style="margin-bottom: 10px;">
+                    <div class="req-section-title" style="color: var(--gold-l);">1. Defekt oder Flipper (Optional)</div>
+                    <div class="searchable-combo" style="margin-bottom: 9px;">
                         <div class="search-with-mini-btn">
-                            <input type="text" id="req-def-search" placeholder="Defekt suchen (Flipper, Kürzel, Text, #ID)..." onfocus="openDefCombo()" oninput="renderDefCombo()" autocomplete="off">
+                            <input type="text" id="req-def-search" placeholder="Offenen Defekt suchen..." onfocus="openDefCombo()" oninput="renderDefCombo()" autocomplete="off">
                             <button type="button" class="btn-mini-tag-toggle" onclick="toggleDefCombo()">Liste ▾</button>
                         </div>
                         <div id="req-def-list" class="searchable-combo-list hidden"></div>
                     </div>
-                    <div id="req-def-selected" style="margin-bottom: 10px; font-size: 13px; color: var(--muted);"></div>
+                    <div id="req-def-selected" style="margin-bottom: 8px; font-size: 13px; color: var(--muted);"></div>
 
                     <div id="req-pin-wrap">
-                        <label style="font-size:12px; color:var(--muted);"><strong>Oder direkt einem Flipper / Lager zuordnen:</strong></label>
-                        <select id="req-pin-select" style="margin-bottom:0;"></select>
+                        <select id="req-pin-select" onchange="renderPinPartsHint()" style="margin-bottom:0;"></select>
                     </div>
                 </div>
 
+                <!-- 2. TEILE AUSWÄHLEN ODER FREI EINTIPPEN -->
                 <div class="req-section-parts">
-                    <div class="req-section-title" style="color: #79c0ff;">2. Registrierte Teile auswählen * (Mehrfachauswahl)</div>
+                    <div class="req-section-title" style="color: #79c0ff;">2. Teile wählen oder frei eingeben *</div>
+
+                    <!-- Bekannte Teile dieses Flippers (aus detail.html -> flipper_parts) -->
+                    <div id="req-pin-parts-box" class="hidden" style="margin-bottom:10px; padding:8px 10px; background:rgba(212,175,55,0.08); border:1px solid var(--gold-b); border-radius:6px;">
+                        <div style="font-size:11px; font-weight:800; color:var(--gold-l); margin-bottom:5px; text-transform:uppercase;">Registrierte Teile dieses Flippers:</div>
+                        <div id="req-pin-parts-chips" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+                    </div>
+
                     <div class="searchable-combo">
                         <div class="search-with-mini-btn">
-                            <input type="text" id="req-part-search" placeholder="Teil suchen nach Name, Nummer oder Shop..." onfocus="openPartCombo()" oninput="onReqPartInput()" autocomplete="off">
-                            <button type="button" id="req-tag-btn" class="btn-mini-tag-toggle" onclick="toggleReqTagMode()" title="Nach Tags filtern"># Tags</button>
+                            <input type="text" id="req-part-search" placeholder="Inventar durchsuchen oder neues Teil eintippen..." onfocus="openPartCombo()" oninput="onReqPartInput()" onkeydown="if(event.key==='Enter'){event.preventDefault(); addFreeTextFromSearch();}" autocomplete="off">
+                            <button type="button" id="req-tag-btn" class="btn-mini-tag-toggle" onclick="toggleReqTagMode()"># Tags</button>
+                            <button type="button" class="btn-green" style="padding:0 11px; font-size:12px; white-space:nowrap;" onclick="addFreeTextFromSearch()" title="Als freies Teil übernehmen">+ Frei</button>
                         </div>
 
-                        <div id="req-tag-box" class="hidden" style="margin-top:8px; padding:10px; background:var(--input); border:1px solid var(--border-l); border-radius:6px;">
+                        <div id="req-tag-box" class="hidden" style="margin-top:8px; padding:9px; background:var(--input); border:1px solid var(--border-l); border-radius:6px;">
                             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-                                <span style="font-size:12px; font-weight:bold; color:var(--gold-l);">Tags anklicken (zeigt alle passenden Teile):</span>
+                                <span style="font-size:12px; font-weight:bold; color:var(--gold-l);">Tags</span>
                                 <span id="req-clear-tags" class="hidden" style="font-size:12px; color:var(--yellow-h); text-decoration:underline; cursor:pointer;" onclick="clearReqTags()">Leeren</span>
                             </div>
                             <div id="req-tag-chips" style="display:flex; gap:6px; flex-wrap:wrap; max-height:110px; overflow-y:auto;"></div>
@@ -132,100 +147,127 @@
 
                     <div class="req-cart-divider">
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                            <strong style="font-size:13px;">Warenkorb (<span id="req-cart-cnt">0</span>):</strong>
-                            <button type="button" id="req-collapse-btn" class="btn-switch hidden" style="padding:3px 9px; font-size:11px;" onclick="closePartCombo()">Suchliste einklappen ▲</button>
+                            <strong style="font-size:13px;">Auswahl (<span id="req-cart-cnt">0</span>)</strong>
+                            <button type="button" id="req-collapse-btn" class="btn-switch hidden" style="padding:3px 9px; font-size:11px;" onclick="closePartCombo()">Liste schließen ▲</button>
                         </div>
                         <div id="req-cart-items"></div>
                     </div>
                 </div>
 
-                <label><strong>Notiz (Optional)</strong></label>
-                <textarea id="req-notes" rows="2" placeholder="z. B. Dringend für Turnier..."></textarea>
+                <label for="req-notes"><strong>Notiz (Optional)</strong></label>
+                <textarea id="req-notes" rows="2"></textarea>
 
-                <button id="req-submit" class="btn-green" style="width:100%; padding:13px;" onclick="submitRequests()">Auf Einkaufsliste setzen</button>
+                <button id="req-submit" class="btn-green" style="width:100%; padding:13px;" onclick="submitRequests()">Übernehmen</button>
             </div>
         </div>
     </div>
 
     <!-- MODAL 2: TEIL REGISTRIEREN / BEARBEITEN -->
     <div id="modal-part" class="modal-overlay hidden">
-        <div class="modal-box" style="max-width: 620px;">
+        <div class="modal-box" style="max-width: 600px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
-                <h3 id="pm-title" style="margin: 0;">Neues Teil registrieren</h3>
+                <h3 id="pm-title" style="margin: 0;">Neues Teil</h3>
                 <button class="btn-switch" onclick="closePartModal()">Abbrechen</button>
             </div>
             <div class="report-form">
-                <label><strong>Teilename *</strong></label>
-                <input type="text" id="pm-name" placeholder="z. B. Coilstop Williams WPC (A-12390)">
+                <label for="pm-name"><strong>Teilename *</strong></label>
+                <input type="text" id="pm-name">
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <div style="flex:1; min-width:140px;">
-                        <label><strong>Teilnummer (Optional)</strong></label>
-                        <input type="text" id="pm-partno" placeholder="z. B. A-12390">
+                        <label for="pm-partno"><strong>Teilenummer</strong></label>
+                        <input type="text" id="pm-partno">
                     </div>
                     <div style="flex:1; min-width:110px;">
-                        <label><strong>Preis € (Optional)</strong></label>
-                        <input type="number" id="pm-price" step="0.01" min="0" placeholder="4.95">
+                        <label for="pm-price"><strong>Preis (€)</strong></label>
+                        <input type="number" id="pm-price" step="0.01" min="0">
                     </div>
                     <div style="flex:1; min-width:100px;">
-                        <label><strong>Bestand</strong></label>
+                        <label for="pm-stock"><strong>Bestand</strong></label>
                         <input type="number" id="pm-stock" min="0" value="0">
                     </div>
                 </div>
 
-                <label><strong>Shop (Optional)</strong></label>
-                <input type="text" id="pm-shop" list="shops-datalist" placeholder="z. B. PinWitch, PU-Parts, Pinball Center, Multiball...">
+                <label for="pm-shop"><strong>Shop</strong></label>
+                <input type="text" id="pm-shop" list="shops-datalist">
 
-                <label><strong>Shop-Link (Optional)</strong></label>
-                <input type="url" id="pm-url" placeholder="https://...">
+                <label for="pm-url"><strong>Shop-Link</strong></label>
+                <input type="url" id="pm-url">
 
-                <div style="background:var(--elev); border:1px solid var(--border); border-radius:6px; padding:12px; margin-bottom:14px;">
-                    <label style="display:block; margin-bottom:6px;"><strong>Tags (mehrere wählbar, × löscht Tag)</strong></label>
-                    <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-                        <input type="text" id="pm-tag-input" placeholder="Tag suchen oder anlegen..." oninput="renderModalTags()" onkeydown="if(event.key==='Enter'){event.preventDefault(); createTagFromModal();}" style="flex:1; min-width:160px; margin:0; padding:7px 10px;">
+                <div style="background:var(--elev); border:1px solid var(--border); border-radius:6px; padding:11px; margin-bottom:14px;">
+                    <label style="display:block; margin-bottom:6px;"><strong>Tags</strong></label>
+                    <div style="display:flex; gap:8px; margin-bottom:9px; flex-wrap:wrap;">
+                        <input type="text" id="pm-tag-input" placeholder="Suchen oder neu anlegen..." oninput="renderModalTags()" onkeydown="if(event.key==='Enter'){event.preventDefault(); createTagFromModal();}" style="flex:1; min-width:160px; margin:0; padding:7px 10px;">
                         <button type="button" class="btn-switch" onclick="createTagFromModal()">+ Tag</button>
                     </div>
                     <div id="pm-tag-chips" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
                 </div>
 
-                <label><strong>Notizen (Optional)</strong></label>
-                <textarea id="pm-notes" rows="2" placeholder="z. B. Lagerfach B3..."></textarea>
+                <label for="pm-notes"><strong>Notizen / Lagerfach</strong></label>
+                <textarea id="pm-notes" rows="2"></textarea>
 
-                <button id="pm-save" class="btn-green" style="width:100%; padding:13px;" onclick="savePartModal()">Teil speichern</button>
+                <button id="pm-save" class="btn-green" style="width:100%; padding:13px;" onclick="savePartModal()">Speichern</button>
             </div>
         </div>
     </div>
 
-    <!-- MODAL 3: SHOP-CHECKOUT MIT EINZELPREIS-EDIT, VERSAND, RABATT & ENDSUMME -->
+    <!-- MODAL 3: SCHNELLE LAGER-ENTNAHME -->
+    <div id="modal-quick-take" class="modal-overlay hidden">
+        <div class="modal-box" style="max-width: 480px;">
+            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
+                <h3 id="qt-title" style="margin: 0;">Aus Lager entnehmen</h3>
+                <button class="btn-switch" onclick="closeQuickTake()">Abbrechen</button>
+            </div>
+            <div class="report-form">
+                <div id="qt-stock-info" class="prev-score-banner"></div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <div style="width:110px;">
+                        <label for="qt-qty"><strong>Menge *</strong></label>
+                        <input type="number" id="qt-qty" min="1" value="1">
+                    </div>
+                    <div style="flex:1; min-width:180px;">
+                        <label for="qt-pin"><strong>Flipper (Optional)</strong></label>
+                        <select id="qt-pin" onchange="populateQuickTakeDefects()"></select>
+                    </div>
+                </div>
+                <div id="qt-def-wrap" class="hidden">
+                    <label for="qt-def"><strong>Offener Defekt (Optional)</strong></label>
+                    <select id="qt-def"></select>
+                </div>
+                <label for="qt-note"><strong>Notiz (Optional)</strong></label>
+                <input type="text" id="qt-note">
+                <button id="qt-save" class="btn-green" style="width:100%; padding:13px;" onclick="confirmQuickTake()">📦 Entnehmen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: SHOP-CHECKOUT -->
     <div id="modal-checkout" class="modal-overlay hidden">
         <div class="modal-box" style="max-width: 720px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
-                <h3 id="co-title" style="margin: 0;">Bestellung abschließen</h3>
+                <h3 id="co-title" style="margin: 0;">Bestellen</h3>
                 <button class="btn-switch" onclick="closeCheckout()">Schließen</button>
             </div>
-            <p style="font-size:13px; color:var(--muted); margin-top:0; margin-bottom:12px;">
-                Öffne die Artikellinks für den Shop-Warenkorb. Einzelpreise können für diese eine Bestellung direkt angepasst werden (ändert nicht den Katalogpreis).
-            </p>
             <div id="co-list" style="margin-bottom: 14px;"></div>
 
             <div class="report-form" style="background:var(--elev); border:1px solid var(--border); border-radius:6px; padding:12px; margin-bottom:14px;">
                 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
                     <div>
-                        <label style="font-size:12px;"><strong>Versandkosten (€)</strong></label>
+                        <label style="font-size:12px;"><strong>Versand (€)</strong></label>
                         <input type="number" id="co-shipping" step="0.01" min="0" value="0" oninput="updateCheckoutTotals()" style="margin-bottom:0;">
                     </div>
                     <div>
-                        <label style="font-size:12px;"><strong>Rabatt (€, Abzug)</strong></label>
+                        <label style="font-size:12px;"><strong>Rabatt (€)</strong></label>
                         <input type="number" id="co-discount" step="0.01" min="0" value="0" oninput="updateCheckoutTotals()" style="margin-bottom:0;">
                     </div>
                     <div>
-                        <label style="font-size:12px;"><strong>Endsumme manuell (€, opt.)</strong></label>
-                        <input type="number" id="co-manual-total" step="0.01" min="0" placeholder="Automatisch" oninput="updateCheckoutTotals()" style="margin-bottom:0;">
+                        <label style="font-size:12px;"><strong>Endsumme (€, opt.)</strong></label>
+                        <input type="number" id="co-manual-total" step="0.01" min="0" oninput="updateCheckoutTotals()" style="margin-bottom:0;">
                     </div>
                 </div>
                 <div style="margin-top:10px;">
-                    <label style="font-size:12px;"><strong>Bestell-Notiz / Rechnungsnummer (Optional)</strong></label>
-                    <input type="text" id="co-notes" placeholder="z. B. Bestellung #4711 / 10% Neukundenrabatt" style="margin-bottom:0;">
+                    <label style="font-size:12px;"><strong>Bestell-Notiz / Rechnungsnr.</strong></label>
+                    <input type="text" id="co-notes" style="margin-bottom:0;">
                 </div>
             </div>
 
@@ -236,34 +278,43 @@
                 </div>
                 <span id="co-sum" style="font-size:18px; font-weight:900; color:var(--gold-l);"></span>
             </div>
-            <button id="co-confirm" class="btn-green" style="width:100%; padding:13px;" onclick="confirmCheckout()">✓ Ausgewählte als bestellt markieren</button>
+            <button id="co-confirm" class="btn-green" style="width:100%; padding:13px;" onclick="confirmCheckout()">✓ Als bestellt markieren</button>
         </div>
     </div>
 
-    <!-- MODAL 4: QR-DIREKTZUGRIFF (/T/<ID> oder /lager/teil/<ID>) -->
+    <!-- MODAL 5: QR-DIREKTZUGRIFF (/T/<ID>) + KOMPAKTER QR-CODE -->
     <div id="modal-qr-part" class="modal-overlay hidden">
-        <div class="modal-box" style="max-width: 560px;">
+        <div class="modal-box" style="max-width: 540px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
                 <h3 id="qrp-title" style="margin: 0;">Ersatzteil</h3>
-                <button class="btn-switch" onclick="closeQrPart()">Zum Inventar</button>
+                <button class="btn-switch" onclick="closeQrPart()">Schließen</button>
             </div>
-            <div id="qrp-info" class="prev-score-banner"></div>
-            <div style="display:flex; justify-content:space-between; align-items:center; padding:11px 14px; background:var(--elev); border:1px solid var(--border); border-radius:6px; margin-bottom:14px;">
+            <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
+                <div id="qrp-qr-box" style="background:#fff; padding:10px; border-radius:8px; border:2px solid var(--gold); flex-shrink:0;"></div>
+                <div style="flex:1; min-width:190px;">
+                    <div id="qrp-info" class="prev-score-banner" style="margin:0 0 8px 0;"></div>
+                    <button type="button" class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="copyQrUrl(qrPartId)">🔗 QR-Link kopieren</button>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:var(--elev); border:1px solid var(--border); border-radius:6px; margin-bottom:14px;">
                 <strong>Lagerbestand:</strong>
                 <div id="qrp-stock"></div>
             </div>
-            <div id="qrp-reorder" class="report-form">
+            <div id="qrp-actions" class="report-form">
                 <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
-                    <div style="width:100px;">
-                        <label><strong>Menge</strong></label>
+                    <div style="width:95px;">
+                        <label for="qrp-qty"><strong>Menge</strong></label>
                         <input type="number" id="qrp-qty" value="1" min="1" style="margin-bottom:0;">
                     </div>
-                    <div style="flex:1; min-width:170px;">
-                        <label><strong>Notiz (Optional)</strong></label>
-                        <input type="text" id="qrp-note" placeholder="z. B. Fach leer" style="margin-bottom:0;">
+                    <div style="flex:1; min-width:160px;">
+                        <label for="qrp-note"><strong>Notiz (Optional)</strong></label>
+                        <input type="text" id="qrp-note" style="margin-bottom:0;">
                     </div>
                 </div>
-                <button id="qrp-btn" class="btn-green" style="width:100%; padding:13px; margin-top:12px;" onclick="submitQrReorder()">🛒 Auf Einkaufsliste setzen</button>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+                    <button id="qrp-take-btn" type="button" class="btn-yellow hidden" style="flex:1; padding:12px;" onclick="submitQrTake()">📦 Aus Lager nehmen</button>
+                    <button id="qrp-btn" type="button" class="btn-green" style="flex:1; padding:12px;" onclick="submitQrReorder()">🛒 Nachbestellen</button>
+                </div>
             </div>
         </div>
     </div>
@@ -280,15 +331,20 @@
     </datalist>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <script src="/app.js"></script>
     <script>
         let activeTab = 'einkaufsliste';
         let invTagFilters = new Set();
         const expandedExpenseRows = new Set();
 
-        let selDefId = null, selDefPinId = null, cartParts = [];
+        let selDefId = null, selDefPinId = null;
+        // cartItems: { key, partId (null bei Freitext), partName, quantity, mode: 'stock'|'order', registerInCatalog: bool, shopName, shopUrl }
+        let cartItems = [];
         let reqTagMode = false, reqTags = new Set();
-        let editPartId = null, modalTags = new Set();
+
+        let editPartId = null, modalTags = new Set(), promoteOrderId = null;
+        let quickTakePartId = null;
         let coShop = '', coIds = [], coChecked = new Set(), coUnitPrices = new Map();
         let qrPartId = null;
 
@@ -298,13 +354,28 @@
         const getPinShort = (id) => pinballs.find((p) => p.id === id)?.short || '';
         const effPrice = (o) => (o.unitPrice !== null && o.unitPrice !== undefined) ? o.unitPrice : (getPart(o.partId)?.price ?? null);
         const effUrl = (o) => normUrl(o.shopUrl || getPart(o.partId)?.shopUrl || '');
-        const effShop = (o) => (o.shopName || getPart(o.partId)?.shopName || '').trim() || 'Ohne Shop-Zuordnung';
+        const effShop = (o) => (o.shopName || getPart(o.partId)?.shopName || '').trim() || 'Ohne Shop';
+
+        function sortedPinballs() {
+            return [...pinballs].sort((a, b) => getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de'));
+        }
 
         function openFlipperFromParts(pinId, tab = 'offen') {
             saveCurrentScrollPos();
             setNavOrigin(window.location.pathname);
             sessionStorage.setItem('pinplay_detail_tab', tab);
             window.location.href = getFlipperUrl(pinId, hasPinballTechViewAccess());
+        }
+
+        function onPartsSearchInput() {
+            const val = document.getElementById('parts-search').value;
+            document.getElementById('parts-search-clear').classList.toggle('hidden', !val);
+            renderPartsView();
+        }
+        function clearPartsSearch() {
+            document.getElementById('parts-search').value = '';
+            document.getElementById('parts-search-clear').classList.add('hidden');
+            renderPartsView();
         }
 
         function allTagNames() {
@@ -317,8 +388,8 @@
         function populatePinFilter() {
             const sel = document.getElementById('parts-pin-filter');
             const prev = sel.value || 'all';
-            sel.innerHTML = '<option value="all">Alle Flipper &amp; Lager</option><option value="none">Nur Lager / Allgemein</option>'
-                + [...pinballs].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('');
+            sel.innerHTML = '<option value="all">Alle Flipper &amp; Lager</option><option value="none">Nur Lager</option>'
+                + sortedPinballs().map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('');
             sel.value = prev;
         }
 
@@ -347,10 +418,10 @@
             document.getElementById('inv-tag-chips').innerHTML = tags.length
                 ? tags.map((t) => {
                     const a = escJsArg(t);
-                    const x = canM ? `<span class="tag-delete-x" title="Tag löschen" onclick="event.stopPropagation(); deleteTagGlobally('${a}')">×</span>` : '';
+                    const x = canM ? `<span class="tag-delete-x" title="Löschen" onclick="event.stopPropagation(); deleteTagGlobally('${a}')">×</span>` : '';
                     return `<span class="tag-chip ${invTagFilters.has(t) ? 'tag-active' : ''}" onclick="toggleInvTag('${a}')"># ${escHtml(t)}${x}</span>`;
                 }).join('')
-                : '<span style="font-size:12px; color:var(--muted);">Keine Tags gefunden.</span>';
+                : '<span style="font-size:12px; color:var(--muted);">Keine Tags.</span>';
         }
         async function createTag(raw) {
             const clean = String(raw || '').trim();
@@ -366,15 +437,14 @@
             const name = prompt('Neuer Tag-Name:', (document.getElementById('tag-filter-search').value || '').trim());
             if (!name || !name.trim()) return;
             const created = await createTag(name);
-            if (created) { showActionToast(`✓ Tag „#${created}“ erstellt!`, 'success'); renderInvTagChips(); }
+            if (created) { showActionToast(`✓ Tag „#${created}“ erstellt.`, 'success'); renderInvTagChips(); }
         }
         async function deleteTagGlobally(name) {
-            if (!hasPerm('manage_parts') || !confirm(`Tag „#${name}“ wirklich dauerhaft von allen Teilen löschen?`)) return;
+            if (!hasPerm('manage_parts') || !confirm(`Tag „#${name}“ von allen Teilen löschen?`)) return;
             const { error } = await db.rpc('delete_part_tag', { p_tag_name: name });
             if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
             invTagFilters.delete(name); modalTags.delete(name); reqTags.delete(name);
             await loadAllDatabaseData();
-            showActionToast(`Tag „#${name}“ gelöscht.`, 'info');
             renderPartsView();
             if (!document.getElementById('modal-part').classList.contains('hidden')) renderModalTags();
         }
@@ -391,7 +461,7 @@
 
             const open = partsOrdersDB.filter((o) => o.status === 'benoetigt');
             const ord = partsOrdersDB.filter((o) => o.status === 'bestellt');
-            const del = partsOrdersDB.filter((o) => o.status === 'geliefert');
+            const del = partsOrdersDB.filter((o) => o.status === 'geliefert' || o.status === 'aus_lager');
             const acc = computePinballAccounting();
 
             document.getElementById('pcnt-einkaufsliste').innerText = open.length;
@@ -429,25 +499,12 @@
             else renderOrderList(box, del, q, canM, 'geliefert');
         }
 
-        // --- TAB 5: AUSGABEN & BUCHHALTUNG ---
+        // --- TAB 5: AUSGABEN ---
 
         function toggleExpenseRow(key) {
             if (expandedExpenseRows.has(key)) expandedExpenseRows.delete(key);
             else expandedExpenseRows.add(key);
             renderExpenses();
-        }
-
-        async function toggleLoanerFromExpenses(pinId) {
-            if (!hasPerm('power_off') && !hasPerm('manage_parts') && !hasPerm('manage_flippers')) return;
-            const pin = pinballs.find((p) => p.id === pinId);
-            if (!pin) return;
-            const next = !pin.isLoaner;
-            const { error } = await db.from('flipper').update({ is_loaner: next }).eq('id', pin.id);
-            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
-            pin.isLoaner = next;
-            saveStateToCache();
-            renderExpenses();
-            showActionToast(next ? `„${pin.name}“ als Leihgabe markiert.` : `„${pin.name}“ als Pin&Play-Eigentum markiert.`, 'info');
         }
 
         function renderExpenses(precomputedAcc = null) {
@@ -470,13 +527,11 @@
                 <div class="report-comment" style="margin:0; border-left:4px solid var(--blue);">
                     <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Allgemein / Lager</div>
                     <div style="font-size:22px; font-weight:900; color:#79c0ff; margin-top:4px;">${formatEuro(acc.lagerTotal)}</div>
-                </div>
-            `;
+                </div>`;
 
             const q = (document.getElementById('exp-search').value || '').trim().toLowerCase();
             const ownerFilter = document.getElementById('exp-owner-filter').value;
             const onlyNonZero = document.getElementById('exp-only-nonzero').checked;
-            const canEditLoaner = hasPerm('power_off') || hasPerm('manage_parts') || hasPerm('manage_flippers');
 
             const entries = [];
             if (ownerFilter !== 'lager') {
@@ -505,12 +560,12 @@
 
             entries.sort((a, b) => {
                 if (b.bucket.total !== a.bucket.total) return b.bucket.total - a.bucket.total;
-                return (a.isLager ? 'ZZZZ_Lager' : a.pin.name).localeCompare(b.isLager ? 'ZZZZ_Lager' : b.pin.name, 'de');
+                return (a.isLager ? 'ZZZZ_Lager' : getPinSortName(a.pin.name)).localeCompare(b.isLager ? 'ZZZZ_Lager' : getPinSortName(b.pin.name), 'de');
             });
 
             const box = document.getElementById('exp-list');
             if (!entries.length) {
-                box.innerHTML = '<p style="color:var(--muted); padding:15px;"><i>Keine Einträge für diese Filter gefunden.</i></p>';
+                box.innerHTML = '<p style="color:var(--muted); padding:15px;"><i>Keine Einträge.</i></p>';
                 return;
             }
 
@@ -519,11 +574,10 @@
                 const b = e.bucket;
                 const borderCol = e.isLager ? 'var(--blue)' : (e.pin.isLoaner ? '#a855f7' : '#14b8a6');
                 const titleHtml = e.isLager
-                    ? '<strong style="font-size:16px; color:#79c0ff;">📦 Allgemein / Lager (ohne Flipper-Zuordnung)</strong>'
+                    ? '<strong style="font-size:16px; color:#79c0ff;">📦 Allgemein / Lager</strong>'
                     : `<span class="clickable-name" style="font-size:16px;" onclick="openFlipperFromParts(${e.pin.id}, 'ausgaben')">${escHtml(e.pin.name)}</span>
                        <span class="perm-tag-pill">${escHtml(e.pin.short)}</span>
                        ${e.pin.isLoaner ? '<span class="badge-loaner">Leihgabe</span>' : ''}`;
-                const loanerBtn = '';
 
                 const detailsHtml = open ? `
                     <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--border);">
@@ -535,13 +589,13 @@
                                     ${o.shopName ? `<span style="color:var(--muted); margin-left:6px;">🏪 ${escHtml(o.shopName)}</span>` : ''}
                                     <div style="font-size:11px; color:var(--muted); margin-top:2px;">
                                         ${formatDateTime(o.orderedAt || o.date)}
-                                        ${Math.abs(o.extra) >= 0.01 ? ` • Teile: ${formatEuro(o.lineSub)} (${o.extra >= 0 ? '+' : ''}${formatEuro(o.extra)} Versand/Rabatt)` : ''}
+                                        ${Math.abs(o.extra) >= 0.01 ? ` • Teile: ${formatEuro(o.lineSub)} (${o.extra >= 0 ? '+' : ''}${formatEuro(o.extra)})` : ''}
                                         ${o.notes ? ` • ${escHtml(o.notes)}` : ''}
                                     </div>
                                 </div>
                                 <strong style="color:var(--gold-l);">${formatEuro(o.effectiveTotal)}</strong>
                             </div>`).join('')
-                            : '<i style="font-size:13px; color:var(--muted);">Noch keine bestellten oder gelieferten Teile verbucht.</i>'}
+                            : '<i style="font-size:13px; color:var(--muted);">Keine Ausgaben verbucht.</i>'}
                     </div>` : '';
 
                 return `
@@ -549,12 +603,11 @@
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                 ${titleHtml}
-                                <span style="font-size:12px; color:var(--muted);">(${b.orders.length} Position${b.orders.length === 1 ? '' : 'en'})</span>
+                                <span style="font-size:12px; color:var(--muted);">(${b.orders.length})</span>
                             </div>
                             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                                 <strong style="font-size:17px; color:var(--gold-l);">${formatEuro(b.total)}</strong>
-                                ${loanerBtn}
-                                <button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="toggleExpenseRow('${e.key}')">${open ? 'Details ▲' : 'Details ▼'}</button>
+                                <button class="btn-switch" style="padding:5px 10px; font-size:12px;" onclick="toggleExpenseRow('${e.key}')">${open ? '▲' : '▾'}</button>
                             </div>
                         </div>
                         ${detailsHtml}
@@ -567,7 +620,7 @@
             const fmtNum = (n) => Number(n || 0).toFixed(2).replace('.', ',');
             const lines = ['Flipper;Kuerzel;Eigentum;Positionen;Teile_EUR;Versand_Rabatt_EUR;Gesamt_EUR'];
 
-            [...pinballs].sort((a, b) => a.name.localeCompare(b.name, 'de')).forEach((p) => {
+            sortedPinballs().forEach((p) => {
                 const b = acc.perPin.get(String(p.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [] };
                 lines.push(`${p.name.replace(/;/g, ',')};${p.short};${p.isLoaner ? 'Leihgabe' : 'Pin&Play'};${b.orders.length};${fmtNum(b.subtotal)};${fmtNum(b.adjustment)};${fmtNum(b.total)}`);
             });
@@ -581,10 +634,9 @@
             a.download = `pinplay-ausgaben-${new Date().toISOString().slice(0, 10)}.csv`;
             a.click();
             URL.revokeObjectURL(a.href);
-            showActionToast('✓ CSV-Datei heruntergeladen!', 'success');
         }
 
-        // --- TAB 1–4: EINKAUFSLISTE, BESTELLT, INVENTAR, GELIEFERT ---
+        // --- TAB 1–4: EINKAUFSLISTE, BESTELLT, INVENTAR, VERBAUT / GELIEFERT ---
 
         function renderCart(box, orders, q, canM) {
             const pf = document.getElementById('parts-pin-filter').value;
@@ -595,11 +647,11 @@
                 const c = getPart(o.partId);
                 return [o.partName, effShop(o), o.notes, getPinName(o.pinballId), getPinShort(o.pinballId), c?.partNumber, (c?.tags || []).join(' ')].join(' ').toLowerCase().includes(q);
             });
-            if (!list.length) { box.innerHTML = '<p style="color:var(--muted); padding:16px;"><i>Die Einkaufsliste ist leer.</i></p>'; return; }
+            if (!list.length) { box.innerHTML = '<p style="color:var(--muted); padding:16px;"><i>Einkaufsliste leer.</i></p>'; return; }
 
             const groups = new Map();
             list.forEach((o) => { const s = effShop(o); if (!groups.has(s)) groups.set(s, []); groups.get(s).push(o); });
-            const shops = Array.from(groups.keys()).sort((a, b) => a === 'Ohne Shop-Zuordnung' ? 1 : (b === 'Ohne Shop-Zuordnung' ? -1 : a.localeCompare(b, 'de')));
+            const shops = Array.from(groups.keys()).sort((a, b) => a === 'Ohne Shop' ? 1 : (b === 'Ohne Shop' ? -1 : a.localeCompare(b, 'de')));
 
             box.innerHTML = shops.map((shop) => {
                 const items = groups.get(shop);
@@ -612,31 +664,45 @@
                     const rep = o.reportId ? reportsDB.find((r) => r.id === o.reportId) : null;
                     const pinBadge = o.pinballId
                         ? `<span class="flipper-origin-badge" onclick="openFlipperFromParts(${o.pinballId})">📍 ${escHtml(getPinName(o.pinballId))}</span>`
-                        : '<span class="perm-tag-pill">📦 Lager / Allgemein</span>';
+                        : '<span class="perm-tag-pill">📦 Lager</span>';
+                    const stockHint = (cat && cat.stockQty > 0)
+                        ? `<span class="badge-verified" style="font-size:11px;">📦 ${cat.stockQty} auf Lager</span>`
+                        : '';
+                    const promoteBtn = (!o.partId && canM)
+                        ? `<button class="btn-yellow" style="padding:6px 10px; font-size:12px;" onclick="promoteOrderToCatalog(${o.id})" title="In Inventar-Katalog aufnehmen">+ Katalog</button>`
+                        : '';
+                    const takeInsteadBtn = (cat && cat.stockQty >= o.quantity && hasPerm('request_parts'))
+                        ? `<button class="btn-switch" style="padding:6px 10px; font-size:12px; border-color:var(--green); color:#7ee787;" onclick="fulfillOrderFromStock(${o.id})">📦 Aus Lager nehmen</button>`
+                        : '';
+
                     return `
                         <div class="report-comment" style="border-left:4px solid var(--red); margin-bottom:10px; background:var(--card);">
                             <div class="report-header-bar" style="margin-bottom:8px; padding-bottom:8px;">
                                 <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                                     ${pinBadge}
                                     <strong style="font-size:15px;">${o.quantity}× ${escHtml(o.partName)}</strong>
+                                    ${!o.partId ? '<span class="badge-unverified" style="font-size:11px;">Freitext</span>' : ''}
                                     ${cat?.partNumber ? `<span class="perm-tag-pill">${escHtml(cat.partNumber)}</span>` : ''}
-                                    ${pr !== null ? `<span class="perm-tag-pill" style="color:var(--gold-l);">${formatEuro(pr)} / Stk.</span>` : ''}
+                                    ${pr !== null ? `<span class="perm-tag-pill" style="color:var(--gold-l);">${formatEuro(pr)}</span>` : ''}
+                                    ${stockHint}
                                 </div>
                                 <span style="font-size:12px; color:var(--muted);">${formatDateTime(o.date)}${o.createdBy ? ` • ${escHtml(o.createdBy)}` : ''}</span>
                             </div>
                             ${rep ? `<div class="report-cause-box" style="margin-top:0;"><strong>Defekt #${rep.id}:</strong> ${escHtml(rep.text)}</div>` : ''}
-                            ${o.notes ? `<div style="font-size:13px; color:var(--muted); margin-bottom:8px;">Notiz: ${escHtml(o.notes)}</div>` : ''}
+                            ${o.notes ? `<div style="font-size:13px; color:var(--muted); margin-bottom:8px;">${escHtml(o.notes)}</div>` : ''}
                             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                                <div>${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">🔗 Im Shop öffnen</a>` : ''}</div>
-                                ${canM ? `
-                                    <div style="display:flex; gap:6px; align-items:center;">
+                                <div>${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">Shop ↗</a>` : ''}</div>
+                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    ${takeInsteadBtn}
+                                    ${promoteBtn}
+                                    ${canM ? `
                                         <div class="stock-stepper">
                                             <button onclick="adjustOrderQty(${o.id}, -1)">−</button>
                                             <span style="min-width:22px; text-align:center; font-weight:bold;">${o.quantity}</span>
                                             <button onclick="adjustOrderQty(${o.id}, 1)">+</button>
                                         </div>
-                                        <button class="btn-report" style="padding:6px 11px; font-size:12px;" onclick="deleteOrder(${o.id})">Entfernen</button>
-                                    </div>` : ''}
+                                        <button class="btn-report" style="padding:6px 10px; font-size:12px;" onclick="deleteOrder(${o.id})">✕</button>` : ''}
+                                </div>
                             </div>
                         </div>`;
                 }).join('');
@@ -645,7 +711,7 @@
                     <div class="shop-group-card">
                         <div class="shop-group-header">
                             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                                <h3 style="margin:0; font-size:17px;">🏪 ${escHtml(shop)}</h3>
+                                <h3 style="margin:0; font-size:16px;">🏪 ${escHtml(shop)}</h3>
                                 <span class="perm-tag-pill">${items.length} Pos.</span>
                                 ${hasP ? `<strong style="color:var(--gold-l);">ca. ${formatEuro(sum)}</strong>` : ''}
                             </div>
@@ -663,7 +729,7 @@
                 if (pf !== 'all' && pf !== 'none' && String(o.pinballId) !== String(pf)) return false;
                 return !q || [o.partName, effShop(o), o.notes, getPinName(o.pinballId)].join(' ').toLowerCase().includes(q);
             });
-            if (!list.length) { box.innerHTML = `<p style="color:var(--muted); padding:15px;"><i>Keine Einträge unter „${mode}“.</i></p>`; return; }
+            if (!list.length) { box.innerHTML = `<p style="color:var(--muted); padding:15px;"><i>Keine Einträge.</i></p>`; return; }
 
             const acc = computePinballAccounting();
             const orderMeta = new Map();
@@ -671,13 +737,16 @@
 
             box.innerHTML = list.map((o) => {
                 const url = effUrl(o);
+                const isFromStock = o.status === 'aus_lager';
                 const meta = orderMeta.get(o.id);
-                const totalDisp = meta ? meta.effectiveTotal : getOrderRawLineTotal(o);
+                const totalDisp = isFromStock ? 0 : (meta ? meta.effectiveTotal : getOrderRawLineTotal(o));
                 const rep = o.reportId ? reportsDB.find((r) => r.id === o.reportId) : null;
                 const batch = o.batchId ? partsBatchesDB.find((b) => b.id === o.batchId) : null;
                 const pinBadge = o.pinballId
                     ? `<span class="flipper-origin-badge" onclick="openFlipperFromParts(${o.pinballId})">📍 ${escHtml(getPinName(o.pinballId))}</span>`
-                    : '<span class="perm-tag-pill">📦 Lager / Allgemein</span>';
+                    : '<span class="perm-tag-pill">📦 Lager</span>';
+                const stLabel = isFromStock ? 'Aus Lager' : o.status;
+
                 let btns = '';
                 if (canM) {
                     if (mode === 'bestellt') {
@@ -693,13 +762,13 @@
                     : '';
 
                 return `
-                    <div class="report-comment" style="border-left:5px solid ${mode === 'bestellt' ? 'var(--yellow)' : 'var(--green)'};">
+                    <div class="report-comment" style="border-left:5px solid ${mode === 'bestellt' ? 'var(--yellow)' : (isFromStock ? 'var(--blue)' : 'var(--green)')};">
                         <div class="report-header-bar">
                             <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                                 ${pinBadge}
-                                <span class="badge-part-status part-status-${mode}">${mode}</span>
+                                <span class="badge-part-status part-status-${o.status}">${stLabel}</span>
                                 <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
-                                <span class="perm-tag-pill">🏪 ${escHtml(effShop(o))}</span>
+                                ${!isFromStock ? `<span class="perm-tag-pill">🏪 ${escHtml(effShop(o))}</span>` : ''}
                                 ${totalDisp > 0 ? `<span class="perm-tag-pill" style="color:var(--gold-l);">${formatEuro(totalDisp)}</span>` : ''}
                             </div>
                             <span style="font-size:12px; color:var(--muted);">${formatDateTime(mode === 'bestellt' ? (o.orderedAt || o.date) : (o.deliveredAt || o.date))}</span>
@@ -708,7 +777,7 @@
                         ${batchHint}
                         ${o.notes ? `<div style="font-size:13px; color:var(--muted); margin-bottom:8px;">${escHtml(o.notes)}</div>` : ''}
                         <div class="report-actions">
-                            <div>${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">🔗 Link</a>` : ''}</div>
+                            <div>${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">Shop ↗</a>` : ''}</div>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">${btns}</div>
                         </div>
                     </div>`;
@@ -720,15 +789,22 @@
                 for (const t of invTagFilters) if (!(c.tags || []).includes(t)) return false;
                 return !q || [c.partName, c.partNumber, c.shopName, c.notes, (c.tags || []).join(' ')].join(' ').toLowerCase().includes(q);
             });
-            if (!list.length) { box.innerHTML = '<p style="color:var(--muted); padding:16px;"><i>Keine passenden Teile im Inventar.</i></p>'; return; }
+            if (!list.length) {
+                box.innerHTML = `<div class="report-comment" style="text-align:center; padding:24px;">
+                    <p style="color:var(--muted); margin:0 0 12px 0;">Noch keine passenden Teile im Inventar.</p>
+                    ${canM ? '<button class="btn-yellow" onclick="openPartModal(null)">+ Erstes Teil anlegen</button>' : ''}
+                </div>`;
+                return;
+            }
 
             box.innerHTML = list.map((c) => {
                 const url = normUrl(c.shopUrl);
                 const qc = c.stockQty <= 0 ? 'stock-zero' : (c.stockQty <= 2 ? 'stock-low' : 'stock-ok');
                 const tags = (c.tags || []).map((t) => `<span class="tag-chip" onclick="toggleInvTag('${escJsArg(t)}')"># ${escHtml(t)}</span>`).join(' ');
                 const stock = canM
-                    ? `<div class="stock-stepper"><span style="font-size:12px; color:var(--muted);">Bestand:</span><button onclick="adjStock(${c.id}, -1)">−</button><span class="stock-qty-badge ${qc}" style="cursor:pointer;" onclick="promptStock(${c.id})">${c.stockQty}</span><button onclick="adjStock(${c.id}, 1)">+</button></div>`
+                    ? `<div class="stock-stepper"><button onclick="adjStock(${c.id}, -1)">−</button><span class="stock-qty-badge ${qc}" style="cursor:pointer;" onclick="promptStock(${c.id})">${c.stockQty}</span><button onclick="adjStock(${c.id}, 1)">+</button></div>`
                     : `<span class="perm-tag-pill">Bestand: <strong class="${qc}">${c.stockQty}</strong></span>`;
+
                 return `
                     <div class="report-comment" style="border-left:5px solid ${c.stockQty <= 0 ? 'var(--red)' : 'var(--blue)'};">
                         <div class="report-header-bar">
@@ -740,17 +816,18 @@
                             </div>
                             <div>${stock}</div>
                         </div>
-                        ${tags ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">${tags}</div>` : ''}
-                        ${c.notes ? `<div style="font-size:13px; color:var(--muted); margin-bottom:10px;">${escHtml(c.notes)}</div>` : ''}
+                        ${tags ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:9px;">${tags}</div>` : ''}
+                        ${c.notes ? `<div style="font-size:13px; color:var(--muted); margin-bottom:9px;">${escHtml(c.notes)}</div>` : ''}
                         <div class="report-actions">
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                ${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">🔗 Shop</a>` : ''}
-                                <button class="btn-switch" onclick="copyQrUrl(${c.id})" title="Kurzen QR-Code-Link kopieren">📱 QR-Link</button>
+                                ${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">Shop ↗</a>` : ''}
+                                <button class="btn-switch" onclick="openQrPart(${c.id})">📱 QR</button>
                             </div>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                ${canReq ? `<button class="btn-green" onclick="openRequestModal(null, ${c.id})">+ Anfordern</button>` : ''}
-                                ${canM ? `<button class="btn-switch" onclick="openPartModal(${c.id})">Bearbeiten</button>` : ''}
-                                ${canM ? `<button class="btn-report" onclick="deletePart(${c.id})">Löschen</button>` : ''}
+                                ${(canReq && c.stockQty > 0) ? `<button class="btn-yellow" onclick="openQuickTake(${c.id})">📦 Entnehmen</button>` : ''}
+                                ${canReq ? `<button class="btn-green" onclick="openRequestModal(null, ${c.id})">🛒 Bestellen</button>` : ''}
+                                ${canM ? `<button class="btn-switch" onclick="openPartModal(${c.id})">✏️</button>` : ''}
+                                ${canM ? `<button class="btn-report" onclick="deletePart(${c.id})">🗑️</button>` : ''}
                             </div>
                         </div>
                     </div>`;
@@ -760,7 +837,81 @@
         function copyQrUrl(id) {
             const url = getPartQrUrl(id);
             navigator.clipboard.writeText(url);
-            showActionToast(`✓ Kurzer QR-Link kopiert: ${url}`, 'success', 4000);
+            showActionToast(`✓ Kopiert: ${url}`, 'success');
+        }
+
+        // --- SCHNELLE LAGER-ENTNAHME ---
+
+        function openQuickTake(partId) {
+            const p = getPart(partId);
+            if (!p || p.stockQty <= 0) { showActionToast('Nicht auf Lager.', 'error'); return; }
+            quickTakePartId = p.id;
+            document.getElementById('qt-title').innerText = p.partName;
+            document.getElementById('qt-stock-info').innerHTML = `Verfügbar im Lager: <strong style="color:#7ee787;">${p.stockQty} Stk.</strong>${p.notes ? ` • ${escHtml(p.notes)}` : ''}`;
+            document.getElementById('qt-qty').value = '1';
+            document.getElementById('qt-qty').max = String(p.stockQty);
+            document.getElementById('qt-note').value = '';
+            document.getElementById('qt-pin').innerHTML = '<option value="">Allgemein / Lager</option>'
+                + sortedPinballs().map((pin) => `<option value="${pin.id}">${escHtml(pin.name)}</option>`).join('');
+            populateQuickTakeDefects();
+            document.getElementById('modal-quick-take').classList.remove('hidden');
+        }
+        function closeQuickTake() { document.getElementById('modal-quick-take').classList.add('hidden'); quickTakePartId = null; }
+
+        function populateQuickTakeDefects() {
+            const pinId = Number(document.getElementById('qt-pin').value || 0);
+            const wrap = document.getElementById('qt-def-wrap');
+            const sel = document.getElementById('qt-def');
+            if (!pinId) { wrap.classList.add('hidden'); sel.innerHTML = ''; return; }
+            const open = reportsDB.filter((r) => r.pinballId === pinId && r.status === 'offen');
+            if (!open.length) { wrap.classList.add('hidden'); sel.innerHTML = ''; return; }
+            wrap.classList.remove('hidden');
+            sel.innerHTML = '<option value="">-- Kein Defekt --</option>'
+                + open.map((r) => `<option value="${r.id}">#${r.id} ${escHtml(r.text.substring(0, 70))}</option>`).join('');
+        }
+
+        async function confirmQuickTake() {
+            const p = getPart(quickTakePartId); if (!p) return;
+            const qty = Math.max(1, parseInt(document.getElementById('qt-qty').value, 10) || 1);
+            const pinId = Number(document.getElementById('qt-pin').value || 0) || null;
+            const repId = Number(document.getElementById('qt-def').value || 0) || null;
+            const note = document.getElementById('qt-note').value.trim();
+
+            const btn = document.getElementById('qt-save');
+            btn.disabled = true; btn.classList.add('btn-busy');
+            try {
+                const { data: rem, error } = await db.rpc('take_part_from_stock', {
+                    p_part_id: p.id, p_quantity: qty, p_flipper_id: pinId, p_report_id: repId,
+                    p_notes: note, p_created_by: currentUserAccount?.display_name || 'Techniker'
+                });
+                if (error) throw error;
+                closeQuickTake();
+                showActionToast(`✓ ${qty}× entnommen (Restbestand: ${rem}).`, 'success');
+                await loadAllDatabaseData(); renderSharedHeader(); renderPartsView();
+            } catch (err) {
+                showActionToast('Fehler: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false; btn.classList.remove('btn-busy');
+            }
+        }
+
+        async function fulfillOrderFromStock(orderId) {
+            const o = partsOrdersDB.find((x) => x.id === orderId);
+            const cat = o ? getPart(o.partId) : null;
+            if (!o || !cat || cat.stockQty < o.quantity) return;
+            if (!confirm(`${o.quantity}× „${o.partName}“ statt Bestellung aus dem Lager entnehmen (Bestand: ${cat.stockQty})?`)) return;
+            try {
+                const { error: tErr } = await db.rpc('take_part_from_stock', {
+                    p_part_id: cat.id, p_quantity: o.quantity, p_flipper_id: o.pinballId, p_report_id: o.reportId,
+                    p_notes: o.notes, p_created_by: currentUserAccount?.display_name || 'Techniker'
+                });
+                if (tErr) throw tErr;
+                await db.from('parts_orders').delete().eq('id', o.id);
+                showActionToast('✓ Aus Lager entnommen.', 'success');
+                await loadAllDatabaseData(); renderSharedHeader(); renderPartsView();
+            } catch (err) {
+                showActionToast('Fehler: ' + err.message, 'error');
+            }
         }
 
         // --- BESTAND & TEILE-MODAL ---
@@ -771,7 +922,7 @@
             const raw = prompt(`Neuer Lagerbestand für „${p.partName}“:`, String(p.stockQty));
             if (raw === null) return;
             const n = parseInt(raw, 10);
-            if (isNaN(n) || n < 0) { showActionToast('Ungültige Zahl.', 'error'); return; }
+            if (isNaN(n) || n < 0) return;
             await setStock(id, n);
         }
         async function setStock(id, qty) {
@@ -782,16 +933,30 @@
             if (qrPartId === id) renderQrStock();
         }
 
-        function openPartModal(id = null) {
+        function promoteOrderToCatalog(orderId) {
+            const o = partsOrdersDB.find((x) => x.id === orderId);
+            if (!o) return;
+            promoteOrderId = o.id;
+            openPartModal(null, { partName: o.partName, shopName: o.shopName, shopUrl: o.shopUrl, price: o.unitPrice });
+        }
+
+        function openPartModal(id = null, prefill = null) {
             editPartId = id; modalTags = new Set();
+            if (id !== null) promoteOrderId = null;
             document.getElementById('pm-tag-input').value = '';
             if (id === null) {
-                document.getElementById('pm-title').innerText = 'Neues Teil registrieren';
+                document.getElementById('pm-title').innerText = promoteOrderId ? 'In Katalog aufnehmen' : 'Neues Teil';
                 ['pm-name', 'pm-partno', 'pm-price', 'pm-shop', 'pm-url', 'pm-notes'].forEach((k) => document.getElementById(k).value = '');
                 document.getElementById('pm-stock').value = '0';
+                if (prefill) {
+                    document.getElementById('pm-name').value = prefill.partName || '';
+                    document.getElementById('pm-shop').value = prefill.shopName || '';
+                    document.getElementById('pm-url').value = prefill.shopUrl || '';
+                    if (prefill.price !== null && prefill.price !== undefined) document.getElementById('pm-price').value = String(prefill.price);
+                }
             } else {
                 const p = getPart(id); if (!p) return;
-                document.getElementById('pm-title').innerText = `Bearbeiten: ${p.partName}`;
+                document.getElementById('pm-title').innerText = p.partName;
                 document.getElementById('pm-name').value = p.partName;
                 document.getElementById('pm-partno').value = p.partNumber || '';
                 document.getElementById('pm-price').value = p.price !== null ? String(p.price) : '';
@@ -804,7 +969,7 @@
             renderModalTags();
             document.getElementById('modal-part').classList.remove('hidden');
         }
-        function closePartModal() { document.getElementById('modal-part').classList.add('hidden'); editPartId = null; }
+        function closePartModal() { document.getElementById('modal-part').classList.add('hidden'); editPartId = null; promoteOrderId = null; }
         function toggleModalTag(t) { if (modalTags.has(t)) modalTags.delete(t); else modalTags.add(t); renderModalTags(); }
         function renderModalTags() {
             const q = (document.getElementById('pm-tag-input').value || '').trim().toLowerCase();
@@ -813,18 +978,18 @@
             const canM = hasPerm('manage_parts');
             document.getElementById('pm-tag-chips').innerHTML = sorted.map((t) => {
                 const a = escJsArg(t);
-                const x = canM ? `<span class="tag-delete-x" title="Tag löschen" onclick="event.stopPropagation(); deleteTagGlobally('${a}')">×</span>` : '';
+                const x = canM ? `<span class="tag-delete-x" title="Löschen" onclick="event.stopPropagation(); deleteTagGlobally('${a}')">×</span>` : '';
                 return `<span class="tag-chip ${modalTags.has(t) ? 'tag-active' : ''}" onclick="toggleModalTag('${a}')">${modalTags.has(t) ? '✓ ' : '+ '}${escHtml(t)}${x}</span>`;
             }).join('');
         }
         async function createTagFromModal() {
             const inp = document.getElementById('pm-tag-input');
             const c = await createTag(inp.value);
-            if (c) { modalTags.add(c); inp.value = ''; renderModalTags(); showActionToast(`✓ Tag „#${c}“ angelegt!`, 'success'); }
+            if (c) { modalTags.add(c); inp.value = ''; renderModalTags(); }
         }
         async function savePartModal() {
             const name = document.getElementById('pm-name').value.trim();
-            if (!name) { showActionToast('Bitte Teilenamen angeben!', 'error'); return; }
+            if (!name) { showActionToast('Bitte Namen eingeben!', 'error'); return; }
             const prRaw = document.getElementById('pm-price').value.trim();
             const pr = prRaw !== '' ? parseFloat(prRaw.replace(',', '.')) : null;
             const tagsArr = Array.from(modalTags);
@@ -842,29 +1007,36 @@
             const btn = document.getElementById('pm-save');
             btn.disabled = true; btn.classList.add('btn-busy');
             try {
-                const res = editPartId === null
-                    ? await db.from('parts_catalog').insert([payload])
-                    : await db.from('parts_catalog').update(payload).eq('id', editPartId);
-                if (res.error) throw res.error;
-                closePartModal(); showActionToast(`✓ „${name}“ gespeichert!`, 'success');
+                if (editPartId === null) {
+                    const { data: created, error } = await db.from('parts_catalog').insert([payload]).select().single();
+                    if (error) throw error;
+                    if (promoteOrderId && created) {
+                        await db.from('parts_orders').update({
+                            part_id: created.id, part_name: created.part_name,
+                            shop_name: created.shop_name, shop_url: created.shop_url, unit_price: created.price
+                        }).eq('id', promoteOrderId);
+                    }
+                } else {
+                    const { error } = await db.from('parts_catalog').update(payload).eq('id', editPartId);
+                    if (error) throw error;
+                }
+                closePartModal(); showActionToast('✓ Gespeichert.', 'success');
                 await loadAllDatabaseData(); renderPartsView();
             } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
             finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
         async function deletePart(id) {
             const p = getPart(id);
-            if (!confirm(`Teil „${p?.partName || ''}“ wirklich löschen?`)) return;
+            if (!confirm(`„${p?.partName || ''}“ löschen?`)) return;
             const { error } = await db.from('parts_catalog').delete().eq('id', id);
             if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
-            showActionToast('Teil gelöscht.', 'info');
             await loadAllDatabaseData(); renderPartsView();
         }
 
-        // --- TEILE ANFORDERN ---
+        // --- BEDARF / LAGER-ENTNAHME MODAL (KATALOG + FREITEXT + SMART STOCK) ---
 
         function openRequestModal(presetRep = null, presetPart = null, presetPin = null) {
-            if (!partsCatalogDB.length) { showActionToast('Bitte zuerst Teile im Inventar registrieren!', 'error'); return; }
-            selDefId = null; selDefPinId = null; cartParts = [];
+            selDefId = null; selDefPinId = null; cartItems = [];
             reqTagMode = false; reqTags.clear();
             document.getElementById('req-def-search').value = '';
             document.getElementById('req-part-search').value = '';
@@ -874,18 +1046,44 @@
             document.getElementById('req-collapse-btn').classList.add('hidden');
             document.getElementById('req-tag-box').classList.add('hidden');
             document.getElementById('req-tag-btn').classList.remove('tag-mode-on');
-            document.getElementById('req-part-search').placeholder = 'Teil suchen nach Name, Nummer oder Shop...';
 
             const ps = document.getElementById('req-pin-select');
             ps.innerHTML = '<option value="">Allgemein / Lager</option>'
-                + [...pinballs].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((p) => `<option value="${p.id}">${escHtml(p.short)} — ${escHtml(p.name)}</option>`).join('');
+                + sortedPinballs().map((p) => `<option value="${p.id}">${escHtml(p.short)} — ${escHtml(p.name)}</option>`).join('');
             if (presetPin) ps.value = String(presetPin);
 
             if (presetRep) selectDefect(Number(presetRep)); else renderSelectedDefect();
-            if (presetPart) addPartToCart(Number(presetPart), false); else renderCartItems();
+            if (presetPart) addCatalogPartToCart(Number(presetPart), false, 'order'); else renderCartItems();
+            renderPinPartsHint();
             document.getElementById('modal-request').classList.remove('hidden');
         }
         function closeRequestModal() { document.getElementById('modal-request').classList.add('hidden'); }
+
+        function getActiveRequestPinId() {
+            if (selDefId) return selDefPinId;
+            const v = document.getElementById('req-pin-select')?.value;
+            return v ? Number(v) : null;
+        }
+
+        function renderPinPartsHint() {
+            const box = document.getElementById('req-pin-parts-box');
+            const chips = document.getElementById('req-pin-parts-chips');
+            const pinId = getActiveRequestPinId();
+            if (!pinId) { box.classList.add('hidden'); return; }
+
+            const known = flipperPartsDB.filter((fp) => fp.pinballId === pinId);
+            if (!known.length) { box.classList.add('hidden'); return; }
+
+            box.classList.remove('hidden');
+            chips.innerHTML = known.map((fp) => {
+                const cat = fp.partId ? getPart(fp.partId) : null;
+                const stockLbl = cat ? ` (${cat.stockQty})` : '';
+                const clickFn = cat
+                    ? `addCatalogPartToCart(${cat.id}, false)`
+                    : `addFreeTextItem('${escJsArg(fp.partName + (fp.partNumber ? ' (' + fp.partNumber + ')' : ''))}', '${escJsArg(fp.shopUrl || '')}')`;
+                return `<span class="tag-chip" onclick="${clickFn}">+ ${escHtml(fp.partName)}${stockLbl}</span>`;
+            }).join('');
+        }
 
         function openDefCombo() { renderDefCombo(); document.getElementById('req-def-list').classList.remove('hidden'); }
         function toggleDefCombo() { const b = document.getElementById('req-def-list'); if (b.classList.contains('hidden')) openDefCombo(); else b.classList.add('hidden'); }
@@ -903,7 +1101,7 @@
                         </div>
                         <button type="button" class="btn-yellow" style="padding:5px 10px; font-size:12px; flex-shrink:0;" onclick="selectDefect(${r.id})">Wählen</button>
                     </div>`).join('')
-                : '<div class="searchable-combo-row" style="color:var(--muted);">Keine offenen Defekte gefunden.</div>';
+                : '<div class="searchable-combo-row" style="color:var(--muted);">Keine offenen Defekte.</div>';
         }
         function selectDefect(id) {
             const r = reportsDB.find((x) => x.id === id); if (!r) return;
@@ -911,17 +1109,18 @@
             document.getElementById('req-def-search').value = '';
             document.getElementById('req-def-list').classList.add('hidden');
             renderSelectedDefect();
+            renderPinPartsHint();
         }
-        function clearDefect() { selDefId = null; selDefPinId = null; renderSelectedDefect(); }
+        function clearDefect() { selDefId = null; selDefPinId = null; renderSelectedDefect(); renderPinPartsHint(); }
         function renderSelectedDefect() {
             const box = document.getElementById('req-def-selected');
             const wrap = document.getElementById('req-pin-wrap');
-            if (!selDefId) { box.innerHTML = '<i>Kein Defekt verknüpft.</i>'; wrap.classList.remove('hidden'); return; }
+            if (!selDefId) { box.innerHTML = ''; wrap.classList.remove('hidden'); return; }
             const r = reportsDB.find((x) => x.id === selDefId);
             wrap.classList.add('hidden');
             box.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:rgba(212,175,55,0.14); border:1px solid var(--gold); border-radius:6px;">
-                    <div><strong style="color:var(--gold-l);">Defekt #${r.id} (${escHtml(getPinName(r.pinballId))}):</strong><br>${escHtml(r.text.substring(0, 110))}</div>
+                    <div><strong style="color:var(--gold-l);">#${r.id} (${escHtml(getPinName(r.pinballId))}):</strong> ${escHtml(r.text.substring(0, 100))}</div>
                     <button type="button" class="btn-switch" style="padding:4px 9px;" onclick="clearDefect()">✕</button>
                 </div>`;
         }
@@ -930,7 +1129,6 @@
             reqTagMode = !reqTagMode;
             document.getElementById('req-tag-btn').classList.toggle('tag-mode-on', reqTagMode);
             document.getElementById('req-tag-box').classList.toggle('hidden', !reqTagMode);
-            document.getElementById('req-part-search').placeholder = reqTagMode ? 'Tag suchen (oder unten anklicken)...' : 'Teil suchen nach Name, Nummer oder Shop...';
             if (reqTagMode) { renderReqTagChips(); openPartCombo(); } else renderPartCombo();
         }
         function toggleReqTag(t) { if (reqTags.has(t)) reqTags.delete(t); else reqTags.add(t); renderReqTagChips(); openPartCombo(); }
@@ -941,7 +1139,7 @@
             document.getElementById('req-clear-tags').classList.toggle('hidden', reqTags.size === 0);
             document.getElementById('req-tag-chips').innerHTML = tags.length
                 ? tags.map((t) => `<span class="tag-chip ${reqTags.has(t) ? 'tag-active' : ''}" onclick="toggleReqTag('${escJsArg(t)}')">${reqTags.has(t) ? '✓ ' : '# '}${escHtml(t)}</span>`).join('')
-                : '<span style="font-size:12px; color:var(--muted);">Keine Tags gefunden.</span>';
+                : '<span style="font-size:12px; color:var(--muted);">Keine Tags.</span>';
         }
         function onReqPartInput() { if (reqTagMode) renderReqTagChips(); openPartCombo(); }
         function openPartCombo() {
@@ -954,8 +1152,10 @@
             document.getElementById('req-part-list').classList.add('hidden');
             document.getElementById('req-collapse-btn').classList.add('hidden');
         }
+
         function renderPartCombo() {
-            const q = (document.getElementById('req-part-search').value || '').trim().toLowerCase();
+            const raw = (document.getElementById('req-part-search').value || '').trim();
+            const q = raw.toLowerCase();
             const matches = partsCatalogDB.filter((c) => {
                 for (const t of reqTags) if (!(c.tags || []).includes(t)) return false;
                 if (!q) return true;
@@ -963,94 +1163,244 @@
                     ? [(c.tags || []).join(' '), c.partName, c.partNumber].join(' ').toLowerCase()
                     : [c.partName, c.partNumber, c.shopName, c.notes, (c.tags || []).join(' ')].join(' ').toLowerCase();
                 return hay.includes(q);
-            }).slice(0, 60);
+            }).slice(0, 50);
 
-            document.getElementById('req-part-list').innerHTML = matches.length
-                ? matches.map((c) => {
-                    const inCart = cartParts.find((x) => x.partId === c.id);
-                    const tags = (c.tags || []).map((t) => `#${t}`).join(' ');
-                    return `
-                        <div class="searchable-combo-row">
-                            <div style="flex:1; min-width:0;">
-                                <strong style="color:var(--gold-l);">${escHtml(c.partName)}</strong>
-                                <span style="font-size:11px; color:var(--muted); margin-left:5px;">(Lager: ${c.stockQty})</span>
-                                <div style="font-size:12px; color:var(--muted);">
-                                    ${c.partNumber ? `${escHtml(c.partNumber)} • ` : ''}${escHtml(c.shopName || 'Ohne Shop')}${c.price !== null ? ` • ${formatEuro(c.price)}` : ''}
-                                    ${tags ? `<br><span style="color:#79c0ff;">${escHtml(tags)}</span>` : ''}
-                                </div>
+            let html = matches.map((c) => {
+                const inCart = cartItems.find((x) => x.partId === c.id);
+                const stockColor = c.stockQty > 0 ? '#7ee787' : '#ff7b72';
+                const btnLbl = inCart ? `+1 (${inCart.quantity}×)` : (c.stockQty > 0 ? '📦 Aus Lager' : '+ Liste');
+                return `
+                    <div class="searchable-combo-row">
+                        <div style="flex:1; min-width:0;">
+                            <strong style="color:var(--gold-l);">${escHtml(c.partName)}</strong>
+                            <span style="font-size:11px; color:${stockColor}; font-weight:700; margin-left:6px;">Lager: ${c.stockQty}</span>
+                            <div style="font-size:12px; color:var(--muted);">
+                                ${c.partNumber ? `${escHtml(c.partNumber)} • ` : ''}${escHtml(c.shopName || 'Ohne Shop')}${c.price !== null ? ` • ${formatEuro(c.price)}` : ''}
                             </div>
-                            <button type="button" class="${inCart ? 'btn-yellow' : 'btn-green'}" style="padding:6px 10px; font-size:12px; flex-shrink:0;" onclick="addPartToCart(${c.id}, true)">${inCart ? `+1 (${inCart.quantity}×)` : '+ Hinzufügen'}</button>
-                        </div>`;
-                }).join('')
-                : '<div class="searchable-combo-row" style="color:var(--muted);">Keine passenden Teile gefunden.</div>';
+                        </div>
+                        <button type="button" class="${c.stockQty > 0 ? 'btn-yellow' : 'btn-green'}" style="padding:6px 10px; font-size:12px; flex-shrink:0;" onclick="addCatalogPartToCart(${c.id}, true)">${btnLbl}</button>
+                    </div>`;
+            }).join('');
+
+            if (raw) {
+                html += `
+                    <div class="searchable-combo-row" style="background:rgba(46,160,67,0.08);">
+                        <div style="flex:1; min-width:0;">
+                            <strong style="color:#7ee787;">+ „${escHtml(raw)}“ als freies Teil hinzufügen</strong>
+                        </div>
+                        <button type="button" class="btn-green" style="padding:6px 10px; font-size:12px; flex-shrink:0;" onclick="addFreeTextFromSearch()">Übernehmen</button>
+                    </div>`;
+            } else if (!matches.length) {
+                html = '<div class="searchable-combo-row" style="color:var(--muted);">Tippe oben einfach den gewünschten Artikel ein und klicke „+ Frei“.</div>';
+            }
+
+            document.getElementById('req-part-list').innerHTML = html;
         }
-        function addPartToCart(partId, keepOpen = true) {
-            const ex = cartParts.find((x) => x.partId === partId);
-            if (ex) ex.quantity += 1; else cartParts.push({ partId, quantity: 1 });
+
+        function addCatalogPartToCart(partId, keepOpen = true, forceMode = null) {
+            const c = getPart(partId); if (!c) return;
+            const key = `cat:${c.id}`;
+            const ex = cartItems.find((x) => x.key === key);
+            if (ex) {
+                ex.quantity += 1;
+                if (ex.mode === 'stock' && ex.quantity > c.stockQty) ex.mode = 'order';
+            } else {
+                const defaultMode = forceMode || (c.stockQty > 0 ? 'stock' : 'order');
+                cartItems.push({
+                    key, partId: c.id, partName: c.partName, quantity: 1,
+                    mode: defaultMode, registerInCatalog: false,
+                    shopName: c.shopName || '', shopUrl: c.shopUrl || ''
+                });
+            }
             renderCartItems();
             if (keepOpen) renderPartCombo();
         }
-        function setCartQty(partId, val) {
-            const ex = cartParts.find((x) => x.partId === partId);
-            if (ex) ex.quantity = Math.max(1, parseInt(val, 10) || 1);
-            renderPartCombo();
+
+        function addFreeTextFromSearch() {
+            const inp = document.getElementById('req-part-search');
+            const name = (inp.value || '').trim();
+            if (!name) { inp.focus(); return; }
+            addFreeTextItem(name, '');
+            inp.value = '';
+            closePartCombo();
         }
-        function removeCartPart(partId) {
-            cartParts = cartParts.filter((x) => x.partId !== partId);
-            renderCartItems(); renderPartCombo();
+
+        function addFreeTextItem(name, shopUrl = '') {
+            const clean = String(name || '').trim();
+            if (!clean) return;
+            const key = `free:${clean.toLowerCase()}`;
+            const ex = cartItems.find((x) => x.key === key);
+            if (ex) ex.quantity += 1;
+            else cartItems.push({
+                key, partId: null, partName: clean, quantity: 1,
+                mode: 'order', registerInCatalog: false,
+                shopName: '', shopUrl: shopUrl || ''
+            });
+            renderCartItems();
         }
+
+        function setCartItemQty(idx, val) {
+            const it = cartItems[idx]; if (!it) return;
+            it.quantity = Math.max(1, parseInt(val, 10) || 1);
+            if (it.partId && it.mode === 'stock') {
+                const c = getPart(it.partId);
+                if (c && it.quantity > c.stockQty) {
+                    it.mode = 'order';
+                    showActionToast(`Nur ${c.stockQty} auf Lager — auf Einkaufsliste umgestellt.`, 'info');
+                }
+            }
+            renderCartItems();
+        }
+        function toggleCartItemMode(idx) {
+            const it = cartItems[idx]; if (!it || !it.partId) return;
+            const c = getPart(it.partId);
+            if (it.mode === 'order') {
+                if (!c || c.stockQty < it.quantity) {
+                    showActionToast(`Nur ${c?.stockQty || 0} Stk. auf Lager.`, 'error');
+                    return;
+                }
+                it.mode = 'stock';
+            } else {
+                it.mode = 'order';
+            }
+            renderCartItems();
+        }
+        function toggleCartItemRegister(idx, checked) {
+            if (cartItems[idx]) cartItems[idx].registerInCatalog = checked;
+        }
+        function setCartItemShop(idx, val) {
+            if (cartItems[idx]) cartItems[idx].shopName = val;
+        }
+        function removeCartItem(idx) {
+            cartItems.splice(idx, 1);
+            renderCartItems();
+            if (!document.getElementById('req-part-list').classList.contains('hidden')) renderPartCombo();
+        }
+
         function renderCartItems() {
-            document.getElementById('req-cart-cnt').innerText = cartParts.length;
+            document.getElementById('req-cart-cnt').innerText = cartItems.length;
             const box = document.getElementById('req-cart-items');
-            if (!cartParts.length) { box.innerHTML = '<i style="font-size:13px; color:var(--muted);">Noch keine Teile im Warenkorb.</i>'; return; }
-            box.innerHTML = cartParts.map((it) => {
-                const c = getPart(it.partId); if (!c) return '';
+            const submitBtn = document.getElementById('req-submit');
+
+            if (!cartItems.length) {
+                box.innerHTML = '<i style="font-size:13px; color:var(--muted);">Noch kein Teil ausgewählt.</i>';
+                submitBtn.innerText = 'Übernehmen';
+                return;
+            }
+
+            const canManage = hasPerm('manage_parts');
+            box.innerHTML = cartItems.map((it, idx) => {
+                const c = it.partId ? getPart(it.partId) : null;
+                const canUseStock = !!(c && c.stockQty >= it.quantity);
+                const modeToggle = c
+                    ? `<button type="button" class="${it.mode === 'stock' ? 'btn-yellow' : 'btn-switch'}" style="padding:5px 9px; font-size:12px;" onclick="toggleCartItemMode(${idx})" title="Zwischen Lager-Entnahme und Einkaufsliste wechseln">${it.mode === 'stock' ? `📦 Aus Lager (${c.stockQty})` : '🛒 Einkaufsliste'}</button>`
+                    : `<span class="badge-unverified" style="font-size:11px;">🛒 Freitext</span>`;
+
+                const freeExtras = !c ? `
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:7px;">
+                        <input type="text" list="shops-datalist" value="${escHtml(it.shopName || '')}" placeholder="Shop (opt.)" oninput="setCartItemShop(${idx}, this.value)" style="flex:1; min-width:130px; margin:0; padding:5px 8px; font-size:12px;">
+                        ${canManage ? `
+                            <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); cursor:pointer;">
+                                <input type="checkbox" ${it.registerInCatalog ? 'checked' : ''} onchange="toggleCartItemRegister(${idx}, this.checked)" style="width:14px; height:14px; margin:0;"> Auch ins Inventar
+                            </label>` : ''}
+                    </div>` : '';
+
                 return `
-                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 10px; background:var(--card); border:1px solid var(--border); border-radius:6px; margin-bottom:7px;">
-                        <div style="flex:1; min-width:0;"><strong>${escHtml(c.partName)}</strong><div style="font-size:12px; color:var(--muted);">${escHtml(c.shopName || 'Ohne Shop')}${c.price !== null ? ` • ${formatEuro(c.price)}` : ''}</div></div>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <input type="number" min="1" value="${it.quantity}" onchange="setCartQty(${c.id}, this.value)" style="width:65px; margin:0; padding:6px;">
-                            <button type="button" class="btn-report" style="padding:6px 10px;" onclick="removeCartPart(${c.id})">✕</button>
+                    <div style="padding:8px 10px; background:var(--card); border:1px solid ${it.mode === 'stock' ? 'var(--gold)' : 'var(--border)'}; border-radius:6px; margin-bottom:7px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <div style="flex:1; min-width:150px;">
+                                <strong>${escHtml(it.partName)}</strong>
+                                ${c ? `<div style="font-size:11px; color:var(--muted);">${escHtml(c.shopName || 'Ohne Shop')}${c.price !== null ? ` • ${formatEuro(c.price)}` : ''}${canUseStock && it.mode === 'order' ? ' • Auf Lager verfügbar!' : ''}</div>` : ''}
+                            </div>
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                ${modeToggle}
+                                <input type="number" min="1" value="${it.quantity}" onchange="setCartItemQty(${idx}, this.value)" style="width:60px; margin:0; padding:5px;">
+                                <button type="button" class="btn-report" style="padding:5px 9px;" onclick="removeCartItem(${idx})">✕</button>
+                            </div>
                         </div>
+                        ${freeExtras}
                     </div>`;
             }).join('');
+
+            const stockCnt = cartItems.filter((x) => x.mode === 'stock').length;
+            const orderCnt = cartItems.filter((x) => x.mode === 'order').length;
+            if (stockCnt && orderCnt) submitBtn.innerText = `📦 ${stockCnt} entnehmen & 🛒 ${orderCnt} auf Einkaufsliste`;
+            else if (stockCnt) submitBtn.innerText = `📦 ${stockCnt} Teil(e) aus Lager entnehmen`;
+            else submitBtn.innerText = `🛒 ${orderCnt} Teil(e) auf Einkaufsliste setzen`;
         }
+
         async function submitRequests() {
-            if (!cartParts.length) { showActionToast('Bitte mindestens ein Teil auswählen!', 'error'); return; }
-            const manPin = document.getElementById('req-pin-select').value;
-            const pinId = selDefId ? selDefPinId : (manPin ? Number(manPin) : null);
+            if (!cartItems.length) { showActionToast('Bitte mindestens ein Teil auswählen oder eintippen!', 'error'); return; }
+            const pinId = getActiveRequestPinId();
             const notes = document.getElementById('req-notes').value.trim();
             const creator = currentUserAccount?.display_name || 'Techniker';
-            const rows = cartParts.map((it) => {
-                const c = getPart(it.partId);
-                return { part_id: c.id, flipper_id: pinId, report_id: selDefId || null, part_name: c.partName, quantity: it.quantity, unit_price: c.price, shop_name: c.shopName || '', shop_url: c.shopUrl || '', status: 'benoetigt', notes, created_by: creator };
-            });
+
             const btn = document.getElementById('req-submit');
             btn.disabled = true; btn.classList.add('btn-busy');
             try {
-                const { error } = await db.from('parts_orders').insert(rows);
-                if (error) throw error;
+                let tookCount = 0, orderedCount = 0;
+                const orderRows = [];
+
+                for (const it of cartItems) {
+                    if (it.mode === 'stock' && it.partId) {
+                        const { error } = await db.rpc('take_part_from_stock', {
+                            p_part_id: it.partId, p_quantity: it.quantity, p_flipper_id: pinId,
+                            p_report_id: selDefId || null, p_notes: notes, p_created_by: creator
+                        });
+                        if (error) throw error;
+                        tookCount++;
+                    } else {
+                        let linkedPartId = it.partId || null;
+                        let unitPrice = it.partId ? (getPart(it.partId)?.price ?? null) : null;
+                        let shopName = it.shopName || (it.partId ? (getPart(it.partId)?.shopName || '') : '');
+                        let shopUrl = it.shopUrl || (it.partId ? (getPart(it.partId)?.shopUrl || '') : '');
+
+                        if (!linkedPartId && it.registerInCatalog && hasPerm('manage_parts')) {
+                            const { data: newCat, error: cErr } = await db.from('parts_catalog').insert([{
+                                part_name: it.partName, shop_name: shopName, shop_url: shopUrl, stock_qty: 0, category: 'Allgemein', tags: []
+                            }]).select().single();
+                            if (cErr) throw cErr;
+                            linkedPartId = newCat.id;
+                        }
+
+                        orderRows.push({
+                            part_id: linkedPartId, flipper_id: pinId, report_id: selDefId || null,
+                            part_name: it.partName, quantity: it.quantity, unit_price: unitPrice,
+                            shop_name: shopName, shop_url: shopUrl, status: 'benoetigt', notes, created_by: creator
+                        });
+                        orderedCount++;
+                    }
+                }
+
+                if (orderRows.length > 0) {
+                    const { error } = await db.from('parts_orders').insert(orderRows);
+                    if (error) throw error;
+                }
+
                 closeRequestModal();
-                showActionToast(`✓ ${rows.length} Teil(e) auf die Einkaufsliste gesetzt!`, 'success');
-                await loadAllDatabaseData(); renderSharedHeader(); switchPartsTab('einkaufsliste');
-            } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
-            finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
+                const msgParts = [];
+                if (tookCount) msgParts.push(`${tookCount} aus Lager entnommen`);
+                if (orderedCount) msgParts.push(`${orderedCount} auf Einkaufsliste`);
+                showActionToast(`✓ ${msgParts.join(' & ')}.`, 'success');
+                await loadAllDatabaseData(); renderSharedHeader();
+                switchPartsTab(orderedCount ? 'einkaufsliste' : 'geliefert');
+            } catch (e) {
+                showActionToast('Fehler: ' + e.message, 'error');
+            } finally {
+                btn.disabled = false; btn.classList.remove('btn-busy');
+            }
         }
 
-        // --- ERWEITERTER CHECKOUT ---
+        // --- CHECKOUT ---
 
         function openCheckout(shop, ids) {
-            coShop = shop;
-            coIds = ids;
-            coChecked = new Set(ids);
-            coUnitPrices = new Map();
+            coShop = shop; coIds = ids; coChecked = new Set(ids); coUnitPrices = new Map();
             ids.forEach((id) => {
                 const o = partsOrdersDB.find((x) => x.id === id);
                 const pr = o ? effPrice(o) : null;
                 coUnitPrices.set(id, pr !== null ? Number(pr) : 0);
             });
-
-            document.getElementById('co-title').innerText = `Bestellung bei: ${shop}`;
+            document.getElementById('co-title').innerText = `Bestellung: ${shop}`;
             document.getElementById('co-shipping').value = '0';
             document.getElementById('co-discount').value = '0';
             document.getElementById('co-manual-total').value = '';
@@ -1074,10 +1424,8 @@
             let cnt = 0, subtotal = 0;
             coIds.forEach((id) => {
                 if (!coChecked.has(id)) return;
-                const o = partsOrdersDB.find((x) => x.id === id);
-                if (!o) return;
-                cnt++;
-                subtotal += (coUnitPrices.get(id) || 0) * o.quantity;
+                const o = partsOrdersDB.find((x) => x.id === id); if (!o) return;
+                cnt++; subtotal += (coUnitPrices.get(id) || 0) * o.quantity;
             });
             subtotal = Math.round(subtotal * 100) / 100;
             const shipping = Math.max(0, parseFloat(String(document.getElementById('co-shipping').value || '0').replace(',', '.')) || 0);
@@ -1091,8 +1439,8 @@
 
         function updateCheckoutTotals() {
             const n = computeCheckoutNumbers();
-            document.getElementById('co-count').innerText = `${n.cnt} von ${coIds.length} Positionen ausgewählt`;
-            document.getElementById('co-sub-info').innerText = `Teile: ${formatEuro(n.subtotal)}${n.shipping ? ` + Versand ${formatEuro(n.shipping)}` : ''}${n.discount ? ` − Rabatt ${formatEuro(n.discount)}` : ''}${n.isManual ? ' (manuell überschrieben)' : ''}`;
+            document.getElementById('co-count').innerText = `${n.cnt} von ${coIds.length} Positionen`;
+            document.getElementById('co-sub-info').innerText = `Teile: ${formatEuro(n.subtotal)}${n.shipping ? ` + ${formatEuro(n.shipping)}` : ''}${n.discount ? ` − ${formatEuro(n.discount)}` : ''}`;
             document.getElementById('co-sum').innerText = formatEuro(n.finalTotal);
             document.getElementById('co-manual-total').placeholder = n.calcTotal.toFixed(2);
             const btn = document.getElementById('co-confirm');
@@ -1110,18 +1458,12 @@
                     <div class="checkout-item-row ${chk ? '' : 'item-unchecked'}">
                         <label style="display:flex; align-items:flex-start; gap:10px; cursor:pointer; flex:1; min-width:190px;">
                             <input type="checkbox" ${chk ? 'checked' : ''} onchange="toggleCo(${o.id})" style="width:19px; height:19px; margin-top:2px; accent-color:var(--green);">
-                            <div>
-                                <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
-                                <div style="font-size:12px; color:var(--muted);">${escHtml(getPinName(o.pinballId))}</div>
-                            </div>
+                            <div><strong>${o.quantity}× ${escHtml(o.partName)}</strong><div style="font-size:12px; color:var(--muted);">${escHtml(getPinName(o.pinballId))}</div></div>
                         </label>
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                            <div style="display:flex; align-items:center; gap:4px;">
-                                <span style="font-size:11px; color:var(--muted);">€/Stk:</span>
-                                <input type="number" step="0.01" min="0" value="${unitP}" oninput="onCoPriceInput(${o.id}, this.value)" style="width:76px; margin:0; padding:5px 7px; font-size:13px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:4px;">
-                            </div>
+                            <input type="number" step="0.01" min="0" value="${unitP}" oninput="onCoPriceInput(${o.id}, this.value)" style="width:76px; margin:0; padding:5px 7px; font-size:13px; background:var(--input); color:var(--text); border:1px solid var(--border-l); border-radius:4px;">
                             <strong id="co-line-${o.id}" style="min-width:68px; text-align:right; color:var(--gold-l); font-size:13px;">${formatEuro(lineP)}</strong>
-                            ${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn" style="padding:5px 9px; font-size:12px;">🔗</a>` : ''}
+                            ${url ? `<a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn" style="padding:5px 9px; font-size:12px;">↗</a>` : ''}
                         </div>
                     </div>`;
             }).join('');
@@ -1138,12 +1480,8 @@
             btn.disabled = true; btn.classList.add('btn-busy');
             try {
                 const { data: batch, error: bErr } = await db.from('parts_order_batches').insert([{
-                    shop_name: coShop,
-                    shipping_cost: nums.shipping,
-                    discount_amount: nums.discount,
-                    final_batch_total: nums.finalTotal,
-                    notes,
-                    created_by: currentUserAccount?.display_name || 'Techniker'
+                    shop_name: coShop, shipping_cost: nums.shipping, discount_amount: nums.discount,
+                    final_batch_total: nums.finalTotal, notes, created_by: currentUserAccount?.display_name || 'Techniker'
                 }]).select().single();
                 if (bErr) throw bErr;
 
@@ -1152,23 +1490,19 @@
                     const unitP = coUnitPrices.get(id) ?? 0;
                     const lineTotal = Math.round(unitP * (o ? o.quantity : 1) * 100) / 100;
                     const { error } = await db.from('parts_orders').update({
-                        status: 'bestellt',
-                        ordered_at: nowIso,
-                        batch_id: batch.id,
-                        unit_price: unitP,
-                        final_line_total: lineTotal
+                        status: 'bestellt', ordered_at: nowIso, batch_id: batch.id, unit_price: unitP, final_line_total: lineTotal
                     }).eq('id', id);
                     if (error) throw error;
                 }));
 
                 closeCheckout();
-                showActionToast(`✓ ${ids.length} Position(en) für ${formatEuro(nums.finalTotal)} als bestellt verbucht!`, 'success', 4200);
+                showActionToast(`✓ Bestellt (${formatEuro(nums.finalTotal)}).`, 'success');
                 await loadAllDatabaseData(); renderSharedHeader(); renderPartsView();
-            } catch (e) { showActionToast('Fehler: ' + e.message, 'error', 4500); }
+            } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
             finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
 
-        // --- EINZELNE ORDER-AKTIONEN ---
+        // --- ORDER-AKTIONEN ---
 
         async function adjustOrderQty(id, d) {
             const o = partsOrdersDB.find((x) => x.id === id); if (!o) return;
@@ -1194,33 +1528,35 @@
                     const c = getPart(o.partId);
                     if (c) await db.from('parts_catalog').update({ stock_qty: c.stockQty + o.quantity }).eq('id', c.id);
                 }
-                showActionToast(toStock ? `✓ Geliefert & +${o.quantity} ins Lager gebucht!` : '✓ Geliefert (direkt verbaut)!', 'success');
+                showActionToast(toStock ? `✓ +${o.quantity} ins Lager gebucht.` : '✓ Als verbaut markiert.', 'success');
                 await loadAllDatabaseData(); renderSharedHeader(); renderPartsView();
             } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
         }
         async function deleteOrder(id) {
-            if (!confirm('Eintrag wirklich entfernen?')) return;
+            if (!confirm('Eintrag entfernen?')) return;
             const { error } = await db.from('parts_orders').delete().eq('id', id);
             if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
             await loadAllDatabaseData(); renderSharedHeader(); renderPartsView();
         }
 
-        // --- QR-TEIL MODAL (/T/<ID> oder /lager/teil/<ID>) ---
+        // --- QR-TEIL MODAL (/T/<ID>) ---
 
         function openQrPart(id) {
             const p = getPart(id);
-            if (!p) { showActionToast(`Teil #${id} nicht im Inventar gefunden.`, 'error'); return; }
+            if (!p) { showActionToast(`Teil #${id} nicht gefunden.`, 'error'); return; }
             qrPartId = p.id;
             document.getElementById('qrp-title').innerText = p.partName;
+            renderCompactQr(document.getElementById('qrp-qr-box'), getPartQrUrl(p.id), 120);
             const url = normUrl(p.shopUrl);
             document.getElementById('qrp-info').innerHTML = `
                 ${p.partNumber ? `<strong>Art.-Nr.:</strong> ${escHtml(p.partNumber)}<br>` : ''}
-                <strong>Shop:</strong> ${escHtml(p.shopName || 'Keiner')}${p.price !== null ? ` • <strong>${formatEuro(p.price)}</strong>` : ''}
-                ${url ? `<div style="margin-top:6px;"><a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">🔗 Im Shop</a></div>` : ''}`;
+                <strong>Shop:</strong> ${escHtml(p.shopName || '-')}${p.price !== null ? ` • <strong>${formatEuro(p.price)}</strong>` : ''}
+                ${p.notes ? `<div style="font-size:12px; color:var(--muted); margin-top:4px;">${escHtml(p.notes)}</div>` : ''}
+                ${url ? `<div style="margin-top:6px;"><a href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" class="shop-link-btn">Shop ↗</a></div>` : ''}`;
             renderQrStock();
             document.getElementById('qrp-qty').value = '1';
             document.getElementById('qrp-note').value = '';
-            document.getElementById('qrp-reorder').classList.toggle('hidden', !hasPerm('request_parts'));
+            document.getElementById('qrp-actions').classList.toggle('hidden', !hasPerm('request_parts'));
             document.getElementById('modal-qr-part').classList.remove('hidden');
         }
         function renderQrStock() {
@@ -1229,16 +1565,36 @@
             document.getElementById('qrp-stock').innerHTML = hasPerm('manage_parts')
                 ? `<div class="stock-stepper"><button onclick="adjStock(${p.id}, -1)">−</button><span class="stock-qty-badge ${qc}" style="cursor:pointer;" onclick="promptStock(${p.id})">${p.stockQty}</span><button onclick="adjStock(${p.id}, 1)">+</button></div>`
                 : `<strong class="stock-qty-badge ${qc}">${p.stockQty} Stk.</strong>`;
+            document.getElementById('qrp-take-btn').classList.toggle('hidden', p.stockQty <= 0);
         }
         function closeQrPart() {
             document.getElementById('modal-qr-part').classList.add('hidden');
             qrPartId = null;
-            window.history.replaceState({}, '', '/lager/inventar');
+            if (window.location.pathname.startsWith('/T/') || window.location.pathname.startsWith('/lager/teil/')) {
+                window.history.replaceState({}, '', '/lager/inventar');
+            }
+        }
+        async function submitQrTake() {
+            const p = getPart(qrPartId); if (!p) return;
+            const qty = Math.max(1, parseInt(document.getElementById('qrp-qty').value, 10) || 1);
+            const note = document.getElementById('qrp-note').value.trim() || 'Per QR entnommen';
+            const btn = document.getElementById('qrp-take-btn');
+            btn.disabled = true; btn.classList.add('btn-busy');
+            try {
+                const { data: rem, error } = await db.rpc('take_part_from_stock', {
+                    p_part_id: p.id, p_quantity: qty, p_flipper_id: null, p_report_id: null,
+                    p_notes: note, p_created_by: currentUserAccount?.display_name || 'Techniker'
+                });
+                if (error) throw error;
+                showActionToast(`✓ ${qty}× entnommen (Rest: ${rem}).`, 'success');
+                await loadAllDatabaseData(); renderSharedHeader(); renderPartsView(); renderQrStock();
+            } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
+            finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
         async function submitQrReorder() {
             const p = getPart(qrPartId); if (!p) return;
             const qty = Math.max(1, parseInt(document.getElementById('qrp-qty').value, 10) || 1);
-            const note = document.getElementById('qrp-note').value.trim() || 'Per QR-Code nachbestellt';
+            const note = document.getElementById('qrp-note').value.trim() || 'Per QR nachbestellt';
             const btn = document.getElementById('qrp-btn');
             btn.disabled = true; btn.classList.add('btn-busy');
             try {
@@ -1249,7 +1605,7 @@
                 }]);
                 if (error) throw error;
                 closeQrPart();
-                showActionToast(`✓ ${qty}× ${p.partName} auf Einkaufsliste gesetzt!`, 'success');
+                showActionToast(`✓ ${qty}× auf Einkaufsliste.`, 'success');
                 await loadAllDatabaseData(); renderSharedHeader(); switchPartsTab('einkaufsliste');
             } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
             finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
@@ -1270,7 +1626,6 @@
 
             if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
             if (!hasPerm('request_parts') && !hasPerm('manage_parts') && !hasPerm('view_reports')) {
-                showActionToast('Keine Berechtigung für das Lager.', 'error');
                 window.location.href = '/';
                 return;
             }

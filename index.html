@@ -90,7 +90,7 @@
         let scrollAnimTargetY = null;
 
         function getPinLetter(name) {
-            const first = String(name || '').trim().charAt(0).toUpperCase();
+            const first = getPinSortName(name).charAt(0).toUpperCase();
             if (first === 'Ä') return 'A';
             if (first === 'Ö') return 'O';
             if (first === 'Ü') return 'U';
@@ -178,9 +178,9 @@
             const pinHits = pinballs
                 .filter((p) => p.name.toLowerCase().includes(q) || p.short.toLowerCase().includes(q))
                 .sort((a, b) => {
-                    const aStart = a.name.toLowerCase().startsWith(q) || a.short.toLowerCase() === q ? 0 : 1;
-                    const bStart = b.name.toLowerCase().startsWith(q) || b.short.toLowerCase() === q ? 0 : 1;
-                    return (aStart - bStart) || a.name.localeCompare(b.name, 'de');
+                    const aStart = a.name.toLowerCase().startsWith(q) || getPinSortName(a.name).toLowerCase().startsWith(q) || a.short.toLowerCase() === q ? 0 : 1;
+                    const bStart = b.name.toLowerCase().startsWith(q) || getPinSortName(b.name).toLowerCase().startsWith(q) || b.short.toLowerCase() === q ? 0 : 1;
+                    return (aStart - bStart) || getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de');
                 })
                 .slice(0, 5);
 
@@ -305,7 +305,7 @@
 
             const sorted = pinballs
                 .filter((p) => matchesPinballSearch(p, query))
-                .sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
+                .sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de')));
 
             renderedPins = sorted;
 

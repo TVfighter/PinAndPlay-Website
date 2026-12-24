@@ -483,13 +483,13 @@
                 .sort((a, b) => {
                     let cmp = 0;
                     if (sortCol === 'short') cmp = a.short.localeCompare(b.short, 'de');
-                    else if (sortCol === 'name') cmp = a.name.localeCompare(b.name, 'de');
+                    else if (sortCol === 'name') cmp = getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de');
                     else if (sortCol === 'location') {
                         const rA = a.room > 0 ? a.room : 99;
                         const rB = b.room > 0 ? b.room : 99;
                         const sA = (a.room > 0 && a.slot) ? a.slot : 9999;
                         const sB = (b.room > 0 && b.slot) ? b.slot : 9999;
-                        cmp = (rA - rB) || (sA - sB) || a.name.localeCompare(b.name, 'de');
+                        cmp = (rA - rB) || (sA - sB) || getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de');
                     }
                     else if (sortCol === 'status') cmp = (a.isAktiv === b.isAktiv) ? 0 : (a.isAktiv ? -1 : 1);
                     else if (sortCol === 'reports') cmp = getReportWeight(b.id) - getReportWeight(a.id);

@@ -105,6 +105,7 @@ let hasValidDailyToken = false;
 let isPinPlayClosed = false;
 let currentPageUpdateCallback = null;
 let liveSyncTimer = null;
+let lastAutoPublishCheck = 0;
 let isRestoringScroll = true;
 
 // --- HILFSFUNKTIONEN FÜR FORMATIERUNG, VERSION-1-QR & STANDORTE ---
@@ -192,6 +193,10 @@ function normalizeMakerName(raw) {
     if (!m) return '-';
     if (/^stern\b/i.test(m)) return 'Stern';
     return m;
+}
+
+function getPinSortName(name) {
+    return String(name || '').trim().replace(/^the\s+/i, '');
 }
 
 function getRoomLabel(room) {
@@ -1324,6 +1329,12 @@ function settledData(settledResult, fallback = []) {
 
 async function loadAllDatabaseData() {
     if (isLoggedIn) await loadCurrentUserAccount();
+
+    const nowTs = Date.now();
+    if (nowTs - lastAutoPublishCheck > 30000) {
+        lastAutoPublishCheck = nowTs;
+        try { await db.rpc('publish_due_tournaments'); } catch (e) {}
+    }
 
     const canRep = hasPerm('view_reports');
     const canFb = hasPerm('view_feedback');

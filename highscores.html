@@ -14,15 +14,15 @@
     <div id="view-highscores" class="container">
         <div class="detail-header">
             <div class="detail-header-left">
-                <a href="/" class="btn-back" onclick="if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateBackTo('/');}" title="Zurück zur Übersicht">←</a>
-                <h2 style="margin: 0;">Pin&amp;Play Highscores</h2>
+                <a href="/" class="btn-back" onclick="if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateBackTo('/');}" title="Zurück">←</a>
+                <h2 style="margin: 0;">Highscores</h2>
             </div>
             <div class="detail-header-actions">
                 <a href="/highscores/eintragen" class="btn-green" onclick="handleHeaderSubmitClick(event)">+ Highscore eintragen</a>
             </div>
         </div>
 
-        <h3 style="margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px;">Grand Champions aller Flipper</h3>
+        <h3 style="margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px;">Grand Champions</h3>
         <table class="hs-champions-table">
             <thead>
                 <tr>
@@ -35,11 +35,11 @@
             <tbody id="hs-all-tbody"></tbody>
         </table>
 
-        <h3 style="margin-top: 32px; border-bottom: 1px solid var(--border); padding-bottom: 8px;">Alle Scores an einem Gerät</h3>
+        <h3 style="margin-top: 28px; border-bottom: 1px solid var(--border); padding-bottom: 8px;">Scores an einem Gerät</h3>
         <div style="margin-bottom: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
             <label for="lb-select"><strong>Flipper:</strong></label>
-            <select id="lb-select" onchange="renderMachineLeaderboard()" style="padding: 9px 12px; border-radius: 5px; border: 1px solid var(--border-l); background: var(--input); color: var(--text); font-size: 15px; flex: 1; min-width: 220px; max-width: 360px;"></select>
-            <span id="lb-inactive-badge" class="badge-inactive-warn hidden">Derzeit außer Betrieb</span>
+            <select id="lb-select" onchange="renderMachineLeaderboard()" style="padding: 9px 12px; border-radius: 5px; border: 1px solid var(--border-l); background: var(--input); color: var(--text); font-size: 15px; flex: 1; min-width: 220px; max-width: 380px;"></select>
+            <span id="lb-inactive-badge" class="badge-inactive-warn hidden">Außer Betrieb</span>
         </div>
         <table class="hs-single-table">
             <thead>
@@ -63,16 +63,27 @@
             </div>
         </div>
         <div class="report-form">
-            <label for="hs-pin-select"><strong>Flipper</strong></label>
-            <select id="hs-pin-select" onchange="onPinChange()"></select>
+            <!-- DURCHSUCHBARER FLIPPER-PICKER MIT MINI-VORSCHAUBILDERN -->
+            <label for="hs-pin-search"><strong>Flipper *</strong></label>
+            <div class="pin-picker-wrap" id="hs-pin-picker-wrap">
+                <div id="hs-pin-selected-card" class="pin-picker-selected hidden"></div>
+                <div id="hs-pin-search-box" class="search-input-wrap">
+                    <input type="text" id="hs-pin-search" placeholder="Flipper suchen oder auswählen..."
+                        onfocus="openPinPickerList()"
+                        oninput="renderPinPickerList()"
+                        autocomplete="off"
+                        style="margin:0; padding-right:34px;">
+                    <button type="button" id="hs-pin-search-clear" class="search-clear-btn hidden" onclick="clearPinSearch()" title="Leeren">×</button>
+                </div>
+                <div id="hs-pin-picker-list" class="pin-picker-list hidden"></div>
+            </div>
 
-            <!-- FOTO-BOX: DIREKTE LIVE-KAMERA + FOTO HOCHLADEN -->
+            <!-- FOTO-BOX: LIVE-KAMERA + FOTO HOCHLADEN -->
             <div id="hs-photo-box" class="photo-upload-box" style="margin-top: 4px; margin-bottom: 14px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
                     <strong id="hs-photo-title" style="font-size: 15px; color: var(--gold-l);">📸 Display-Foto</strong>
                     <span id="hs-photo-req-badge" class="badge-required">Pflichtfeld</span>
                 </div>
-                
 
                 <!-- LIVE-KAMERA ANSICHT -->
                 <div id="hs-cam-panel" class="hidden" style="text-align:center; margin-bottom:10px;">
@@ -85,14 +96,13 @@
                     </div>
                 </div>
 
-                <!-- VORSCHAU DES AUFGENOMMENEN / HOCHGELADENEN FOTOS -->
+                <!-- VORSCHAU -->
                 <div id="hs-photo-preview-wrap" class="hidden" style="text-align:center; margin-bottom:10px;">
                     <div class="hs-camera-viewport" style="max-width:340px;">
-                        <img id="hs-photo-preview-img" alt="Vorschau Display-Foto">
+                        <img id="hs-photo-preview-img" alt="Display-Foto">
                     </div>
                 </div>
 
-                <!-- AKTIONEN: KAMERA ÖFFNEN & FOTO HOCHLADEN -->
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
                     <button type="button" id="hs-open-cam-btn" class="btn-yellow" onclick="startHsCamera()">📷 Kamera öffnen</button>
                     <label class="btn-switch" style="cursor:pointer; display:inline-flex; align-items:center; margin:0;">
@@ -105,27 +115,25 @@
                 <div id="hs-photo-hint" style="font-size: 13px; font-weight: bold; color: #ff7b72;"></div>
             </div>
 
-            <!-- OCR-ERGEBNISBOX (BIS ZU 6 ERKANNTE SCORES ALS CHIPS) -->
+            <!-- OCR-ERGEBNISBOX -->
             <div id="hs-ocr-box" class="ocr-scan-box hidden">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                    <strong id="hs-ocr-status" style="font-size:13px; color:var(--gold-l);">🔍 Scanne Display nach Punkteständen...</strong>
+                    <strong id="hs-ocr-status" style="font-size:13px; color:var(--gold-l);">🔍 Scanne Display...</strong>
                     <button type="button" id="hs-ocr-rescan" class="btn-switch hidden" style="padding:4px 9px; font-size:12px;" onclick="rescanSelectedPhoto()">↻ Neu scannen</button>
                 </div>
                 <div id="hs-ocr-chips" class="ocr-chips-wrap"></div>
             </div>
 
-            <label for="hs-initials"><strong>Initialen</strong></label>
+            <label for="hs-initials"><strong>Initialen *</strong></label>
             <input type="text" id="hs-initials" maxlength="3" oninput="onInitialsInput()" autocomplete="off">
-            <div id="hs-rules-hint" class="hs-rules-hint"></div>
-            <div id="hs-prev-info" class="prev-score-banner">Gib oben dein Kürzel ein, um deinen bisherigen Rekord zu sehen.</div>
+            <div id="hs-rules-hint" class="hs-rules-hint hidden"></div>
+            <div id="hs-prev-info" class="prev-score-banner hidden"></div>
 
-            <label for="hs-score"><strong>Highscore</strong></label>
+            <label for="hs-score"><strong>Highscore *</strong></label>
             <input type="text" id="hs-score" inputmode="numeric" autocomplete="off" oninput="onScoreInput(this)">
             <div id="hs-rank-preview" class="rank-preview-banner hidden"></div>
 
-            
-
-            <button id="submit-hs-btn" class="btn-green" style="width: 100%; padding: 14px;" onclick="submitHighscore()">Highscore mit Beweisfoto absenden</button>
+            <button id="submit-hs-btn" class="btn-green" style="width: 100%; padding: 14px;" onclick="submitHighscore()">Absenden</button>
             <p id="hs-status" style="display: none; margin-top: 10px; font-weight: bold; text-align: center;"></p>
         </div>
     </div>
@@ -137,6 +145,7 @@
         let tesseractLoadPromise = null;
         let activeOcrRunId = 0;
 
+        let selectedSubmitPinId = null;
         let activePhotoFile = null;
         let activePreviewBlobUrl = null;
         let hsCamStream = null;
@@ -150,13 +159,19 @@
         function handleHeaderSubmitClick(event) {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
             event.preventDefault();
-            openSubmitFromHeader();
+            // Generischer Knopf -> bewusst KEIN Flipper vorausgewählt
+            openSubmitView(null, true);
         }
 
         function handleRowSubmitClick(event, pinId) {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
             event.preventDefault();
-            openSubmitView(pinId);
+            openSubmitView(pinId, true);
+        }
+
+        function getSelectableSubmitPinballs() {
+            const list = hasPerm('verify_highscores') ? pinballs : pinballs.filter((p) => p.isAktiv);
+            return [...list].sort((a, b) => getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de'));
         }
 
         function renderOverview(keepPinId = null) {
@@ -165,7 +180,9 @@
             const prev = keepPinId || Number(sel.value) || null;
             const canVerify = hasPerm('verify_highscores');
 
-            const ordered = [...pinballs].sort((a, b) => (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : a.name.localeCompare(b.name, 'de')));
+            const ordered = [...pinballs].sort((a, b) =>
+                (a.isAktiv !== b.isAktiv ? (a.isAktiv ? -1 : 1) : getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de'))
+            );
             sel.innerHTML = '';
 
             tbody.innerHTML = ordered.map((p) => {
@@ -177,14 +194,13 @@
                 opt.textContent = p.name + (p.isAktiv ? '' : ' (Außer Betrieb)') + (showUnv ? ` — ${unvCount} ungeprüft` : '');
                 sel.appendChild(opt);
 
-                // Zeigt sofort den höchsten Score (auch wenn Verifizierung noch aussteht)
                 const top = getVisiblePinballHighscores(p.id)[0];
-                const pendMark = (top && !top.verifiziert) ? ' <span title="Wartet noch auf Prüfung" style="font-size:12px; color:var(--muted);">⏳</span>' : '';
+                const pendMark = (top && !top.verifiziert) ? ' <span title="Wartet auf Prüfung" style="font-size:12px; color:var(--muted);">⏳</span>' : '';
                 const holder = top ? `<strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(top.initials))}</strong>${pendMark}` : '<span style="color:var(--muted);">-</span>';
-                const score = top ? `<strong>${formatScore(top.score)}</strong>` : '<span style="color:var(--muted);">Noch kein Rekord</span>';
+                const score = top ? `<strong>${formatScore(top.score)}</strong>` : '<span style="color:var(--muted);">-</span>';
                 const addBtn = (canVerify || p.isAktiv)
                     ? `<a href="/highscores/eintragen/${p.id}" class="btn-add-score" onclick="handleRowSubmitClick(event, ${p.id})" title="Highscore eintragen">+</a>`
-                    : `<span class="badge-inactive-icon" title="Derzeit außer Betrieb">!</span>`;
+                    : `<span class="badge-inactive-icon" title="Außer Betrieb">!</span>`;
                 const unvBadge = showUnv
                     ? `<a href="${getFlipperUrl(p.id, true)}" class="badge-unverified-hs" style="text-decoration:none;" onclick="prepFlipperNav(true)">${unvCount} prüfen</a>` : '';
 
@@ -193,7 +209,7 @@
                         <td><a href="${getFlipperUrl(p.id, false)}" class="clickable-name" onclick="prepFlipperNav(false)">${escHtml(p.name)}</a>${unvBadge}</td>
                         <td>${holder}</td>
                         <td>${score}</td>
-                        <td style="white-space:nowrap;"><button class="btn-yellow" onclick="selectMachine(${p.id})">Alle Scores</button>${addBtn}</td>
+                        <td style="white-space:nowrap;"><button class="btn-yellow" onclick="selectMachine(${p.id})">Scores</button>${addBtn}</td>
                     </tr>`;
             }).join('');
 
@@ -214,19 +230,16 @@
             const pin = pinballs.find((p) => p.id === pinId);
             document.getElementById('lb-inactive-badge').classList.toggle('hidden', !pin || pin.isAktiv || hasPerm('verify_highscores'));
 
-            // Direkt alle Scores (inkl. neu eingereichter, vorläufig bis Prüfung) anzeigen
             const scores = getVisiblePinballHighscores(pinId);
             const tbody = document.getElementById('hs-single-tbody');
             if (scores.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted);"><i>Noch keine Highscores an diesem Flipper.</i></td></tr>';
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:var(--muted);"><i>Noch keine Highscores.</i></td></tr>';
                 return;
             }
 
             tbody.innerHTML = scores.map((s, i) => {
                 const rank = i < 3 ? `<span class="rank-badge rank-${i + 1}">${i + 1}.</span>` : `<strong>${i + 1}.</strong>`;
-                const pendTag = !s.verifiziert
-                    ? ' <span title="Wird noch geprüft" style="font-size:11px; color:var(--muted); margin-left:4px;">⏳</span>'
-                    : '';
+                const pendTag = !s.verifiziert ? ' <span title="Wartet auf Prüfung" style="font-size:11px; color:var(--muted); margin-left:4px;">⏳</span>' : '';
                 return `
                     <tr>
                         <td>${rank}</td>
@@ -237,12 +250,109 @@
             }).join('');
         }
 
+        // --- DURCHSUCHBARER FLIPPER-PICKER MIT MINI-VORSCHAUBILDERN ---
+
+        function openPinPickerList() {
+            renderPinPickerList();
+            document.getElementById('hs-pin-picker-list').classList.remove('hidden');
+        }
+
+        function closePinPickerList() {
+            document.getElementById('hs-pin-picker-list')?.classList.add('hidden');
+        }
+
+        function clearPinSearch() {
+            const inp = document.getElementById('hs-pin-search');
+            inp.value = '';
+            document.getElementById('hs-pin-search-clear').classList.add('hidden');
+            renderPinPickerList();
+            inp.focus();
+        }
+
+        function renderPinPickerSelected() {
+            const card = document.getElementById('hs-pin-selected-card');
+            const searchBox = document.getElementById('hs-pin-search-box');
+            const pin = selectedSubmitPinId ? pinballs.find((p) => p.id === selectedSubmitPinId) : null;
+
+            if (!pin) {
+                card.classList.add('hidden');
+                card.innerHTML = '';
+                searchBox.classList.remove('hidden');
+                return;
+            }
+
+            const thumb = pin.imgUrl
+                ? `<img src="${escHtml(pin.imgUrl)}" alt="${escHtml(pin.name)}">`
+                : escHtml(pin.short);
+
+            card.innerHTML = `
+                <div class="pin-picker-thumb">${thumb}</div>
+                <div style="flex:1; min-width:0;">
+                    <strong class="pin-name-truncate" style="display:block; color:var(--gold-l); font-size:15px;">${escHtml(pin.name)}</strong>
+                    <span style="font-size:12px; color:var(--muted);">${escHtml(pin.maker)} • ${escHtml(pin.year)}</span>
+                </div>
+                <button type="button" class="btn-switch" style="padding:5px 10px; font-size:12px; flex-shrink:0;" onclick="switchSubmitPin()">Wechseln</button>`;
+            card.classList.remove('hidden');
+            searchBox.classList.add('hidden');
+            closePinPickerList();
+        }
+
+        function switchSubmitPin() {
+            selectedSubmitPinId = null;
+            document.getElementById('hs-pin-search').value = '';
+            document.getElementById('hs-pin-search-clear').classList.add('hidden');
+            renderPinPickerSelected();
+            onPinChange();
+            openPinPickerList();
+            setTimeout(() => document.getElementById('hs-pin-search')?.focus(), 20);
+        }
+
+        function selectSubmitPin(pinId) {
+            selectedSubmitPinId = Number(pinId);
+            document.getElementById('hs-pin-search').value = '';
+            document.getElementById('hs-pin-search-clear').classList.add('hidden');
+            renderPinPickerSelected();
+            onPinChange();
+        }
+
+        function renderPinPickerList() {
+            const q = (document.getElementById('hs-pin-search').value || '').trim();
+            document.getElementById('hs-pin-search-clear').classList.toggle('hidden', !q);
+            const list = getSelectableSubmitPinballs().filter((p) => matchesPinballSearch(p, q));
+            const box = document.getElementById('hs-pin-picker-list');
+
+            if (!list.length) {
+                box.innerHTML = '<div style="padding:12px; color:var(--muted); font-size:13px;">Kein passender Flipper gefunden.</div>';
+                return;
+            }
+
+            box.innerHTML = list.map((p) => {
+                const thumb = p.imgUrl
+                    ? `<img src="${escHtml(p.imgUrl)}" alt="${escHtml(p.name)}" loading="lazy">`
+                    : escHtml(p.short);
+                const isSel = selectedSubmitPinId === p.id;
+                return `
+                    <button type="button" class="pin-picker-item ${isSel ? 'is-selected' : ''}" onclick="selectSubmitPin(${p.id})">
+                        <div class="pin-picker-thumb">${thumb}</div>
+                        <div style="flex:1; min-width:0;">
+                            <strong class="pin-name-truncate" style="display:block;">${escHtml(p.name)}</strong>
+                            <span style="font-size:12px; color:var(--muted);">${escHtml(p.short)} • ${escHtml(p.maker)} (${escHtml(p.year)})${p.isAktiv ? '' : ' • Wartung'}</span>
+                        </div>
+                    </button>`;
+            }).join('');
+        }
+
+        document.addEventListener('click', (e) => {
+            const wrap = document.getElementById('hs-pin-picker-wrap');
+            if (wrap && !wrap.contains(e.target)) closePinPickerList();
+        });
+
         // --- LIVE-KAMERA & FOTO-VERWALTUNG ---
 
         async function startHsCamera() {
             stopHsCamera();
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                showActionToast('Live-Kamera nicht verfügbar — bitte „Foto hochladen“ nutzen.', 'info', 4000);
+                showActionToast('Kamera nicht verfügbar — bitte „Foto hochladen“ nutzen.', 'info');
                 return;
             }
 
@@ -250,11 +360,7 @@
             const video = document.getElementById('hs-cam-video');
             try {
                 hsCamStream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: { ideal: 'environment' },
-                        width: { ideal: 1920 },
-                        height: { ideal: 1080 }
-                    },
+                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
                     audio: false
                 });
                 const track = hsCamStream.getVideoTracks()[0];
@@ -266,7 +372,7 @@
                 document.getElementById('hs-photo-preview-wrap').classList.add('hidden');
                 panel.classList.remove('hidden');
             } catch (err) {
-                showActionToast('Kamera konnte nicht gestartet werden — nutze bitte „Foto hochladen“.', 'error', 4200);
+                showActionToast('Kamera konnte nicht gestartet werden.', 'error');
             }
         }
 
@@ -335,7 +441,7 @@
             setSelectedPhotoFile(null);
         }
 
-        // --- LOKALER SCORE-OCR-SCANNER (TESSERACT.JS + DMD-WEICHZEICHNER, BIS ZU 6 SCORES) ---
+        // --- LOKALER SCORE-OCR-SCANNER (3 PASSES, BIS ZU 6 SCORES) ---
 
         function ensureTesseractLoaded() {
             if (window.Tesseract) return Promise.resolve(window.Tesseract);
@@ -344,7 +450,7 @@
                     const script = document.createElement('script');
                     script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
                     script.onload = () => window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract nicht geladen'));
-                    script.onerror = () => { tesseractLoadPromise = null; reject(new Error('OCR-Bibliothek konnte nicht geladen werden')); };
+                    script.onerror = () => { tesseractLoadPromise = null; reject(new Error('OCR nicht verfügbar')); };
                     document.head.appendChild(script);
                 });
             }
@@ -358,8 +464,7 @@
             const h = Math.max(1, Math.round(img.height * scale));
 
             const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
+            canvas.width = w; canvas.height = h;
             const ctx = canvas.getContext('2d', { willReadFrequently: true });
             ctx.drawImage(img, 0, 0, w, h);
 
@@ -375,7 +480,6 @@
                 if (v > maxL) maxL = v;
             }
 
-            // DMD-Modus: 3x3-Box-Blur schließt dunkle Lücken zwischen einzelnen LED-Punkten
             if (mode === 'dmd') {
                 const blurred = new Uint8Array(w * h);
                 for (let y = 1; y < h - 1; y++) {
@@ -395,11 +499,7 @@
             const invert = mode !== 'normal';
             for (let i = 0, p = 0; i < d.length; i += 4, p++) {
                 let norm = ((lum[p] - minL) * 255) / span;
-                if (mode === 'dmd') {
-                    norm = norm > 135 ? 255 : 0;
-                } else {
-                    norm = Math.max(0, Math.min(255, (norm - 128) * 1.45 + 128));
-                }
+                norm = mode === 'dmd' ? (norm > 135 ? 255 : 0) : Math.max(0, Math.min(255, (norm - 128) * 1.45 + 128));
                 const out = invert ? (255 - norm) : norm;
                 d[i] = d[i + 1] = d[i + 2] = out;
                 d[i + 3] = 255;
@@ -420,15 +520,12 @@
             });
 
             let arr = Array.from(found).sort((a, b) => b - a);
-            if (arr.some((v) => v >= 10000)) {
-                arr = arr.filter((v) => !(v >= 1950 && v <= 2035));
-            }
+            if (arr.some((v) => v >= 10000)) arr = arr.filter((v) => !(v >= 1950 && v <= 2035));
             return arr.slice(0, 6);
         }
 
         function applyScannedScore(val, chipEl = null) {
-            const inp = document.getElementById('hs-score');
-            inp.value = formatScore(val);
+            document.getElementById('hs-score').value = formatScore(val);
             updateRankPreview();
             document.querySelectorAll('#hs-ocr-chips .ocr-chip').forEach((c) => c.classList.remove('selected'));
             if (chipEl) chipEl.classList.add('selected');
@@ -445,7 +542,7 @@
             rescanBtn.classList.add('hidden');
             chipsEl.innerHTML = '';
             statusEl.style.color = 'var(--gold-l)';
-            statusEl.innerText = '🔍 Scanne Display nach Punkteständen (lokal im Browser)...';
+            statusEl.innerText = '🔍 Scanne Display...';
 
             let objUrl = null;
             try {
@@ -456,50 +553,31 @@
                 const img = await new Promise((resolve, reject) => {
                     const el = new Image();
                     el.onload = () => resolve(el);
-                    el.onerror = () => reject(new Error('Bild konnte nicht gelesen werden'));
+                    el.onerror = () => reject(new Error('Bild nicht lesbar'));
                     el.src = objUrl;
                 });
 
-                const opts = {
-                    tessedit_char_whitelist: '0123456789., ',
-                    tessedit_pageseg_mode: '11'
-                };
-
+                const opts = { tessedit_char_whitelist: '0123456789., ', tessedit_pageseg_mode: '11' };
                 const texts = [];
-                const pass1 = await Tesseract.recognize(prepareDisplayCanvas(img, 'invert'), 'eng', { ...opts });
-                if (runId !== activeOcrRunId) return;
-                if (pass1?.data?.text) texts.push(pass1.data.text);
-                let candidates = extractScoreCandidates(texts);
 
-                if (candidates.length === 0) {
-                    statusEl.innerText = '🔍 Prüfe DMD-Weichzeichner-Durchgang...';
-                    const pass2 = await Tesseract.recognize(prepareDisplayCanvas(img, 'dmd'), 'eng', { ...opts });
+                for (const mode of ['invert', 'dmd', 'normal']) {
+                    const pass = await Tesseract.recognize(prepareDisplayCanvas(img, mode), 'eng', { ...opts });
                     if (runId !== activeOcrRunId) return;
-                    if (pass2?.data?.text) texts.push(pass2.data.text);
-                    candidates = extractScoreCandidates(texts);
+                    if (pass?.data?.text) texts.push(pass.data.text);
+                    if (extractScoreCandidates(texts).length > 0) break;
                 }
 
-                if (candidates.length === 0) {
-                    statusEl.innerText = '🔍 Prüfe hellen LCD-Durchgang...';
-                    const pass3 = await Tesseract.recognize(prepareDisplayCanvas(img, 'normal'), 'eng', { ...opts });
-                    if (runId !== activeOcrRunId) return;
-                    if (pass3?.data?.text) texts.push(pass3.data.text);
-                    candidates = extractScoreCandidates(texts);
-                }
-
+                const candidates = extractScoreCandidates(texts);
                 rescanBtn.classList.remove('hidden');
 
-                if (candidates.length === 0) {
+                if (!candidates.length) {
                     statusEl.style.color = 'var(--muted)';
-                    statusEl.innerText = 'Kein eindeutiger Score erkannt — bitte einfach manuell unten eintragen.';
+                    statusEl.innerText = 'Kein Score erkannt — bitte manuell eintragen.';
                     return;
                 }
 
                 statusEl.style.color = '#7ee787';
-                statusEl.innerText = candidates.length === 1
-                    ? '✓ 1 Score erkannt (antippen zum Übernehmen):'
-                    : `✓ ${candidates.length} Scores erkannt — tippe auf deinen Score:`;
-
+                statusEl.innerText = candidates.length === 1 ? '✓ 1 Score erkannt:' : `✓ ${candidates.length} Scores erkannt:`;
                 chipsEl.innerHTML = candidates.map((val, idx) =>
                     `<button type="button" class="ocr-chip" id="ocr-chip-${idx}" onclick="applyScannedScore(${val}, this)">${formatScore(val)}</button>`
                 ).join('');
@@ -511,7 +589,7 @@
                 if (runId !== activeOcrRunId) return;
                 rescanBtn.classList.remove('hidden');
                 statusEl.style.color = 'var(--muted)';
-                statusEl.innerText = 'Auto-Scan nicht verfügbar — bitte Score manuell eintragen.';
+                statusEl.innerText = 'Auto-Scan nicht verfügbar.';
             } finally {
                 if (objUrl) URL.revokeObjectURL(objUrl);
             }
@@ -523,26 +601,17 @@
 
         // --- SUBMIT-ANSICHT ---
 
-        function openSubmitFromHeader() {
-            const id = Number(document.getElementById('lb-select').value);
-            const pin = pinballs.find((p) => p.id === id);
-            openSubmitView((!hasPerm('verify_highscores') && pin && !pin.isAktiv) ? null : id);
-        }
-
         function openSubmitView(presetPinId = null, updateHistory = true) {
             const targetUrl = presetPinId ? `/highscores/eintragen/${presetPinId}` : '/highscores/eintragen';
             if (!ensureWritePermission({ type: 'navigate', returnUrl: targetUrl, backUrl: '/highscores', label: 'Highscore eintragen' })) return;
 
-            const canInactive = hasPerm('verify_highscores');
-            const list = canInactive ? pinballs : pinballs.filter((p) => p.isAktiv);
+            const list = getSelectableSubmitPinballs();
             if (list.length === 0) { showActionToast('Keine aktiven Flipper verfügbar.', 'error'); return; }
 
-            const sel = document.getElementById('hs-pin-select');
-            sel.innerHTML = list.map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('');
-            const targetId = (presetPinId && list.some((p) => p.id === Number(presetPinId))) ? Number(presetPinId) : list[0].id;
-            sel.value = targetId;
-
-            try { sessionStorage.setItem('pinplay_hs_last_pin', String(targetId)); } catch (e) {}
+            // Nur wenn explizit ein Flipper übergeben wurde, diesen vorauswählen — sonst leer (null)
+            selectedSubmitPinId = (presetPinId && list.some((p) => p.id === Number(presetPinId)))
+                ? Number(presetPinId)
+                : null;
 
             if (updateHistory) {
                 saveCurrentScrollPos();
@@ -551,11 +620,14 @@
             window.history.replaceState({}, '', '/highscores/eintragen');
 
             stopHsCamera();
+            document.getElementById('hs-pin-search').value = '';
             document.getElementById('hs-score').value = '';
+            document.getElementById('hs-initials').value = '';
             document.getElementById('hs-file').value = '';
             clearSelectedPhoto();
             document.getElementById('hs-rank-preview').classList.add('hidden');
             configureAutoVerifyUI();
+            renderPinPickerSelected();
             onPinChange();
 
             document.getElementById('view-highscores').classList.add('hidden');
@@ -573,36 +645,30 @@
             document.getElementById('view-submit').classList.add('hidden');
             document.getElementById('view-highscores').classList.remove('hidden');
             window.history.replaceState({}, '', '/highscores');
-            renderOverview(Number(document.getElementById('hs-pin-select').value));
+            renderOverview(selectedSubmitPinId);
         }
 
         function configureAutoVerifyUI() {
             const auto = hasPerm('auto_verify_highscores');
             const reqBadge = document.getElementById('hs-photo-req-badge');
             const titleEl = document.getElementById('hs-photo-title');
-            const descEl = document.getElementById('hs-photo-desc');
 
             document.getElementById('hs-photo-box').classList.remove('hidden');
             if (auto) {
-                titleEl.innerText = '📸 Display-Foto zum Score-Scan (Optional)';
+                titleEl.innerText = '📸 Display-Foto (Optional, Score-Scan)';
                 reqBadge.innerText = 'Optional';
                 reqBadge.style.background = 'rgba(56,139,253,0.18)';
                 reqBadge.style.color = '#79c0ff';
                 reqBadge.style.borderColor = 'var(--blue)';
-                if (descEl) descEl.innerText = 'Optional: Fotografiere das Display oder lade ein Foto hoch, um deinen Score automatisch auszulesen. Das Foto wird nicht hochgeladen.';
             } else {
-                titleEl.innerText = '📸 Beweisfoto vom Flipper-Display';
+                titleEl.innerText = '📸 Beweisfoto vom Display';
                 reqBadge.innerText = 'Pflichtfeld';
                 reqBadge.style.background = '';
                 reqBadge.style.color = '';
                 reqBadge.style.borderColor = '';
-                if (descEl) descEl.innerText = 'Fotografiere das Display direkt mit der Kamera oder lade ein Foto hoch. Dein Score erscheint sofort in der Tabelle und wird anschließend anhand des Fotos geprüft.';
             }
 
-            document.getElementById('submit-hs-btn').innerText = auto ? 'Highscore direkt eintragen' : 'Highscore mit Beweisfoto absenden';
-            const noteEl = document.getElementById('hs-submit-note'); if (noteEl) noteEl.innerText = auto
-                ? 'Dein Account verifiziert Highscores automatisch.'
-                : 'Hinweis: Dein Score steht sofort in der Rangliste und wird im Anschluss anhand des Fotos geprüft (bei Unstimmigkeiten wird er wieder entfernt).';
+            document.getElementById('submit-hs-btn').innerText = 'Highscore eintragen';
             updatePhotoHintOnly();
         }
 
@@ -614,20 +680,19 @@
             if (activePhotoFile) {
                 box.classList.add('photo-selected-ok');
                 hint.style.color = '#7ee787';
-                hint.innerText = `✓ Foto bereit: ${activePhotoFile.name}`;
+                hint.innerText = `✓ ${activePhotoFile.name}`;
             } else if (auto) {
                 box.classList.remove('photo-selected-ok');
-                hint.style.color = 'var(--muted)';
-                hint.innerText = 'Kein Foto ausgewählt (für deinen Account optional)';
+                hint.innerText = '';
             } else {
                 box.classList.remove('photo-selected-ok');
                 hint.style.color = '#ff7b72';
-                hint.innerText = '⚠️ Noch kein Beweisfoto aufgenommen oder ausgewählt (Pflicht)';
+                hint.innerText = '⚠️ Beweisfoto erforderlich';
             }
         }
 
         function sanitizeInitials(raw, pin) {
-            if (!pin) return String(raw || '').toUpperCase();
+            if (!pin) return String(raw || '').toUpperCase().replace(/[^A-ZÄÖÜ0-9]/g, '').substring(0, 10);
             const maxLen = pin.hsMaxLength === 0 ? 3 : pin.hsMaxLength;
             let out = '';
             for (const ch of String(raw || '').toUpperCase()) {
@@ -639,8 +704,7 @@
         }
 
         function onPinChange() {
-            const pinId = Number(document.getElementById('hs-pin-select').value);
-            const pin = pinballs.find((p) => p.id === pinId);
+            const pin = selectedSubmitPinId ? pinballs.find((p) => p.id === selectedSubmitPinId) : null;
             const inp = document.getElementById('hs-initials');
             const hint = document.getElementById('hs-rules-hint');
 
@@ -653,24 +717,23 @@
                     if (myTag) inp.value = sanitizeInitials(myTag, pin);
                 }
 
-                const parts = ['Großbuchstaben (A–Z)'];
-                if (pin.hsAllowNumbers) parts.push('Zahlen (0–9)');
+                const parts = ['A–Z'];
+                if (pin.hsAllowNumbers) parts.push('0–9');
                 if (pin.hsAllowSpecial) parts.push('Sonderzeichen');
-                hint.innerHTML = pin.hsMaxLength === 0
-                    ? `<strong>Historisches Gerät („${escHtml(pin.name)}“):</strong> Gib dein <strong>3-Zeichen-Kürzel</strong> (A–Z) ein.`
-                    : `<strong>Eingaberegeln („${escHtml(pin.name)}“):</strong> Max. <strong>${maxLen} Zeichen</strong> — ${parts.join(', ')}.`;
+                hint.innerHTML = `Max. <strong>${maxLen} Zeichen</strong> (${parts.join(', ')})`;
+                hint.classList.remove('hidden');
+            } else {
+                inp.maxLength = 10;
+                hint.classList.add('hidden');
             }
             onInitialsInput();
         }
 
         function onInitialsInput() {
-            const pinId = Number(document.getElementById('hs-pin-select').value);
-            const pin = pinballs.find((p) => p.id === pinId);
+            const pin = selectedSubmitPinId ? pinballs.find((p) => p.id === selectedSubmitPinId) : null;
             const inp = document.getElementById('hs-initials');
-            if (pin) {
-                const cleaned = sanitizeInitials(inp.value, pin);
-                if (inp.value !== cleaned) inp.value = cleaned;
-            }
+            const cleaned = sanitizeInitials(inp.value, pin);
+            if (inp.value !== cleaned) inp.value = cleaned;
             updatePreviousInfo();
             updateRankPreview();
         }
@@ -706,45 +769,39 @@
         }
 
         function updatePreviousInfo() {
-            const pinId = Number(document.getElementById('hs-pin-select').value);
-            const initials = document.getElementById('hs-initials').value.trim().toUpperCase();
             const box = document.getElementById('hs-prev-info');
-
-            if (!initials) {
-                box.innerHTML = 'Gib oben dein Kürzel ein, um deinen bisherigen Rekord zu sehen.';
+            const initials = document.getElementById('hs-initials').value.trim().toUpperCase();
+            if (!selectedSubmitPinId || !initials) {
+                box.classList.add('hidden');
                 return;
             }
+            box.classList.remove('hidden');
 
-            const foreignOwner = isInitialsReservedByOther(initials, pinId);
+            const foreignOwner = isInitialsReservedByOther(initials, selectedSubmitPinId);
             if (foreignOwner) {
-                box.innerHTML = `<span style="color:#ff7b72; font-weight:bold;">🔒 Das Kürzel „${escHtml(initials)}“ ist für einen Account reserviert. Nur der Account-Inhaber darf damit eintragen.</span>`;
+                box.innerHTML = `<span style="color:#ff7b72; font-weight:bold;">🔒 „${escHtml(initials)}“ ist für einen Account reserviert.</span>`;
                 return;
             }
 
-            const ownAll = highscoresDB.filter((h) => h.pinballId === pinId && isSamePlayerIdentity(h.initials, initials, pinId));
+            const ownAll = highscoresDB.filter((h) => h.pinballId === selectedSubmitPinId && isSamePlayerIdentity(h.initials, initials, selectedSubmitPinId));
             const label = escHtml(getFormattedPlayerDisplay(initials));
 
-            if (ownAll.length > 0) {
-                const best = Math.max(...ownAll.map((x) => x.score));
-                box.innerHTML = `Bisheriger Rekord für <strong style="color:var(--gold-l);">${label}</strong>: <strong>${formatScore(best)} Punkte</strong>`;
-            } else {
-                box.innerHTML = `Noch kein Rekord für <strong style="color:var(--gold-l);">${label}</strong> an diesem Flipper.`;
-            }
+            box.innerHTML = ownAll.length > 0
+                ? `Bisheriger Rekord (<strong style="color:var(--gold-l);">${label}</strong>): <strong>${formatScore(Math.max(...ownAll.map((x) => x.score)))}</strong>`
+                : `Erster Eintrag für <strong style="color:var(--gold-l);">${label}</strong> an diesem Flipper.`;
         }
 
         function updateRankPreview() {
             const box = document.getElementById('hs-rank-preview');
             const scoreVal = getParsedScoreValue();
-            if (!scoreVal || scoreVal <= 0) {
+            if (!selectedSubmitPinId || !scoreVal || scoreVal <= 0) {
                 box.classList.add('hidden');
                 return;
             }
 
-            const pinId = Number(document.getElementById('hs-pin-select').value);
             const initials = document.getElementById('hs-initials').value.trim().toUpperCase();
-
             const ownAll = initials
-                ? highscoresDB.filter((h) => h.pinballId === pinId && isSamePlayerIdentity(h.initials, initials, pinId))
+                ? highscoresDB.filter((h) => h.pinballId === selectedSubmitPinId && isSamePlayerIdentity(h.initials, initials, selectedSubmitPinId))
                 : [];
             if (ownAll.length > 0) {
                 const best = Math.max(...ownAll.map((x) => x.score));
@@ -753,13 +810,13 @@
                     box.style.background = 'rgba(207, 52, 50, 0.14)';
                     box.style.borderColor = 'var(--red)';
                     box.style.color = '#ff7b72';
-                    box.innerHTML = `⚠️ Dein neuer Score (<strong>${formatScore(scoreVal)}</strong>) ist nicht höher als dein bisheriger Rekord (<strong>${formatScore(best)}</strong>).`;
+                    box.innerHTML = `⚠️ Nicht höher als dein Rekord (<strong>${formatScore(best)}</strong>).`;
                     return;
                 }
             }
 
-            const visibleOthers = getVisiblePinballHighscores(pinId).filter(
-                (h) => !(initials && isSamePlayerIdentity(h.initials, initials, pinId))
+            const visibleOthers = getVisiblePinballHighscores(selectedSubmitPinId).filter(
+                (h) => !(initials && isSamePlayerIdentity(h.initials, initials, selectedSubmitPinId))
             );
             const rank = visibleOthers.filter((h) => h.score > scoreVal).length + 1;
             const total = visibleOthers.length + 1;
@@ -770,20 +827,23 @@
             box.style.color = '#a2f2a9';
 
             box.innerHTML = rank === 1
-                ? `👑 Mit <strong>${formatScore(scoreVal)} Punkten</strong> bist du auf <strong>Platz 1 von ${total}</strong> — neuer Grand Champion!`
-                : `🏅 Mit <strong>${formatScore(scoreVal)} Punkten</strong> bist du auf <strong>Platz ${rank} von ${total}</strong> in der Rangliste.`;
+                ? `👑 Platz <strong>1 von ${total}</strong> — neuer Grand Champion!`
+                : `🏅 Platz <strong>${rank} von ${total}</strong>`;
         }
 
         async function submitHighscore() {
             if (isSubmitting) return;
-            const pinId = Number(document.getElementById('hs-pin-select').value);
-            if (!ensureWritePermission({ type: 'navigate', returnUrl: `/highscores/eintragen/${pinId}`, backUrl: '/highscores', label: 'Highscore eintragen' })) return;
+            const pin = selectedSubmitPinId ? pinballs.find((p) => p.id === selectedSubmitPinId) : null;
+            if (!pin) {
+                showActionToast('Bitte zuerst einen Flipper auswählen!', 'error');
+                openPinPickerList();
+                document.getElementById('hs-pin-search')?.focus();
+                return;
+            }
 
-            const pin = pinballs.find((p) => p.id === pinId);
-            if (!pin) return;
-
+            if (!ensureWritePermission({ type: 'navigate', returnUrl: `/highscores/eintragen/${pin.id}`, backUrl: '/highscores', label: 'Highscore eintragen' })) return;
             if (!hasPerm('verify_highscores') && !pin.isAktiv) {
-                showActionToast('Für inaktive Flipper können keine Highscores eingetragen werden.', 'error');
+                showActionToast('Inaktiver Flipper.', 'error');
                 return;
             }
 
@@ -794,47 +854,42 @@
             const st = document.getElementById('hs-status');
 
             if (!initials || !scoreVal || scoreVal <= 0) {
-                showActionToast('Bitte gib gültige Initialen und eine Punktzahl ein!', 'error');
+                showActionToast('Bitte Initialen und Punktzahl eingeben!', 'error');
                 return;
             }
-
-            const foreignOwner = isInitialsReservedByOther(initials, pinId);
-            if (foreignOwner) {
-                showActionToast(`Die Initialen „${initials}“ gehören zu einem geschützten Account!`, 'error', 4500);
+            if (isInitialsReservedByOther(initials, pin.id)) {
+                showActionToast(`„${initials}“ gehört zu einem geschützten Account!`, 'error');
                 return;
             }
-
             if (!autoVerify && !activePhotoFile) {
                 const photoBox = document.getElementById('hs-photo-box');
                 photoBox.classList.remove('photo-selected-ok');
                 photoBox.classList.add('photo-missing-error');
                 photoBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                showActionToast('⚠️ Bitte nimm zuerst ein Beweisfoto auf oder lade eines hoch!', 'error', 4000);
+                showActionToast('⚠️ Bitte Beweisfoto aufnehmen oder hochladen!', 'error');
                 return;
             }
 
             const dup = pin.hsMaxLength === 0
-                ? highscoresDB.some((h) => h.pinballId === pinId && h.score === scoreVal)
-                : highscoresDB.some((h) => h.pinballId === pinId && isSamePlayerIdentity(h.initials, initials, pinId) && h.score === scoreVal);
-            if (dup) { showActionToast('Dieser Punktestand wurde bereits eingereicht!', 'error'); return; }
+                ? highscoresDB.some((h) => h.pinballId === pin.id && h.score === scoreVal)
+                : highscoresDB.some((h) => h.pinballId === pin.id && isSamePlayerIdentity(h.initials, initials, pin.id) && h.score === scoreVal);
+            if (dup) { showActionToast('Punktestand bereits vorhanden.', 'error'); return; }
 
-            const ownAll = highscoresDB.filter((h) => h.pinballId === pinId && isSamePlayerIdentity(h.initials, initials, pinId));
+            const ownAll = highscoresDB.filter((h) => h.pinballId === pin.id && isSamePlayerIdentity(h.initials, initials, pin.id));
             if (ownAll.length > 0 && scoreVal <= Math.max(...ownAll.map((x) => x.score))) {
-                showActionToast('Dein neuer Score muss höher sein als dein bisheriger Rekord!', 'error');
+                showActionToast('Neuer Score muss höher als dein Rekord sein!', 'error');
                 return;
             }
 
             stopHsCamera();
             isSubmitting = true;
             btn.disabled = true; btn.classList.add('btn-busy');
-            btn.innerText = autoVerify ? '⏳ Speichere Highscore...' : '⏳ Komprimiere Foto & sende...';
-            st.style.display = 'block'; st.style.color = 'var(--gold-l)';
-            st.innerText = autoVerify ? 'Highscore wird gespeichert...' : 'Beweisfoto wird komprimiert und übertragen...';
+            btn.innerText = '⏳ Speichere...';
 
             try {
                 const fotoPath = autoVerify ? '' : await uploadIncomingPhoto('highscore', activePhotoFile);
                 const { data: rows, error } = await db.from('highscore').insert([{
-                    flipper_id: pinId,
+                    flipper_id: pin.id,
                     initials,
                     score: scoreVal,
                     verifiziert: autoVerify,
@@ -843,7 +898,7 @@
                 if (error) throw error;
 
                 if (autoVerify && rows && rows.length > 0) {
-                    await removeOldLowerPlayerScores(pinId, initials, rows[0].id, scoreVal);
+                    await removeOldLowerPlayerScores(pin.id, initials, rows[0].id, scoreVal);
                 }
 
                 document.getElementById('hs-rank-preview').classList.add('hidden');
@@ -851,12 +906,8 @@
                 clearSelectedPhoto();
 
                 btn.classList.remove('btn-busy');
-                btn.innerText = '✓ Highscore eingetragen!';
-                st.style.color = '#3fb950';
-                st.innerText = autoVerify
-                    ? '✓ Direkt in die Rangliste eingetragen!'
-                    : '✓ Eingetragen & sofort in der Rangliste sichtbar (wartet noch auf Foto-Prüfung).';
-                showActionToast(st.innerText, 'success');
+                btn.innerText = '✓ Gespeichert!';
+                showActionToast('✓ Highscore eingetragen!', 'success');
 
                 await loadAllDatabaseData();
                 setTimeout(() => {
@@ -864,15 +915,13 @@
                     st.style.display = 'none';
                     btn.disabled = false;
                     isSubmitting = false;
-                }, 1200);
+                }, 950);
             } catch (err) {
                 isSubmitting = false;
                 btn.classList.remove('btn-busy');
                 btn.disabled = false;
                 configureAutoVerifyUI();
-                st.style.color = '#ff7b72';
-                st.innerText = 'Fehler: ' + err.message;
-                showActionToast('Fehler: ' + err.message, 'error', 4500);
+                st.style.display = 'block'; st.style.color = '#ff7b72'; st.innerText = 'Fehler: ' + err.message;
             }
         }
 
@@ -881,11 +930,8 @@
         window.addEventListener('DOMContentLoaded', async () => {
             const segs = getPathSegments();
             const isSubmit = segs[1] === 'eintragen';
-            let presetId = segs[2] ? Number(segs[2]) : null;
-            if (isSubmit && !presetId) {
-                const savedPin = Number(sessionStorage.getItem('pinplay_hs_last_pin') || 0);
-                if (savedPin > 0) presetId = savedPin;
-            }
+            // Nur bei expliziter ID in der URL (/highscores/eintragen/<ID>) vorauswählen
+            const presetId = (isSubmit && segs[2]) ? Number(segs[2]) : null;
             if (isSubmit && segs[2]) {
                 window.history.replaceState({}, '', '/highscores/eintragen');
             }

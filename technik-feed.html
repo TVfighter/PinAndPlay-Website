@@ -26,6 +26,11 @@
         <div id="feed-controls" class="report-controls">
             <div class="filter-Toolbar">
                 <div style="flex: 1; min-width: 220px;">
+                    <div id="feed-search-wrap" class="search-input-wrap" style="margin-bottom: 10px;">
+                        <input type="text" id="feed-search" placeholder="Meldungen durchsuchen..." oninput="onFeedSearchInput()" autocomplete="off" style="padding-right: 36px;">
+                        <button type="button" id="feed-search-clear" class="search-clear-btn hidden" onclick="clearFeedSearch()" title="Suche leeren">×</button>
+                    </div>
+
                     <div id="pin-filter-wrap" style="margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                         <label for="pin-filter" style="font-size: 13px; font-weight: bold; color: var(--muted);">Flipper:</label>
                         <select id="pin-filter" class="bold-sort-select" style="min-width: 200px; margin: 0;" onchange="renderFeed()"></select>
@@ -220,6 +225,7 @@
         };
 
         const pinName = (id) => pinballs.find((p) => p.id === id)?.name || `Flipper #${id}`;
+        const pinShort = (id) => pinballs.find((p) => p.id === id)?.short || '';
 
         function prepFlipperNav(tab, focusRepId = 0) {
             saveCurrentScrollPos();
@@ -269,6 +275,18 @@
             });
         }
 
+        function onFeedSearchInput() {
+            const val = document.getElementById('feed-search').value;
+            document.getElementById('feed-search-clear').classList.toggle('hidden', !val);
+            renderFeed();
+        }
+
+        function clearFeedSearch() {
+            document.getElementById('feed-search').value = '';
+            document.getElementById('feed-search-clear').classList.add('hidden');
+            renderFeed();
+        }
+
         async function handleFeedToggleTodo(reportId) {
             const ok = await toggleReportTodo(reportId);
             if (ok) renderFeed();
@@ -289,7 +307,7 @@
         function initFilters() {
             const pf = document.getElementById('pin-filter');
             const prev = pf.value || 'all';
-            pf.innerHTML = '<option value="all">Alle Flipper</option>' + [...pinballs].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('');
+            pf.innerHTML = '<option value="all">Alle Flipper</option>' + [...pinballs].sort((a, b) => getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de')).map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('');
             pf.value = prev;
 
             const sf = document.getElementById('feed-sort');
@@ -411,6 +429,7 @@
             const ctrl = document.getElementById('feed-controls');
             ctrl.className = 'report-controls' + (feedMode === 'archiv' ? ' resolved-mode-controls' : ((isNews || feedMode === 'highscores') ? ' highscore-mode-controls' : ''));
 
+            document.getElementById('feed-search-wrap').classList.toggle('hidden', isNews);
             document.getElementById('pin-filter-wrap').style.display = isNews ? 'none' : 'flex';
             document.getElementById('feed-sort-group').classList.toggle('hidden', isNews);
             document.getElementById('pills-uv').classList.toggle('hidden', !isNews);
@@ -452,6 +471,7 @@
 
             const pf = document.getElementById('pin-filter').value;
             const sort = document.getElementById('feed-sort').value;
+            const q = (document.getElementById('feed-search')?.value || '').trim().toLowerCase();
             const matchPin = (id) => pf === 'all' || String(id) === String(pf);
 
             if (feedMode === 'highscores') {
@@ -459,6 +479,7 @@
                 randBtn.classList.add('hidden');
                 const list = highscoresDB
                     .filter((h) => matchPin(h.pinballId))
+                    .filter((h) => !q || `${h.initials} ${h.score} ${pinName(h.pinballId)} ${pinShort(h.pinballId)}`.toLowerCase().includes(q))
                     .filter((h) => {
                         if (selectedHsStates.size === 0) return true;
                         return h.verifiziert ? selectedHsStates.has('verif') : selectedHsStates.has('unverif');
@@ -466,7 +487,7 @@
                     .sort((a, b) => {
                         if (sort === 'hs-score') return b.score - a.score;
                         if (sort === 'hs-date') return new Date(b.date) - new Date(a.date);
-                        if (sort === 'pin-asc') return pinName(a.pinballId).localeCompare(pinName(b.pinballId), 'de');
+                        if (sort === 'pin-asc') return getPinSortName(pinName(a.pinballId)).localeCompare(getPinSortName(pinName(b.pinballId)), 'de');
                         if (a.verifiziert !== b.verifiziert) return a.verifiziert ? 1 : -1;
                         return new Date(b.date) - new Date(a.date);
                     });
@@ -480,7 +501,12 @@
             const list = reportsDB
                 .filter((r) => r.status === statusTarget && matchPin(r.pinballId))
                 .filter((r) => !isDefekte || r.verifiziert)
-                .filter((r) => selectedRepPrios.size === 0 || selectedRepPrios.has(r.prio));
+                .filter((r) => selectedRepPrios.size === 0 || selectedRepPrios.has(r.prio))
+                .filter((r) => {
+                    if (!q) return true;
+                    const hay = `${r.text} ${r.ursache || ''} ${r.loesungsweg || ''} ${r.email || ''} ${r.createdByName || ''} #${r.id} ${pinName(r.pinballId)} ${pinShort(r.pinballId)}`.toLowerCase();
+                    return q.split(/\s+/).every((tok) => hay.includes(tok));
+                });
 
             list.sort((a, b) => {
                 const dA = new Date(a.date).getTime() || 0, dB = new Date(b.date).getTime() || 0;

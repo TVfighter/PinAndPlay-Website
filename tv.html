@@ -3,19 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pin&amp;Play - All-Time Highscores TV</title>
+    <title>Pin&amp;Play - TV Display</title>
     <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body class="tv-display-mode">
     <div class="tv-shell">
+        <!-- LINKE SPALTE A: HIGHSCORE-FOTOBÜHNE -->
         <div id="tv-photo-frame" class="tv-photo-frame">
             <div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:var(--gold-l); font-size:2vw; font-weight:800;">
                 Lade Hall of Fame...
             </div>
         </div>
 
+        <!-- LINKE SPALTE B: TURNIERMODUS (QR VOR START / AKTIVE MATCHES / SIEGERPODEST) -->
+        <div id="tv-tourney-left" class="tv-tourney-left hidden"></div>
+
+        <!-- RECHTE SPALTE -->
         <div class="tv-right-col">
+            <!-- RECHTS OBEN A: HIGHSCORE-PANEL -->
             <div id="tv-hs-panel" class="tv-panel-card tv-hs-panel">
                 <div>
                     <div class="tv-arcade-kicker">ALL-TIME<br>HIGHSCORES</div>
@@ -32,6 +38,10 @@
                 </div>
             </div>
 
+            <!-- RECHTS OBEN B: TURNIER-RANGLISTE (ENDET ÜBER DEM TAGES-QR) -->
+            <div id="tv-tourney-right" class="tv-panel-card tv-tourney-standings-panel hidden"></div>
+
+            <!-- RECHTS UNTEN (IMMER SICHTBAR): TAGES-QR-CODE -->
             <div class="tv-panel-card tv-qr-panel">
                 <div id="tv-qr-canvas" class="tv-qr-whitebox"></div>
                 <div style="min-width:0; flex:1;">
@@ -65,6 +75,8 @@
         const pathSec = parseInt(getPathSegments()[1] || '12', 10);
         const SLIDE_SECONDS = (!isNaN(pathSec) && pathSec >= 4) ? pathSec : 12;
         const SLIDE_MS = SLIDE_SECONDS * 1000;
+        const MATCHES_PER_PAGE = 8;
+        const STANDINGS_PER_PAGE = 10;
 
         const CROWN_SVG = `
             <svg class="tv-crown-svg" viewBox="0 0 64 44" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -91,30 +103,78 @@
         let currentSlideHash = '';
         let lastTickerSignature = '';
 
-        function updateLiveClock() {
+        // TV-Turniermodus State
+        let activeTvTourneyId = null;
+        let tvTourney = null;
+        let tvTPlayers = [];
+        let tvTRounds = [];
+        let tvTGames = [];
+        let tvMatchPage = 0;
+        let tvStandingsPage = 0;
+        let lastTourneyQrKey = '';
+        let lastTourneyRenderHash = '';
+
+        function formatPts(val) {
+            const n = Number(val || 0);
+            return Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',');
+        }
+
+        function formatDurMs(ms) {
+            const totalSec = Math.max(0, Math.floor((ms || 0) / 1000));
+            const hrs = Math.floor(totalSec / 3600);
+            const mins = Math.floor((totalSec % 3600) / 60);
+            const secs = totalSec % 60;
+            const pad = (n) => String(n).padStart(2, '0');
+            return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+        }
+
+        function getPinName(id) {
+            if (!id) return 'Ohne Arena';
+            return pinballs.find((p) => p.id === id)?.name || `Flipper #${id}`;
+        }
+
+        function updateLiveClockAndTimers() {
             const now = new Date();
             const hh = String(now.getHours()).padStart(2, '0');
             const mm = String(now.getMinutes()).padStart(2, '0');
             const colonOpacity = (now.getSeconds() % 2 === 0) ? '1' : '0.35';
             document.getElementById('tv-clock-box').innerHTML =
                 `${hh}<span style="opacity:${colonOpacity}; transition:opacity 0.25s;">:</span>${mm}`;
+
+            if (tvTourney) {
+                const nowMs = now.getTime();
+                document.querySelectorAll('.tv-live-timer[data-started-at]').forEach((el) => {
+                    const startMs = new Date(el.dataset.startedAt).getTime();
+                    if (!isNaN(startMs)) el.innerText = `⏱ ${formatDurMs(nowMs - startMs)}`;
+                });
+            }
         }
 
         function updateTicker() {
-            const activePins = pinballs.filter((p) => p.isAktiv).length;
-            const liveTourney = publicTournamentsDB.find((t) => t.status === 'active' && !t.is_test);
-            const pubTourney = publicTournamentsDB.find((t) => t.status === 'published' && !t.is_test);
+            let parts = [];
+            if (tvTourney) {
+                const latest = tvTRounds.length ? tvTRounds[tvTRounds.length - 1] : null;
+                const openCnt = latest ? tvTGames.filter((g) => g.round_id === latest.id && g.status !== 'completed').length : 0;
+                parts = [
+                    `TURNIER: ${tvTourney.name}`,
+                    latest ? (latest.is_tiebreaker ? `⚡ Tiebreaker (Runde ${latest.round_number})` : `Runde ${latest.round_number}`) : 'Anmeldung geöffnet',
+                    `${tvTPlayers.filter((p) => p.active).length} Spieler`,
+                    latest ? (openCnt > 0 ? `${openCnt} laufende Matches` : 'Runde abgeschlossen') : `i.pinandplay.de/turnier/${tvTourney.id}`,
+                    'i.pinandplay.de'
+                ];
+            } else {
+                const activePins = pinballs.filter((p) => p.isAktiv).length;
+                const liveTourney = publicTournamentsDB.find((t) => t.status === 'active' && !t.is_test);
+                const pubTourney = publicTournamentsDB.find((t) => t.status === 'published' && !t.is_test);
 
-            const parts = [
-                'i.pinandplay.de',
-                'Carl-Zeiss-Straße 6, Waghäusel-Kirrlach',
-                activePins > 0 ? `${activePins} Flipper spielbereit` : 'Pin & Play Retro Gaming',
-                'Scanne den Tages-QR-Code für Highscores & Flipper AN'
-            ];
-            if (liveTourney) {
-                parts.push(`Turnier LIVE: ${liveTourney.name} — jetzt auf i.pinandplay.de/turnier`);
-            } else if (pubTourney) {
-                parts.push(`Anmeldung offen: ${pubTourney.name} — i.pinandplay.de/turnier`);
+                parts = [
+                    'i.pinandplay.de',
+                    'Carl-Zeiss-Straße 6, Waghäusel-Kirrlach',
+                    activePins > 0 ? `${activePins} Flipper spielbereit` : 'Pin & Play Retro Gaming',
+                    'Scanne den Tages-QR-Code für Highscores & Flipper AN'
+                ];
+                if (liveTourney) parts.push(`Turnier LIVE: ${liveTourney.name} — i.pinandplay.de/turnier`);
+                else if (pubTourney) parts.push(`Anmeldung offen: ${pubTourney.name} — i.pinandplay.de/turnier`);
             }
 
             const sig = parts.join('|');
@@ -157,6 +217,293 @@
             renderQrIntoBox(window.location.host.toUpperCase());
         }
 
+        // --- TURNIER-DATEN & RANGLISTE (IDENTISCH ZU turnier.html) ---
+
+        async function loadTvTournamentState() {
+            try {
+                const { data: tid, error } = await db.rpc('get_tv_tournament_id');
+                if (error || !tid) {
+                    activeTvTourneyId = null;
+                    tvTourney = null;
+                    return false;
+                }
+                const numId = Number(tid);
+                const [tRes, pRes, rRes, gRes] = await Promise.all([
+                    db.from('tournaments').select('*').eq('id', numId).maybeSingle(),
+                    db.from('tournament_players').select('*').eq('tournament_id', numId).order('id', { ascending: true }),
+                    db.from('tournament_rounds').select('*').eq('tournament_id', numId).order('round_number', { ascending: true }),
+                    db.from('tournament_games').select('*').eq('tournament_id', numId).order('group_index', { ascending: true })
+                ]);
+
+                if (tRes.error || !tRes.data) {
+                    activeTvTourneyId = null;
+                    tvTourney = null;
+                    return false;
+                }
+
+                activeTvTourneyId = numId;
+                tvTourney = tRes.data;
+                tvTPlayers = pRes.data || [];
+                tvTRounds = rRes.data || [];
+                tvTGames = gRes.data || [];
+                return true;
+            } catch (e) {
+                return !!tvTourney;
+            }
+        }
+
+        function computeTvStandings() {
+            if (!tvTourney) return [];
+            const tbMode = tvTourney.tiebreaker_mode || 'none';
+            const regularRounds = tvTRounds.filter((r) => !r.is_tiebreaker).sort((a, b) => a.round_number - b.round_number);
+            const tbRounds = tvTRounds.filter((r) => r.is_tiebreaker).sort((a, b) => b.round_number - a.round_number);
+
+            const regIdx = new Map();
+            regularRounds.forEach((r, i) => regIdx.set(r.id, i));
+            const tbIds = new Set(tbRounds.map((r) => r.id));
+
+            const stats = new Map();
+            tvTPlayers.forEach((p) => {
+                stats.set(p.id, { player: p, points: 0, roundPoints: Array(regularRounds.length).fill(0), cumPoints: [], tbPlaces: {} });
+            });
+
+            tvTGames.filter((g) => g.status === 'completed').forEach((g) => {
+                const res = (g.results && typeof g.results === 'object') ? g.results : {};
+                if (tbIds.has(g.round_id)) {
+                    Object.entries(res).forEach(([pidStr, info]) => {
+                        const st = stats.get(Number(pidStr));
+                        if (st && info?.place) st.tbPlaces[g.round_id] = Number(info.place);
+                    });
+                    return;
+                }
+                const rIdx = regIdx.get(g.round_id);
+                Object.entries(res).forEach(([pidStr, info]) => {
+                    const st = stats.get(Number(pidStr));
+                    if (!st || !info) return;
+                    const pts = Number(info.points || 0);
+                    st.points += pts;
+                    if (rIdx !== undefined) st.roundPoints[rIdx] += pts;
+                });
+            });
+
+            stats.forEach((st) => {
+                let run = 0;
+                st.cumPoints = st.roundPoints.map((v) => { run += v; return run; });
+            });
+
+            function cmpTb(a, b) {
+                for (const r of tbRounds) {
+                    const pa = a.tbPlaces[r.id], pb = b.tbPlaces[r.id];
+                    if (pa && pb && pa !== pb) return pa - pb;
+                }
+                return 0;
+            }
+            function cmpAr(a, b) {
+                const len = Math.max(a.cumPoints.length, b.cumPoints.length);
+                for (let i = 0; i < len; i++) {
+                    const ca = a.cumPoints[i] ?? a.points, cb = b.cumPoints[i] ?? b.points;
+                    if (cb !== ca) return cb - ca;
+                }
+                return 0;
+            }
+
+            const list = Array.from(stats.values()).sort((a, b) => {
+                if (b.points !== a.points) return b.points - a.points;
+                const t = cmpTb(a, b);
+                if (t !== 0) return t;
+                if (tbMode === 'amazing_race') { const ar = cmpAr(a, b); if (ar !== 0) return ar; }
+                return a.player.name.localeCompare(b.player.name, 'de');
+            });
+
+            let lastRank = 1;
+            return list.map((item, i) => {
+                if (i > 0) {
+                    const prev = list[i - 1];
+                    const tied = prev.points === item.points && cmpTb(prev, item) === 0
+                        && (tbMode !== 'amazing_race' || cmpAr(prev, item) === 0);
+                    if (!tied) lastRank = i + 1;
+                }
+                return { ...item, rank: lastRank };
+            });
+        }
+
+        function renderTourneyModeView(force = false) {
+            if (!tvTourney) return;
+            const leftEl = document.getElementById('tv-tourney-left');
+            const rightEl = document.getElementById('tv-tourney-right');
+
+            const standings = computeTvStandings();
+            const latestRound = tvTRounds.length ? tvTRounds[tvTRounds.length - 1] : null;
+            const roundGames = latestRound
+                ? tvTGames.filter((g) => g.round_id === latestRound.id).sort((a, b) => {
+                    // Laufende Matches zuerst anzeigen
+                    if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
+                    return a.group_index - b.group_index;
+                })
+                : [];
+
+            // Beitritts-QR-Code nur anzeigen, solange Anmeldung offen ist / noch keine Runde läuft
+            const showJoinQr = (tvTourney.status === 'published' || tvTourney.status === 'draft' || !latestRound) && tvTourney.status !== 'completed';
+            const showCompletedPodium = tvTourney.status === 'completed';
+
+            const totalMatchPages = Math.max(1, Math.ceil(roundGames.length / MATCHES_PER_PAGE));
+            if (tvMatchPage >= totalMatchPages) tvMatchPage = 0;
+            const totalStandPages = Math.max(1, Math.ceil(standings.length / STANDINGS_PER_PAGE));
+            if (tvStandingsPage >= totalStandPages) tvStandingsPage = 0;
+
+            const hash = JSON.stringify({
+                id: tvTourney.id, status: tvTourney.status, name: tvTourney.name, code: tvTourney.join_code,
+                pLen: tvTPlayers.length, rId: latestRound?.id, rNum: latestRound?.round_number,
+                games: roundGames.map((g) => `${g.id}:${g.status}:${g.flipper_id}:${JSON.stringify(g.results)}`),
+                stand: standings.map((s) => `${s.rank}:${s.player.id}:${s.points}`),
+                mp: tvMatchPage, sp: tvStandingsPage
+            });
+            if (!force && hash === lastTourneyRenderHash) return;
+            lastTourneyRenderHash = hash;
+
+            // --- LINKE SEITE ---
+            if (showJoinQr) {
+                const joinUrl = `${window.location.host}/turnier/${tvTourney.id}?join=${String(tvTourney.join_code || '').toUpperCase()}`;
+                const startStr = tvTourney.starts_at
+                    ? new Date(tvTourney.starts_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr'
+                    : '';
+
+                leftEl.innerHTML = `
+                    <div class="tv-tourney-qr-stage">
+                        <div class="tv-arcade-kicker" style="font-size:clamp(18px, 1.8vw, 34px);">TURNIER-ANMELDUNG OFFEN</div>
+                        <h1 style="margin:0; font-size:clamp(28px, 3.2vw, 60px); color:#fff; line-height:1.1;">${escHtml(tvTourney.name)}</h1>
+                        ${startStr ? `<div style="font-size:clamp(16px, 1.5vw, 28px); color:#7ee787; font-weight:800;">🕒 Start: ${escHtml(startStr)}</div>` : ''}
+                        <div id="tv-tourney-join-qr" style="background:#fff; padding:18px; border-radius:14px; border:4px solid var(--gold); line-height:0;"></div>
+                        <div style="font-family:'Courier New',Consolas,monospace; font-size:clamp(28px, 3.4vw, 62px); font-weight:900; letter-spacing:8px; color:var(--gold-l);">
+                            ${escHtml(tvTourney.join_code || '')}
+                        </div>
+                        <div style="font-size:clamp(15px, 1.35vw, 24px); color:var(--muted);">
+                            QR-Code scannen oder Code auf <strong style="color:#fff;">i.pinandplay.de/turnier</strong> eingeben
+                        </div>
+                    </div>`;
+                const qrSize = Math.max(180, Math.min(320, Math.round(window.innerHeight * 0.32)));
+                renderCompactQr(document.getElementById('tv-tourney-join-qr'), joinUrl, qrSize);
+                lastTourneyQrKey = joinUrl;
+            } else if (showCompletedPodium) {
+                const top3 = standings.slice(0, 3);
+                leftEl.innerHTML = `
+                    <div class="tv-tourney-qr-stage">
+                        ${CROWN_SVG}
+                        <div class="tv-arcade-kicker" style="font-size:clamp(18px, 1.8vw, 32px);">TURNIER BEENDET</div>
+                        <h1 style="margin:0; font-size:clamp(28px, 3vw, 56px); color:#fff;">${escHtml(tvTourney.name)}</h1>
+                        <div style="display:flex; flex-direction:column; gap:1.4vh; width:100%; max-width:720px; margin-top:1.5vh;">
+                            ${top3.map((s) => `
+                                <div class="tv-mini-rank-row" style="padding:1.4vh 1.6vw; font-size:clamp(20px, 2vw, 36px); border:1.5px solid ${s.rank === 1 ? 'var(--gold)' : 'var(--border-l)'}; background:${s.rank === 1 ? 'rgba(212,175,55,0.16)' : 'rgba(255,255,255,0.04)'};">
+                                    <div style="display:flex; align-items:center; gap:1.2vw;">
+                                        <span class="rank-badge rank-${s.rank}" style="min-width:46px; height:38px; font-size:clamp(16px, 1.4vw, 26px);">${s.rank}.</span>
+                                        <strong style="color:${s.rank === 1 ? 'var(--gold-l)' : '#fff'};">${escHtml(s.player.name)}</strong>
+                                    </div>
+                                    <strong style="color:var(--gold-l);">${formatPts(s.points)} Pkt</strong>
+                                </div>`).join('')}
+                        </div>
+                    </div>`;
+            } else {
+                const nowMs = Date.now();
+                const openCount = roundGames.filter((g) => g.status !== 'completed').length;
+                const pageSlice = roundGames.slice(tvMatchPage * MATCHES_PER_PAGE, (tvMatchPage + 1) * MATCHES_PER_PAGE);
+                const roundTitle = latestRound.is_tiebreaker
+                    ? `⚡ TIEBREAKER (RUNDE ${latestRound.round_number})`
+                    : `RUNDE ${latestRound.round_number}`;
+                const pageIndicator = totalMatchPages > 1 ? ` • Seite ${tvMatchPage + 1}/${totalMatchPages}` : '';
+
+                const cardsHtml = pageSlice.map((g) => {
+                    const pids = Array.isArray(g.player_ids) ? g.player_ids : [];
+                    const res = (g.results && typeof g.results === 'object') ? g.results : {};
+                    const isDone = g.status === 'completed';
+                    const startIso = g.started_at || latestRound.created_at || tvTourney.created_at;
+                    const startMs = new Date(startIso).getTime() || nowMs;
+                    const endMs = g.completed_at ? (new Date(g.completed_at).getTime() || nowMs) : nowMs;
+                    const timerHtml = pids.length === 1
+                        ? '<span class="mp-match-timer">Freilos</span>'
+                        : (isDone
+                            ? `<span class="mp-match-timer">✓ ${formatDurMs(endMs - startMs)}</span>`
+                            : `<span class="mp-match-timer running tv-live-timer" data-started-at="${escHtml(startIso)}">⏱ ${formatDurMs(nowMs - startMs)}</span>`);
+
+                    const rowsHtml = pids.map((pid, i) => {
+                        const pl = tvTPlayers.find((x) => x.id === pid);
+                        const saved = res[String(pid)];
+                        const place = saved ? Number(saved.place) : 0;
+                        const right = place > 0
+                            ? `<span class="${place <= 3 ? `rank-badge rank-${place}` : 'perm-tag-pill'}">${place}.</span>`
+                            : '';
+                        return `
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:0.45vh 0.5vw; border-radius:5px; background:rgba(0,0,0,0.28); margin-bottom:0.45vh; font-size:clamp(14px, 1.25vw, 22px);">
+                                <span class="pin-name-truncate"><span style="color:var(--muted); font-size:0.8em; margin-right:6px;">P${i + 1}</span><strong>${escHtml(pl ? pl.name : `#${pid}`)}</strong></span>
+                                ${right}
+                            </div>`;
+                    }).join('');
+
+                    return `
+                        <div class="tv-tourney-match-card ${isDone ? 'done' : ''}">
+                            <div class="tourney-match-header" style="margin-bottom:0.7vh; padding-bottom:0.55vh;">
+                                <div class="tourney-match-left">
+                                    <strong style="color:var(--gold-l); font-size:clamp(14px, 1.25vw, 23px);" class="pin-name-truncate">📍 ${escHtml(getPinName(g.flipper_id))}</strong>
+                                </div>
+                                <div class="tourney-match-right">${timerHtml}</div>
+                            </div>
+                            ${rowsHtml}
+                        </div>`;
+                }).join('');
+
+                leftEl.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:1.3vh; padding-bottom:1vh; border-bottom:1.5px solid var(--gold-b);">
+                        <div style="min-width:0;">
+                            <div class="tv-arcade-kicker" style="text-align:left; font-size:clamp(14px, 1.25vw, 22px);">${escHtml(roundTitle)}${pageIndicator}</div>
+                            <h1 style="margin:0.3vh 0 0 0; font-size:clamp(22px, 2.2vw, 40px); color:#fff;" class="pin-name-truncate">${escHtml(tvTourney.name)}</h1>
+                        </div>
+                        <div style="font-size:clamp(14px, 1.2vw, 22px); font-weight:800; color:${openCount > 0 ? '#7ee787' : 'var(--gold-l)'}; flex-shrink:0;">
+                            ${openCount > 0 ? `${openCount} aktiv` : '✓ Fertig'}
+                        </div>
+                    </div>
+                    <div class="tv-tourney-matches-grid">${cardsHtml}</div>`;
+            }
+
+            // --- RECHTE SEITE (RANGLISTE / TEILNEHMER ÜBER DEM TAGES-QR) ---
+            const cm = tvTourney.cutoff_mode || (tvTourney.finals_cutoff > 0 ? 'rank' : 'none');
+            const cv = Number(tvTourney.cutoff_value || tvTourney.finals_cutoff || 0);
+            const leaderPts = standings[0]?.points ?? 0;
+            let cutoffGlobalIdx = -1;
+            if (cm === 'rank' && cv > 0 && standings.length > cv) cutoffGlobalIdx = Math.round(cv);
+            else if (cm === 'points' && cv > 0) cutoffGlobalIdx = standings.findIndex((s) => s.points < cv);
+            else if (cm === 'points_behind' && cv >= 0) cutoffGlobalIdx = standings.findIndex((s) => (leaderPts - s.points) > cv);
+
+            const startIdx = tvStandingsPage * STANDINGS_PER_PAGE;
+            const standSlice = standings.slice(startIdx, startIdx + STANDINGS_PER_PAGE);
+            const stPageLbl = totalStandPages > 1 ? ` (${tvStandingsPage + 1}/${totalStandPages})` : '';
+            const rightHeading = showJoinQr ? `ANGEMELDET (${standings.length})` : `RANGLISTE${stPageLbl}`;
+
+            const standRows = standSlice.map((s, localIdx) => {
+                const globalIdx = startIdx + localIdx;
+                const cutLine = (cutoffGlobalIdx > 0 && globalIdx === cutoffGlobalIdx && !showJoinQr)
+                    ? '<div style="text-align:center; font-size:11px; font-weight:800; color:var(--gold-l); border-top:2px dashed var(--gold); padding-top:2px; margin:2px 0;">▲ CUTOFF ▲</div>'
+                    : '';
+                const rankColor = s.rank === 1 ? 'var(--gold-l)' : (s.rank === 2 ? '#e5e7eb' : (s.rank === 3 ? '#f59e0b' : 'var(--muted)'));
+                return cutLine + `
+                    <div class="tv-mini-rank-row" style="font-size:clamp(13px, 1.15vw, 20px); padding:0.55vh 0.8vw; ${s.player.active ? '' : 'opacity:0.5;'}">
+                        <div style="display:flex; align-items:center; gap:0.65vw; min-width:0; flex:1;">
+                            <strong style="color:${rankColor}; min-width:2.2vw; flex-shrink:0;">${showJoinQr ? `#${globalIdx + 1}` : `${s.rank}.`}</strong>
+                            <strong class="pin-name-truncate" style="color:#fff;">${escHtml(s.player.name)}</strong>
+                        </div>
+                        ${showJoinQr ? '' : `<strong style="color:var(--gold-l); font-variant-numeric:tabular-nums; flex-shrink:0; margin-left:8px;">${formatPts(s.points)}</strong>`}
+                    </div>`;
+            }).join('');
+
+            rightEl.innerHTML = `
+                <div class="tv-arcade-kicker" style="font-size:clamp(14px, 1.3vw, 24px); text-align:center; padding-bottom:0.7vh; border-bottom:1px solid var(--gold-b);">
+                    ${escHtml(rightHeading)}
+                </div>
+                <div class="tv-tourney-standings-list">
+                    ${standRows || '<div style="color:var(--muted); text-align:center; margin-top:2vh;">Noch keine Spieler</div>'}
+                </div>`;
+        }
+
+        // --- HIGHSCORE-MODUS ---
+
         function slideSignature(slide) {
             if (!slide) return '';
             return `${slide.pin.id}:${slide.pin.imgUrl || ''}:`
@@ -164,7 +511,10 @@
         }
 
         function buildSlides() {
-            const base = pinballs.some((p) => p.isAktiv) ? pinballs.filter((p) => p.isAktiv) : pinballs;
+            const base = (pinballs.some((p) => p.isAktiv) ? pinballs.filter((p) => p.isAktiv) : pinballs)
+                .slice()
+                .sort((a, b) => getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de'));
+
             tvSlides = base.map((pin) => ({
                 pin,
                 scores: getVisiblePinballHighscores(pin.id)
@@ -191,9 +541,7 @@
             const imgHtml = pin.imgUrl
                 ? `<img src="${escHtml(pin.imgUrl)}" alt="${escHtml(pin.name)}"><div class="tv-photo-vignette"></div>`
                 : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:6vw; font-weight:900; color:var(--gold);">${escHtml(pin.short)}</div>`;
-            if (animate || !photoFrame.querySelector('img')) {
-                photoFrame.innerHTML = imgHtml;
-            }
+            if (animate || !photoFrame.querySelector('img')) photoFrame.innerHTML = imgHtml;
 
             const hsPanel = document.getElementById('tv-hs-panel');
             if (animate) {
@@ -215,18 +563,14 @@
                     <div class="tv-gc-initials" style="color:var(--gold-l); font-size: clamp(26px, 2.8vw, 52px);">???</div>
                     <div style="font-size: clamp(12px, 1.05vw, 18px); font-weight:900; letter-spacing:1.6px; color:var(--gold); text-transform:uppercase;">
                         GRAND CHAMPION GESUCHT
-                    </div>
-                    <div style="font-size: clamp(13px, 1.1vw, 20px); color:var(--text); line-height:1.4; max-width:92%; margin: 0.4vh auto 0 auto;">
-                        Zeig, was du kannst, und hol dir den ersten offiziellen Titel auf i.pinandplay.de!
                     </div>`;
             } else {
                 const gc = scores[0];
                 const runnerUps = scores.slice(1, 4).map((s, i) => {
                     const rank = i + 2;
-                    const delay = (i + 1) * 90;
                     const rankColor = rank === 2 ? '#e5e7eb' : (rank === 3 ? '#f59e0b' : 'var(--muted)');
                     return `
-                        <div class="tv-mini-rank-row" style="animation-delay:${delay}ms;">
+                        <div class="tv-mini-rank-row">
                             <div style="display:flex; align-items:center; gap:0.7vw;">
                                 <strong style="color:${rankColor}; min-width:2.1vw; text-align:left;">#${rank}</strong>
                                 <strong style="font-family:'Courier New',Consolas,monospace; letter-spacing:1.5px; color:#fff;">${escHtml(getFormattedPlayerDisplay(s.initials))}</strong>
@@ -252,7 +596,7 @@
             const bar = document.getElementById('tv-progress-fill');
             bar.style.transition = 'none';
             bar.style.width = '0%';
-            if (isPaused) return;
+            if (isPaused || tvTourney) return;
             bar.offsetHeight;
             bar.style.transition = `width ${SLIDE_MS}ms linear`;
             bar.style.width = '100%';
@@ -260,7 +604,19 @@
 
         function scheduleNext() {
             if (timer) clearTimeout(timer);
-            if (isPaused || tvSlides.length <= 1) return;
+            if (isPaused) return;
+
+            if (tvTourney) {
+                timer = setTimeout(() => {
+                    tvMatchPage++;
+                    tvStandingsPage++;
+                    renderTourneyModeView(true);
+                    scheduleNext();
+                }, SLIDE_MS);
+                return;
+            }
+
+            if (tvSlides.length <= 1) return;
             timer = setTimeout(() => {
                 idx = (idx + 1) % tvSlides.length;
                 renderSlide(true);
@@ -268,8 +624,33 @@
             }, SLIDE_MS);
         }
 
-        function nextTvSlide() { if (!tvSlides.length) return; idx = (idx + 1) % tvSlides.length; renderSlide(true); scheduleNext(); }
-        function prevTvSlide() { if (!tvSlides.length) return; idx = (idx - 1 + tvSlides.length) % tvSlides.length; renderSlide(true); scheduleNext(); }
+        function applyTvDisplayMode(forceRender = false) {
+            const inTourney = !!tvTourney;
+            document.getElementById('tv-photo-frame').classList.toggle('hidden', inTourney);
+            document.getElementById('tv-hs-panel').classList.toggle('hidden', inTourney);
+            document.getElementById('tv-tourney-left').classList.toggle('hidden', !inTourney);
+            document.getElementById('tv-tourney-right').classList.toggle('hidden', !inTourney);
+
+            updateTicker();
+            if (inTourney) {
+                renderTourneyModeView(forceRender);
+            } else {
+                buildSlides();
+                if (forceRender || !currentSlideHash) renderSlide(true);
+                else if (tvSlides[idx] && slideSignature(tvSlides[idx]) !== currentSlideHash) renderSlide(false);
+            }
+        }
+
+        function nextTvSlide() {
+            if (tvTourney) { tvMatchPage++; tvStandingsPage++; renderTourneyModeView(true); scheduleNext(); return; }
+            if (!tvSlides.length) return;
+            idx = (idx + 1) % tvSlides.length; renderSlide(true); scheduleNext();
+        }
+        function prevTvSlide() {
+            if (tvTourney) { tvMatchPage = Math.max(0, tvMatchPage - 1); tvStandingsPage = Math.max(0, tvStandingsPage - 1); renderTourneyModeView(true); scheduleNext(); return; }
+            if (!tvSlides.length) return;
+            idx = (idx - 1 + tvSlides.length) % tvSlides.length; renderSlide(true); scheduleNext();
+        }
         function toggleTvPause() {
             isPaused = !isPaused;
             if (isPaused && timer) clearTimeout(timer);
@@ -283,20 +664,16 @@
 
         async function refreshTvDataSilently() {
             try {
-                await loadAllDatabaseData();
-                updateTicker();
-                const prevLen = tvSlides.length;
-                buildSlides();
-                if (tvSlides.length === 0) return;
-
-                const cur = tvSlides[idx];
-                const nextHash = slideSignature(cur);
-                if (prevLen === 0 || nextHash !== currentSlideHash) {
-                    renderSlide(false);
+                const prevModeId = activeTvTourneyId;
+                await Promise.all([loadAllDatabaseData(), loadTvTournamentState()]);
+                const modeChanged = prevModeId !== activeTvTourneyId;
+                if (modeChanged) {
+                    tvMatchPage = 0;
+                    tvStandingsPage = 0;
+                    lastTourneyRenderHash = '';
                 }
-                if (prevLen <= 1 && tvSlides.length > 1) {
-                    scheduleNext();
-                }
+                applyTvDisplayMode(modeChanged);
+                if (modeChanged) scheduleNext();
             } catch (e) {}
         }
 
@@ -310,21 +687,20 @@
         window.addEventListener('resize', () => {
             lastQrKey = '';
             loadTvDailyQr();
+            if (tvTourney) renderTourneyModeView(true);
         });
 
         window.addEventListener('DOMContentLoaded', async () => {
-            updateLiveClock();
-            setInterval(updateLiveClock, 1000);
+            updateLiveClockAndTimers();
+            setInterval(updateLiveClockAndTimers, 1000);
 
-            await loadAllDatabaseData();
-            updateTicker();
-            buildSlides();
-            renderSlide(true);
+            await Promise.all([loadAllDatabaseData(), loadTvTournamentState()]);
+            applyTvDisplayMode(true);
             scheduleNext();
             loadTvDailyQr();
             navigator.wakeLock?.request('screen').catch(() => {});
 
-            setInterval(refreshTvDataSilently, 20 * 1000);
+            setInterval(refreshTvDataSilently, 10 * 1000);
             setInterval(loadTvDailyQr, 5 * 60 * 1000);
         });
     </script>
