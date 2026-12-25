@@ -2423,7 +2423,7 @@
                     <input type="checkbox" ${arenaIds.has(p.id) ? 'checked' : ''} ${canManage ? '' : 'disabled'} onchange="toggleArena(${p.id}, this.checked)">
                     <div style="min-width:0;">
                         <strong class="pin-name-truncate">${escHtml(p.name)}</strong>
-                        <small>${escHtml(p.short)}${p.isAktiv ? '' : ' • Wartung'}</small>
+                        <small>${escHtml(p.short)}${p.isAktiv ? '' : ' • Passiv'}</small>
                     </div>
                 </label>`).join('');
         }

@@ -26,9 +26,9 @@
                 </div>
             </div>
             <div class="detail-header-actions">
-                <span id="detail-inactive-badge" class="badge-inactive-warn hidden">Außer Betrieb</span>
+                <span id="detail-inactive-badge" class="badge-inactive-warn hidden">Passiv<small>Derzeit nicht in Aufstellung</small></span>
                 <button class="btn-power" id="detail-power" onclick="handlePowerClick()">ON</button>
-                <button class="btn-status-tech hidden" id="detail-status-btn" onclick="toggleMachineStatus()">Status: Spielbereit</button>
+                <button class="btn-status-tech hidden" id="detail-status-btn" onclick="toggleMachineStatus()">Status: Aktiv</button>
                 <a id="detail-manual-btn" class="btn-yellow hidden" target="_blank" rel="noopener noreferrer">Manual (PDF)</a>
                 <button class="btn-yellow hidden" id="detail-edit-btn" onclick="enterInlineEditMode()">✏️ Editieren</button>
                 <button class="btn-yellow hidden" id="detail-tech-toggle" onclick="toggleTechSubview()">Technik →</button>
@@ -113,7 +113,7 @@
 
                     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
                         <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text); cursor:pointer;">
-                            <input type="checkbox" id="ie-aktiv" style="width:16px; height:16px; margin:0;"> Spielbereit
+                            <input type="checkbox" id="ie-aktiv" style="width:16px; height:16px; margin:0;"> Aktiv
                         </label>
                         <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text); cursor:pointer;">
                             <input type="checkbox" id="ie-loaner" style="width:16px; height:16px; margin:0;"> Leihgabe
@@ -132,13 +132,16 @@
                     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                         <div style="width:105px;">
                             <label for="ie-hs-len" style="font-size:11px;"><strong>HS-Zeichen</strong></label>
-                            <input type="number" id="ie-hs-len" min="0" max="20" style="margin:0; padding:5px 7px; font-size:13px;">
+                            <input type="number" id="ie-hs-len" min="0" max="20" oninput="syncInlineIcVisibility()" style="margin:0; padding:5px 7px; font-size:13px;">
                         </div>
                         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text); cursor:pointer; margin-top:14px;">
                             <input type="checkbox" id="ie-hs-num" style="width:15px; height:15px; margin:0;"> 0–9
                         </label>
                         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text); cursor:pointer; margin-top:14px;">
                             <input type="checkbox" id="ie-hs-spec" style="width:15px; height:15px; margin:0;"> Sonderz.
+                        </label>
+                        <label id="ie-hs-ic-wrap" class="hidden" style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--gold-l); cursor:pointer; margin-top:14px;">
+                            <input type="checkbox" id="ie-hs-ic" style="width:15px; height:15px; margin:0;"> Insider Connected
                         </label>
                     </div>
                 </div>
@@ -503,7 +506,7 @@
         function goBackFromDetail(event) {
             if (event && (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey)) return;
             if (event) event.preventDefault();
-            navigateBackTo(getNavOrigin('/'));
+            goBackSmart('/');
         }
 
         function setFilterForIndex(query) {
@@ -625,6 +628,13 @@
 
         // --- INLINE-EDITIERMODUS ---
 
+        function syncInlineIcVisibility() {
+            const len = parseInt(document.getElementById('ie-hs-len')?.value || '3', 10);
+            const show = !isNaN(len) && len > 3;
+            document.getElementById('ie-hs-ic-wrap')?.classList.toggle('hidden', !show);
+            if (!show) { const cb = document.getElementById('ie-hs-ic'); if (cb) cb.checked = false; }
+        }
+
         function onInlineRoomChange() {
             const roomVal = Number(document.getElementById('ie-room').value || 0);
             const slotEl = document.getElementById('ie-slot');
@@ -661,6 +671,8 @@
             document.getElementById('ie-hs-len').value = String(currentPinball.hsMaxLength ?? 3);
             document.getElementById('ie-hs-num').checked = currentPinball.hsAllowNumbers;
             document.getElementById('ie-hs-spec').checked = currentPinball.hsAllowSpecial;
+            document.getElementById('ie-hs-ic').checked = currentPinball.isInsiderConnected === true;
+            syncInlineIcVisibility();
             document.getElementById('ie-desc').value = currentPinball.desc || '';
 
             document.getElementById('ie-img-file').value = '';
@@ -769,7 +781,8 @@
                     manual: manualVal,
                     hs_max_length: (!isNaN(hsLenRaw) && hsLenRaw >= 0) ? hsLenRaw : 3,
                     hs_allow_numbers: document.getElementById('ie-hs-num').checked,
-                    hs_allow_special: document.getElementById('ie-hs-spec').checked
+                    hs_allow_special: document.getElementById('ie-hs-spec').checked,
+                    is_insider_connected: (!isNaN(hsLenRaw) && hsLenRaw > 3) && document.getElementById('ie-hs-ic').checked
                 };
 
                 const { error } = await db.from('flipper').update(payload).eq('id', currentPinball.id);
@@ -977,7 +990,7 @@
             btn.disabled = false; btn.classList.remove('btn-busy');
             if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
             currentPinball.isAktiv = next;
-            currentPinball.status = next ? 'Spielbereit' : 'Wartung (Inaktiv)';
+            currentPinball.status = next ? 'Aktiv' : 'Passiv';
             saveStateToCache();
             renderPage();
             showActionToast(`✓ ${currentPinball.status}`, 'success');

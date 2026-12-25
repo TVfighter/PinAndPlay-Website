@@ -931,3 +931,134 @@ body.tv-display-mode { overflow: hidden; background: radial-gradient(circle at 2
     table.hs-champions-table tbody td:nth-child(3) { grid-column: 1; grid-row: 3; font-size: 14px; }
     table.hs-champions-table tbody td:nth-child(4) { grid-column: 2; grid-row: 2 / 4; justify-self: end; display: flex; align-items: center; gap: 5px; }
 }
+
+/* ==========================================================================
+ *  MOBILE KNOPF-SAMMLUNGEN: SAUBER IN 2. ZEILE UMBRECHEN (KEIN ÜBERLAUF)
+ *  ========================================================================== */
+html, body {
+    max-width: 100vw;
+    overflow-x: hidden;
+}
+.report-actions,
+.report-extra-actions,
+.sort-and-action-group,
+.filter-Toolbar {
+    max-width: 100%;
+    min-width: 0;
+}
+
+@media (max-width: 760px) {
+    .detail-header {
+        flex-wrap: wrap !important;
+        width: 100%;
+        max-width: 100%;
+    }
+    .detail-header-left {
+        flex: 1 1 180px !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+    .detail-header-actions {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        flex-wrap: wrap !important;
+        justify-content: flex-start !important;
+        margin-left: 0 !important;
+        gap: 6px !important;
+    }
+    .detail-header-actions > button,
+    .detail-header-actions > a {
+        flex: 0 1 auto;
+        max-width: 100%;
+        white-space: normal;
+        padding: 7px 11px;
+        font-size: 12px;
+    }
+    .detail-header-actions .dango-wrap {
+        margin-left: auto;
+    }
+    .report-actions > div,
+    .report-extra-actions {
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
+}
+
+/* ==========================================================================
+ *  PASSIV-ANZEIGE (MIT KLEINEM UNTERTITEL "DERZEIT NICHT IN AUFSTELLUNG")
+ *  ========================================================================== */
+.passive-card-status {
+    display: inline-block;
+    margin-top: 4px;
+    color: var(--gold);
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.25;
+}
+.passive-card-status small {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+}
+.badge-inactive-warn small {
+    display: block;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--muted);
+    line-height: 1.2;
+}
+
+/* ==========================================================================
+ *  HIGHSCORES: KLICKBARE ZEILEN FÜR FLIPPER-SCORE-UNTERSEITE
+ *  ========================================================================== */
+table.hs-champions-table tbody tr.hs-row-clickable {
+    cursor: pointer;
+}
+table.hs-champions-table tbody tr.hs-row-clickable:hover {
+    background: rgba(212, 175, 55, 0.11);
+}
+
+/* ==========================================================================
+ *  TV TURNIERMODUS: ADAPTIVE KÄSTCHEN-GRÖSSE & AUTO-SCROLL OHNE SCROLLBAR
+ *  ========================================================================== */
+.tv-scroll-viewport {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.tv-scroll-viewport::-webkit-scrollbar {
+    display: none;
+}
+.tv-tourney-matches-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1.2vh 1.1vw;
+    align-content: start;
+    overflow: visible;
+    padding-bottom: 1vh;
+}
+.tv-tourney-matches-grid.density-medium {
+    grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+    gap: 0.95vh 0.9vw;
+}
+.tv-tourney-matches-grid.density-compact {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 0.8vh 0.75vw;
+}
+.tv-tourney-matches-grid.density-medium .tv-tourney-match-card {
+    padding: 0.85vh 0.85vw;
+}
+.tv-tourney-matches-grid.density-compact .tv-tourney-match-card {
+    padding: 0.65vh 0.7vw;
+}
+.tv-tourney-standings-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65vh;
+    overflow: visible;
+    padding-bottom: 0.8vh;
+}

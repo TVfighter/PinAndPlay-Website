@@ -13,11 +13,12 @@
     <div class="container">
         <div class="detail-header">
             <div class="detail-header-left">
-                <a href="/" class="btn-back" onclick="if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateBackTo('/');}" title="Zurück">←</a>
+                <button type="button" class="btn-back" onclick="goBackSmart('/')" title="Zurück">←</button>
                 <h2 id="feed-heading" style="margin: 0;">Technik</h2>
             </div>
             <div class="detail-header-actions">
-                <button id="feed-add-btn" class="btn-green hidden" onclick="openFeedReportModal(null)">+ Meldung</button>
+                <button type="button" id="feed-archive-toggle" class="btn-switch hidden" onclick="toggleDefekteArchiv()">Archiv</button>
+                <button type="button" id="feed-add-btn" class="btn-green hidden" onclick="openFeedReportModal(null)">+ Meldung</button>
             </div>
         </div>
 
@@ -26,34 +27,24 @@
         <div id="feed-controls" class="report-controls">
             <div class="filter-Toolbar">
                 <div style="flex: 1; min-width: 220px;">
-                    <div id="feed-search-wrap" class="search-input-wrap" style="margin-bottom: 10px;">
+                    <div class="search-input-wrap" style="margin-bottom: 10px;">
                         <input type="text" id="feed-search" placeholder="Meldungen durchsuchen..." oninput="onFeedSearchInput()" autocomplete="off" style="padding-right: 36px;">
                         <button type="button" id="feed-search-clear" class="search-clear-btn hidden" onclick="clearFeedSearch()" title="Suche leeren">×</button>
                     </div>
 
-                    <div id="pin-filter-wrap" style="margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <div style="margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                         <label for="pin-filter" style="font-size: 13px; font-weight: bold; color: var(--muted);">Flipper:</label>
                         <select id="pin-filter" class="bold-sort-select" style="min-width: 200px; margin: 0;" onchange="renderFeed()"></select>
                     </div>
 
-                    <div id="pills-uv" class="filter-pills-group hidden">
-                        <button id="puv-reports" class="filter-pill pill-p2 inactive" onclick="toggleNewsType('reports')">Defekte</button>
-                        <button id="puv-hs" class="filter-pill pill-p3 inactive" onclick="toggleNewsType('hs')">Highscores</button>
-                    </div>
-
-                    <div id="pills-rep" class="filter-pills-group hidden">
-                        <button id="pr-1" class="filter-pill pill-p1 inactive" onclick="toggleRepPrio(1)">Prio 1</button>
-                        <button id="pr-2" class="filter-pill pill-p2 inactive" onclick="toggleRepPrio(2)">Prio 2</button>
-                        <button id="pr-3" class="filter-pill pill-p3 inactive" onclick="toggleRepPrio(3)">Prio 3</button>
-                    </div>
-
-                    <div id="pills-hs" class="filter-pills-group hidden">
-                        <button id="phs-unverif" class="filter-pill pill-unverif inactive" onclick="toggleHsFilter('unverif')">Ungeprüft</button>
-                        <button id="phs-verif" class="filter-pill pill-verif inactive" onclick="toggleHsFilter('verif')">Geprüft</button>
+                    <div id="pills-rep" class="filter-pills-group">
+                        <button type="button" id="pr-1" class="filter-pill pill-p1 inactive" onclick="toggleRepPrio(1)">Prio 1</button>
+                        <button type="button" id="pr-2" class="filter-pill pill-p2 inactive" onclick="toggleRepPrio(2)">Prio 2</button>
+                        <button type="button" id="pr-3" class="filter-pill pill-p3 inactive" onclick="toggleRepPrio(3)">Prio 3</button>
                     </div>
                 </div>
 
-                <div id="feed-sort-group" class="sort-and-action-group">
+                <div class="sort-and-action-group">
                     <button type="button" id="feed-rand-btn" class="btn-random-icon hidden" onclick="pickRandomFeedReport()" title="Zufällige Meldung">🎲</button>
                     <select id="feed-sort" class="bold-sort-select" onchange="renderFeed()"></select>
                 </div>
@@ -165,41 +156,21 @@
         </div>
     </div>
 
-    <!-- MODAL 5: HIGHSCORE PRÜFEN -->
-    <div id="m-vhs" class="modal-overlay hidden">
-        <div class="modal-box" style="max-width: 620px;">
-            <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
-                <h3 style="margin: 0;">Highscore prüfen</h3>
-                <button class="btn-switch" onclick="closeVhs()">Abbrechen</button>
-            </div>
-            <div id="vhs-sum" class="prev-score-banner"></div>
-            <div id="vhs-img" style="background:#0f1115; border:1px solid var(--border-l); border-radius:6px; padding:14px; text-align:center; min-height:170px; display:flex; align-items:center; justify-content:center; margin-bottom:14px;"><i>Lade...</i></div>
-            <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <button id="vhs-ok" class="btn-green" style="flex:2; padding:13px;" onclick="confirmVhs()">✓ Bestätigen &amp; Foto löschen</button>
-                <button class="btn-report" style="flex:1; padding:13px;" onclick="rejectVhs()">Ablehnen &amp; Entfernen</button>
-            </div>
-        </div>
-    </div>
-
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="/app.js"></script>
     <script>
         let feedMode = 'eingang';
-        const selectedNewsTypes = new Set();
         const selectedRepPrios = new Set();
-        const selectedHsStates = new Set();
         const expandedFeedReportIds = new Set();
         let visibleFeedReportIds = [];
 
-        let editId = null, resolveId = null, mergeId = null, vhsId = null;
+        let editId = null, resolveId = null, mergeId = null;
         let feedSplitLinesDraft = [];
-        let activeFeedVhsBlobUrl = null;
 
         const HEADINGS = {
             eingang: 'Neuigkeiten',
             defekte: 'Offene Defekte',
-            archiv: 'Archiv',
-            highscores: 'Highscores'
+            archiv: 'Archiv (Behoben)'
         };
 
         const SORTS = {
@@ -215,12 +186,6 @@
                 { v: 'res-desc', l: 'Behoben: Neueste' },
                 { v: 'res-asc', l: 'Behoben: Älteste' },
                 { v: 'pin-asc', l: 'Flipper: A → Z' }
-            ],
-            highscores: [
-                { v: 'hs-unv', l: 'Ungeprüft & Neueste' },
-                { v: 'hs-date', l: 'Datum ↓' },
-                { v: 'hs-score', l: 'Punkte ↓' },
-                { v: 'pin-asc', l: 'Flipper: A → Z' }
             ]
         };
 
@@ -234,23 +199,17 @@
             if (focusRepId > 0) sessionStorage.setItem('pinplay_focus_report', String(focusRepId));
         }
 
-        function toggleNewsType(typeKey) {
-            if (selectedNewsTypes.has(typeKey)) selectedNewsTypes.delete(typeKey);
-            else selectedNewsTypes.add(typeKey);
-            syncFilterPillClasses();
+        function toggleDefekteArchiv() {
+            const next = feedMode === 'archiv' ? 'defekte' : 'archiv';
+            feedMode = next;
+            window.history.replaceState({}, '', `/technik/${next}`);
+            initFilters();
             renderFeed();
         }
 
         function toggleRepPrio(prioNum) {
             if (selectedRepPrios.has(prioNum)) selectedRepPrios.delete(prioNum);
             else selectedRepPrios.add(prioNum);
-            syncFilterPillClasses();
-            renderFeed();
-        }
-
-        function toggleHsFilter(stateKey) {
-            if (selectedHsStates.has(stateKey)) selectedHsStates.delete(stateKey);
-            else selectedHsStates.add(stateKey);
             syncFilterPillClasses();
             renderFeed();
         }
@@ -264,14 +223,8 @@
         }
 
         function syncFilterPillClasses() {
-            ['reports', 'hs'].forEach((k) => {
-                document.getElementById(`puv-${k}`)?.classList.toggle('inactive', !selectedNewsTypes.has(k));
-            });
             [1, 2, 3].forEach((n) => {
                 document.getElementById(`pr-${n}`)?.classList.toggle('inactive', !selectedRepPrios.has(n));
-            });
-            ['unverif', 'verif'].forEach((k) => {
-                document.getElementById(`phs-${k}`)?.classList.toggle('inactive', !selectedHsStates.has(k));
             });
         }
 
@@ -307,7 +260,11 @@
         function initFilters() {
             const pf = document.getElementById('pin-filter');
             const prev = pf.value || 'all';
-            pf.innerHTML = '<option value="all">Alle Flipper</option>' + [...pinballs].sort((a, b) => getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de')).map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('');
+            pf.innerHTML = '<option value="all">Alle Flipper</option>'
+                + [...pinballs]
+                    .sort((a, b) => getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de'))
+                    .map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`)
+                    .join('');
             pf.value = prev;
 
             const sf = document.getElementById('feed-sort');
@@ -320,7 +277,7 @@
             const pCol = r.prio === 1 ? 'var(--red)' : (r.prio === 2 ? 'var(--orange)' : (r.prio === 3 ? 'var(--blue)' : 'var(--gold)'));
             const pLbl = r.prio === 1 ? 'PRIO 1' : (r.prio === 2 ? 'PRIO 2' : (r.prio === 3 ? 'PRIO 3' : 'PRIO OFFEN'));
             const canM = hasPerm('manage_reports');
-            const linkedParts = partsOrdersDB.filter((o) => o.reportId === r.id && o.status !== 'geliefert').length;
+            const linkedParts = partsOrdersDB.filter((o) => o.reportId === r.id && o.status !== 'geliefert' && o.status !== 'aus_lager').length;
             const peers = reportsDB.filter((x) => x.pinballId === r.pinballId && x.status === r.status && x.id !== r.id);
             const f1 = escJsArg(r.foto_url || ''), f2 = escJsArg(r.loesung_foto_url || '');
             const inTodo = isReportInTodo(r.id);
@@ -395,77 +352,47 @@
                 </div>`;
         }
 
-        function buildHsCard(h) {
-            const canV = hasPerm('verify_highscores');
-            const sf = escJsArg(h.beweisfoto || '');
-            return `
-                <div class="report-comment ${!h.verifiziert ? 'unverified-card' : ''}" style="border-left:5px solid ${h.verifiziert ? 'var(--green)' : 'var(--gold)'};">
-                    <div class="report-header-bar" style="margin-bottom:8px; padding-bottom:8px;">
-                        <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-                            <a href="${getFlipperUrl(h.pinballId, true)}" class="flipper-origin-badge" onclick="prepFlipperNav('highscore')">🏆 ${escHtml(pinName(h.pinballId))}</a>
-                            ${h.verifiziert ? '' : '<span class="badge-unverified">UNGEPRÜFT</span>'}
-                        </div>
-                        <span style="color:var(--muted); font-size:12px;">${formatDateTime(h.date)}</span>
-                    </div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                        <div>
-                            <strong style="color:var(--gold-l); font-size:16px;">${escHtml(getFormattedPlayerDisplay(h.initials))}</strong>
-                            — <strong style="font-size:17px;">${formatScore(h.score)}</strong>
-                        </div>
-                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            ${(!h.verifiziert && canV) ? `<button class="btn-green" onclick="openVhs(${h.id})">Prüfen</button>` : ''}
-                            ${canV ? `<button class="btn-report" onclick="delHs(${h.id}, '${sf}')">Löschen</button>` : ''}
-                        </div>
-                    </div>
-                </div>`;
-        }
-
         function renderFeed() {
             renderTechSubnav('tech-subnav', feedMode);
             document.getElementById('feed-heading').innerText = HEADINGS[feedMode] || 'Technik';
-            document.getElementById('feed-add-btn').classList.toggle('hidden', !hasPerm('manage_reports') || feedMode === 'eingang');
 
             const isNews = feedMode === 'eingang';
-            const ctrl = document.getElementById('feed-controls');
-            ctrl.className = 'report-controls' + (feedMode === 'archiv' ? ' resolved-mode-controls' : ((isNews || feedMode === 'highscores') ? ' highscore-mode-controls' : ''));
+            const isArchiv = feedMode === 'archiv';
 
-            document.getElementById('feed-search-wrap').classList.toggle('hidden', isNews);
-            document.getElementById('pin-filter-wrap').style.display = isNews ? 'none' : 'flex';
-            document.getElementById('feed-sort-group').classList.toggle('hidden', isNews);
-            document.getElementById('pills-uv').classList.toggle('hidden', !isNews);
-            document.getElementById('pills-rep').classList.toggle('hidden', feedMode !== 'defekte' && feedMode !== 'archiv');
-            document.getElementById('pills-hs').classList.toggle('hidden', feedMode !== 'highscores');
+            // Archiv <-> Defekte Umschalt-Knopf oben rechts
+            const archBtn = document.getElementById('feed-archive-toggle');
+            archBtn.classList.toggle('hidden', isNews);
+            if (!isNews) {
+                const openCnt = reportsDB.filter((r) => r.status === 'offen' && r.verifiziert).length;
+                const archCnt = reportsDB.filter((r) => r.status === 'behoben').length;
+                if (isArchiv) {
+                    archBtn.innerText = `← Defekte (${openCnt})`;
+                    archBtn.style.borderColor = 'var(--red)';
+                    archBtn.style.color = '#ff7b72';
+                } else {
+                    archBtn.innerText = `Archiv (${archCnt})`;
+                    archBtn.style.borderColor = 'var(--green)';
+                    archBtn.style.color = '#7ee787';
+                }
+            }
+
+            document.getElementById('feed-add-btn').classList.toggle('hidden', !hasPerm('manage_reports') || isNews || isArchiv);
+
+            const ctrl = document.getElementById('feed-controls');
+            ctrl.className = 'report-controls' + (isArchiv ? ' resolved-mode-controls' : '') + (isNews ? ' hidden' : '');
 
             const box = document.getElementById('feed-list');
             const randBtn = document.getElementById('feed-rand-btn');
 
             if (isNews) {
-                const canRep = hasPerm('view_reports');
-                const canHs = hasPerm('verify_highscores');
-                document.getElementById('puv-reports').classList.toggle('hidden', !canRep);
-                document.getElementById('puv-hs').classList.toggle('hidden', !canHs);
+                const items = reportsDB
+                    .filter((r) => r.status === 'offen' && !r.verifiziert && !isCreatedByMe(r.createdByUserId))
+                    .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
 
-                const showReports = canRep && (selectedNewsTypes.size === 0 || selectedNewsTypes.has('reports'));
-                const showHs = canHs && (selectedNewsTypes.size === 0 || selectedNewsTypes.has('hs'));
-
-                const items = [];
-                if (showReports) {
-                    reportsDB
-                        .filter((r) => r.status === 'offen' && !r.verifiziert && !isCreatedByMe(r.createdByUserId))
-                        .forEach((r) => items.push({ k: 'r', t: new Date(r.date).getTime() || 0, d: r }));
-                }
-                if (showHs) {
-                    highscoresDB
-                        .filter((h) => !h.verifiziert && !isCreatedByMe(h.createdByUserId))
-                        .forEach((h) => items.push({ k: 'h', t: new Date(h.date).getTime() || 0, d: h }));
-                }
-
-                items.sort((a, b) => b.t - a.t);
-                visibleFeedReportIds = items.filter((x) => x.k === 'r').map((x) => x.d.id);
-
+                visibleFeedReportIds = items.map((r) => r.id);
                 box.innerHTML = items.length
-                    ? items.map((x) => x.k === 'r' ? buildReportCard(x.d) : buildHsCard(x.d)).join('')
-                    : '<p style="color:#7ee787; font-weight:bold; padding:12px;">✓ Keine offenen Prüfungen.</p>';
+                    ? items.map((r) => buildReportCard(r)).join('')
+                    : '<p style="color:#7ee787; font-weight:bold; padding:12px;">✓ Keine unverifizierten Defekte.</p>';
                 return;
             }
 
@@ -473,27 +400,6 @@
             const sort = document.getElementById('feed-sort').value;
             const q = (document.getElementById('feed-search')?.value || '').trim().toLowerCase();
             const matchPin = (id) => pf === 'all' || String(id) === String(pf);
-
-            if (feedMode === 'highscores') {
-                visibleFeedReportIds = [];
-                randBtn.classList.add('hidden');
-                const list = highscoresDB
-                    .filter((h) => matchPin(h.pinballId))
-                    .filter((h) => !q || `${h.initials} ${h.score} ${pinName(h.pinballId)} ${pinShort(h.pinballId)}`.toLowerCase().includes(q))
-                    .filter((h) => {
-                        if (selectedHsStates.size === 0) return true;
-                        return h.verifiziert ? selectedHsStates.has('verif') : selectedHsStates.has('unverif');
-                    })
-                    .sort((a, b) => {
-                        if (sort === 'hs-score') return b.score - a.score;
-                        if (sort === 'hs-date') return new Date(b.date) - new Date(a.date);
-                        if (sort === 'pin-asc') return getPinSortName(pinName(a.pinballId)).localeCompare(getPinSortName(pinName(b.pinballId)), 'de');
-                        if (a.verifiziert !== b.verifiziert) return a.verifiziert ? 1 : -1;
-                        return new Date(b.date) - new Date(a.date);
-                    });
-                box.innerHTML = list.length ? list.map((h) => buildHsCard(h)).join('') : '<p style="color:var(--muted);"><i>Keine Highscores.</i></p>';
-                return;
-            }
 
             const isDefekte = feedMode === 'defekte';
             const statusTarget = isDefekte ? 'offen' : 'behoben';
@@ -513,7 +419,7 @@
                 const rA = new Date(a.behobenAm || a.date).getTime() || 0, rB = new Date(b.behobenAm || b.date).getTime() || 0;
                 if (sort === 'res-desc') return rB - rA;
                 if (sort === 'res-asc') return rA - rB;
-                if (sort === 'pin-asc') return pinName(a.pinballId).localeCompare(pinName(b.pinballId), 'de');
+                if (sort === 'pin-asc') return getPinSortName(pinName(a.pinballId)).localeCompare(getPinSortName(pinName(b.pinballId)), 'de');
                 if (sort === 'merge-desc') return (b.mergeCount - a.mergeCount) || (dB - dA);
                 if (sort === 'effort-asc') return ((a.zeitaufwand || 99) - (b.zeitaufwand || 99)) || (dB - dA);
                 if (sort === 'effort-desc') return ((b.zeitaufwand || 0) - (a.zeitaufwand || 0)) || (dB - dA);
@@ -526,7 +432,7 @@
             box.innerHTML = list.length ? list.map((r) => buildReportCard(r)).join('') : '<p style="color:var(--muted);"><i>Keine Meldungen.</i></p>';
         }
 
-        // --- ZERTEILEN AN ZEILENUMBRÜCHEN (AUS DEM BEARBEITEN-MODAL) ---
+        // --- ZERTEILEN AN ZEILENUMBRÜCHEN ---
 
         function openFeedSplitConfirmFromModal() {
             if (!editId) return;
@@ -585,21 +491,12 @@
 
         function renderFeedDuplicateSuggestions(srcReport) {
             const box = document.getElementById('mr-dup-box');
-            if (!srcReport || srcReport.verifiziert) {
-                box.classList.add('hidden');
-                box.innerHTML = '';
-                return;
-            }
+            if (!srcReport || srcReport.verifiziert) { box.classList.add('hidden'); box.innerHTML = ''; return; }
 
             const ranked = findSimilarOpenReports(srcReport.pinballId, srcReport.text, srcReport.id);
             const strong = ranked.filter((x) => x.score > 0).slice(0, 4);
             const shown = strong.length > 0 ? strong : ranked.slice(0, 3);
-
-            if (shown.length === 0) {
-                box.classList.add('hidden');
-                box.innerHTML = '';
-                return;
-            }
+            if (!shown.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
 
             box.classList.remove('hidden');
             box.innerHTML = `
@@ -633,15 +530,16 @@
                 closeFeedReportModal();
                 showActionToast(`✓ Angehängt (${sum}x).`, 'success');
                 await reloadFeed();
-            } catch (e) {
-                showActionToast('Fehler: ' + e.message, 'error');
-            }
+            } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
         }
 
         function openFeedReportModal(id) {
             editId = id;
             const sel = document.getElementById('mr-pin');
-            sel.innerHTML = [...pinballs].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('');
+            sel.innerHTML = [...pinballs]
+                .sort((a, b) => getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de'))
+                .map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`)
+                .join('');
             document.getElementById('mr-file').value = '';
             document.getElementById('mr-split-btn').classList.toggle('hidden', id === null);
             if (id === null) {
@@ -678,11 +576,7 @@
             const cause = document.getElementById('mr-cause').value.trim();
             const file = document.getElementById('mr-file').files[0];
 
-            if (![1, 2, 3].includes(prio)) {
-                showActionToast('Bitte Priorität (1–3) wählen!', 'error');
-                document.getElementById('mr-prio').focus();
-                return;
-            }
+            if (![1, 2, 3].includes(prio)) { showActionToast('Bitte Priorität (1–3) wählen!', 'error'); document.getElementById('mr-prio').focus(); return; }
             if (!desc) { showActionToast('Bitte Beschreibung eingeben!', 'error'); return; }
 
             const btn = document.getElementById('mr-save');
@@ -768,75 +662,22 @@
             await reloadFeed();
         }
 
-        async function openVhs(id) {
-            const h = highscoresDB.find((x) => x.id === id);
-            if (!h) return;
-            vhsId = id;
-            if (activeFeedVhsBlobUrl) { URL.revokeObjectURL(activeFeedVhsBlobUrl); activeFeedVhsBlobUrl = null; }
-            document.getElementById('vhs-sum').innerHTML = `<strong style="color:var(--gold-l);">${escHtml(pinName(h.pinballId))}</strong> • <strong>${escHtml(getFormattedPlayerDisplay(h.initials))}</strong> — <strong style="color:#7ee787; font-size:18px;">${formatScore(h.score)}</strong>`;
-            const box = document.getElementById('vhs-img');
-            document.getElementById('m-vhs').classList.remove('hidden');
-            if (!h.beweisfoto) { box.innerHTML = '<strong style="color:#ff7b72;">Kein Beweisfoto.</strong>'; return; }
-            box.innerHTML = '<i>Lade...</i>';
-            try {
-                activeFeedVhsBlobUrl = await fetchPrivateMediaBlobUrl(h.beweisfoto);
-                box.innerHTML = `<a href="${activeFeedVhsBlobUrl}" target="_blank"><img src="${activeFeedVhsBlobUrl}" style="max-width:100%; max-height:380px; border-radius:6px;"></a>`;
-            } catch (err) {
-                box.innerHTML = `<span style="color:var(--red);">Fehler: ${escHtml(err.message)}</span>`;
-            }
-        }
-        function closeVhs() {
-            document.getElementById('m-vhs').classList.add('hidden');
-            if (activeFeedVhsBlobUrl) { URL.revokeObjectURL(activeFeedVhsBlobUrl); activeFeedVhsBlobUrl = null; }
-            vhsId = null;
-        }
-        async function confirmVhs() {
-            const h = highscoresDB.find((x) => x.id === vhsId);
-            if (!h) return;
-            const prev = highscoresDB.filter((x) => x.pinballId === h.pinballId && x.verifiziert && x.id !== h.id && isSamePlayerIdentity(x.initials, h.initials, h.pinballId));
-            if (prev.length && h.score <= Math.max(...prev.map((x) => x.score))) { showActionToast('Höherer/gleicher Rekord bereits vorhanden.', 'error'); return; }
-            const btn = document.getElementById('vhs-ok');
-            btn.disabled = true; btn.classList.add('btn-busy');
-            try {
-                if (h.beweisfoto) await deleteMediaFile(h.beweisfoto, 'highscore');
-                const { error } = await db.from('highscore').update({ verifiziert: true, beweisfoto: '' }).eq('id', h.id);
-                if (error) throw error;
-                await removeOldLowerPlayerScores(h.pinballId, h.initials, h.id, h.score);
-                closeVhs(); showActionToast('✓ Bestätigt.', 'success'); await reloadFeed();
-            } catch (e) { showActionToast('Fehler: ' + e.message, 'error'); }
-            finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
-        }
-        async function rejectVhs() {
-            const h = highscoresDB.find((x) => x.id === vhsId);
-            if (!h || !confirm('Highscore ablehnen und entfernen?')) return;
-            if (h.beweisfoto) await deleteMediaFile(h.beweisfoto, 'highscore');
-            await db.from('highscore').delete().eq('id', h.id);
-            closeVhs(); await reloadFeed();
-        }
-        async function delHs(id, f) {
-            if (!confirm('Highscore löschen?')) return;
-            if (f) await deleteMediaFile(f, 'highscore');
-            const { error } = await db.from('highscore').delete().eq('id', id);
-            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
-            await reloadFeed();
-        }
-
         async function reloadFeed() { await loadAllDatabaseData(); renderSharedHeader(); renderFeed(); }
 
         window.addEventListener('DOMContentLoaded', async () => {
             const seg = (getPathSegments()[1] || 'eingang').toLowerCase();
-            feedMode = ['eingang', 'defekte', 'archiv', 'highscores'].includes(seg) ? seg : 'eingang';
+            if (seg === 'highscores') {
+                window.location.replace('/highscores/verwalten');
+                return;
+            }
+            feedMode = ['eingang', 'defekte', 'archiv'].includes(seg) ? seg : 'eingang';
 
             await initSharedApp(() => {
                 if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
                 renderFeed();
             });
             if (!isLoggedIn) { redirectToLoginWithReturn(); return; }
-
-            const canRep = hasPerm('view_reports'), canHs = hasPerm('verify_highscores');
-            if ((feedMode === 'defekte' || feedMode === 'archiv') && !canRep) { window.location.href = getDefaultTechUrl(); return; }
-            if (feedMode === 'highscores' && !canHs) { window.location.href = getDefaultTechUrl(); return; }
-            if (feedMode === 'eingang' && !canRep && !canHs) { window.location.href = getDefaultTechUrl(); return; }
+            if (!hasPerm('view_reports')) { window.location.href = getDefaultTechUrl(); return; }
 
             initFilters();
             renderFeed();

@@ -16,7 +16,7 @@
             </div>
         </div>
 
-        <!-- LINKE SPALTE B: TURNIERMODUS (QR VOR START / AKTIVE MATCHES / SIEGERPODEST) -->
+        <!-- LINKE SPALTE B: TURNIERMODUS (QR VOR START / MATCH-KÄSTCHEN / SIEGERPODEST) -->
         <div id="tv-tourney-left" class="tv-tourney-left hidden"></div>
 
         <!-- RECHTE SPALTE -->
@@ -38,7 +38,7 @@
                 </div>
             </div>
 
-            <!-- RECHTS OBEN B: TURNIER-RANGLISTE (ENDET ÜBER DEM TAGES-QR) -->
+            <!-- RECHTS OBEN B: TURNIER-RANGLISTE (ENDET ÜBER DEM TAGES-QR, SCROLLT BEI BEDARF) -->
             <div id="tv-tourney-right" class="tv-panel-card tv-tourney-standings-panel hidden"></div>
 
             <!-- RECHTS UNTEN (IMMER SICHTBAR): TAGES-QR-CODE -->
@@ -75,8 +75,6 @@
         const pathSec = parseInt(getPathSegments()[1] || '12', 10);
         const SLIDE_SECONDS = (!isNaN(pathSec) && pathSec >= 4) ? pathSec : 12;
         const SLIDE_MS = SLIDE_SECONDS * 1000;
-        const MATCHES_PER_PAGE = 8;
-        const STANDINGS_PER_PAGE = 10;
 
         const CROWN_SVG = `
             <svg class="tv-crown-svg" viewBox="0 0 64 44" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -109,10 +107,14 @@
         let tvTPlayers = [];
         let tvTRounds = [];
         let tvTGames = [];
-        let tvMatchPage = 0;
-        let tvStandingsPage = 0;
-        let lastTourneyQrKey = '';
         let lastTourneyRenderHash = '';
+
+        // Auto-Scroll State (pro Scroll-Container getrennt)
+        const autoScrollStates = {
+            matches:   { pos: 0, dir: 1, pauseUntil: 0, speedPxPerSec: 26 },
+            standings: { pos: 0, dir: 1, pauseUntil: 0, speedPxPerSec: 22 }
+        };
+        let lastAnimTs = 0;
 
         function formatPts(val) {
             const n = Number(val || 0);
@@ -131,6 +133,44 @@
         function getPinName(id) {
             if (!id) return 'Ohne Arena';
             return pinballs.find((p) => p.id === id)?.name || `Flipper #${id}`;
+        }
+
+        function tickAutoScroll(nowTs) {
+            const dt = lastAnimTs ? Math.min(0.1, (nowTs - lastAnimTs) / 1000) : 0;
+            lastAnimTs = nowTs;
+
+            if (tvTourney && !isPaused && dt > 0) {
+                const map = [
+                    { el: document.getElementById('tv-matches-scroll'), st: autoScrollStates.matches },
+                    { el: document.getElementById('tv-standings-scroll'), st: autoScrollStates.standings }
+                ];
+
+                map.forEach(({ el, st }) => {
+                    if (!el) return;
+                    const maxScroll = el.scrollHeight - el.clientHeight;
+                    if (maxScroll <= 6) {
+                        st.pos = 0;
+                        st.dir = 1;
+                        el.scrollTop = 0;
+                        return;
+                    }
+                    if (nowTs < st.pauseUntil) return;
+
+                    st.pos += st.dir * st.speedPxPerSec * dt;
+                    if (st.pos >= maxScroll) {
+                        st.pos = maxScroll;
+                        st.dir = -1;
+                        st.pauseUntil = nowTs + 3500;
+                    } else if (st.pos <= 0) {
+                        st.pos = 0;
+                        st.dir = 1;
+                        st.pauseUntil = nowTs + 3500;
+                    }
+                    el.scrollTop = st.pos;
+                });
+            }
+
+            requestAnimationFrame(tickAutoScroll);
         }
 
         function updateLiveClockAndTimers() {
@@ -170,7 +210,7 @@
                 parts = [
                     'i.pinandplay.de',
                     'Carl-Zeiss-Straße 6, Waghäusel-Kirrlach',
-                    activePins > 0 ? `${activePins} Flipper spielbereit` : 'Pin & Play Retro Gaming',
+                    activePins > 0 ? `${activePins} Flipper aktiv` : 'Pin & Play Retro Gaming',
                     'Scanne den Tages-QR-Code für Highscores & Flipper AN'
                 ];
                 if (liveTourney) parts.push(`Turnier LIVE: ${liveTourney.name} — i.pinandplay.de/turnier`);
@@ -217,7 +257,7 @@
             renderQrIntoBox(window.location.host.toUpperCase());
         }
 
-        // --- TURNIER-DATEN & RANGLISTE (IDENTISCH ZU turnier.html) ---
+        // --- TURNIER-DATEN & RANGLISTE ---
 
         async function loadTvTournamentState() {
             try {
@@ -336,30 +376,26 @@
             const latestRound = tvTRounds.length ? tvTRounds[tvTRounds.length - 1] : null;
             const roundGames = latestRound
                 ? tvTGames.filter((g) => g.round_id === latestRound.id).sort((a, b) => {
-                    // Laufende Matches zuerst anzeigen
                     if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
                     return a.group_index - b.group_index;
                 })
                 : [];
 
-            // Beitritts-QR-Code nur anzeigen, solange Anmeldung offen ist / noch keine Runde läuft
             const showJoinQr = (tvTourney.status === 'published' || tvTourney.status === 'draft' || !latestRound) && tvTourney.status !== 'completed';
             const showCompletedPodium = tvTourney.status === 'completed';
-
-            const totalMatchPages = Math.max(1, Math.ceil(roundGames.length / MATCHES_PER_PAGE));
-            if (tvMatchPage >= totalMatchPages) tvMatchPage = 0;
-            const totalStandPages = Math.max(1, Math.ceil(standings.length / STANDINGS_PER_PAGE));
-            if (tvStandingsPage >= totalStandPages) tvStandingsPage = 0;
 
             const hash = JSON.stringify({
                 id: tvTourney.id, status: tvTourney.status, name: tvTourney.name, code: tvTourney.join_code,
                 pLen: tvTPlayers.length, rId: latestRound?.id, rNum: latestRound?.round_number,
                 games: roundGames.map((g) => `${g.id}:${g.status}:${g.flipper_id}:${JSON.stringify(g.results)}`),
-                stand: standings.map((s) => `${s.rank}:${s.player.id}:${s.points}`),
-                mp: tvMatchPage, sp: tvStandingsPage
+                stand: standings.map((s) => `${s.rank}:${s.player.id}:${s.points}`)
             });
             if (!force && hash === lastTourneyRenderHash) return;
             lastTourneyRenderHash = hash;
+
+            // Scrollpositionen merken, falls die Daten sich nur leicht aktualisieren
+            const prevMatchesScroll = document.getElementById('tv-matches-scroll')?.scrollTop || 0;
+            const prevStandScroll = document.getElementById('tv-standings-scroll')?.scrollTop || 0;
 
             // --- LINKE SEITE ---
             if (showJoinQr) {
@@ -383,7 +419,6 @@
                     </div>`;
                 const qrSize = Math.max(180, Math.min(320, Math.round(window.innerHeight * 0.32)));
                 renderCompactQr(document.getElementById('tv-tourney-join-qr'), joinUrl, qrSize);
-                lastTourneyQrKey = joinUrl;
             } else if (showCompletedPodium) {
                 const top3 = standings.slice(0, 3);
                 leftEl.innerHTML = `
@@ -405,13 +440,18 @@
             } else {
                 const nowMs = Date.now();
                 const openCount = roundGames.filter((g) => g.status !== 'completed').length;
-                const pageSlice = roundGames.slice(tvMatchPage * MATCHES_PER_PAGE, (tvMatchPage + 1) * MATCHES_PER_PAGE);
                 const roundTitle = latestRound.is_tiebreaker
                     ? `⚡ TIEBREAKER (RUNDE ${latestRound.round_number})`
                     : `RUNDE ${latestRound.round_number}`;
-                const pageIndicator = totalMatchPages > 1 ? ` • Seite ${tvMatchPage + 1}/${totalMatchPages}` : '';
 
-                const cardsHtml = pageSlice.map((g) => {
+                // Adaptive Kästchen-Größe: je mehr Matches, desto kompakter
+                const count = roundGames.length;
+                const densityCls = count >= 13 ? 'density-compact' : (count >= 9 ? 'density-medium' : '');
+                const titleFont = count >= 13 ? 'clamp(12px, 1.0vw, 18px)' : (count >= 9 ? 'clamp(13px, 1.12vw, 20px)' : 'clamp(14px, 1.25vw, 23px)');
+                const rowFont = count >= 13 ? 'clamp(12px, 1.0vw, 18px)' : (count >= 9 ? 'clamp(13px, 1.12vw, 20px)' : 'clamp(14px, 1.25vw, 22px)');
+                const rowPad = count >= 13 ? '0.28vh 0.45vw' : (count >= 9 ? '0.35vh 0.48vw' : '0.45vh 0.5vw');
+
+                const cardsHtml = roundGames.map((g) => {
                     const pids = Array.isArray(g.player_ids) ? g.player_ids : [];
                     const res = (g.results && typeof g.results === 'object') ? g.results : {};
                     const isDone = g.status === 'completed';
@@ -432,7 +472,7 @@
                             ? `<span class="${place <= 3 ? `rank-badge rank-${place}` : 'perm-tag-pill'}">${place}.</span>`
                             : '';
                         return `
-                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:0.45vh 0.5vw; border-radius:5px; background:rgba(0,0,0,0.28); margin-bottom:0.45vh; font-size:clamp(14px, 1.25vw, 22px);">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:${rowPad}; border-radius:5px; background:rgba(0,0,0,0.28); margin-bottom:0.35vh; font-size:${rowFont};">
                                 <span class="pin-name-truncate"><span style="color:var(--muted); font-size:0.8em; margin-right:6px;">P${i + 1}</span><strong>${escHtml(pl ? pl.name : `#${pid}`)}</strong></span>
                                 ${right}
                             </div>`;
@@ -440,9 +480,9 @@
 
                     return `
                         <div class="tv-tourney-match-card ${isDone ? 'done' : ''}">
-                            <div class="tourney-match-header" style="margin-bottom:0.7vh; padding-bottom:0.55vh;">
+                            <div class="tourney-match-header" style="margin-bottom:0.55vh; padding-bottom:0.45vh;">
                                 <div class="tourney-match-left">
-                                    <strong style="color:var(--gold-l); font-size:clamp(14px, 1.25vw, 23px);" class="pin-name-truncate">📍 ${escHtml(getPinName(g.flipper_id))}</strong>
+                                    <strong style="color:var(--gold-l); font-size:${titleFont};" class="pin-name-truncate">📍 ${escHtml(getPinName(g.flipper_id))}</strong>
                                 </div>
                                 <div class="tourney-match-right">${timerHtml}</div>
                             </div>
@@ -451,19 +491,29 @@
                 }).join('');
 
                 leftEl.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:1.3vh; padding-bottom:1vh; border-bottom:1.5px solid var(--gold-b);">
+                    <div style="display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin-bottom:1.1vh; padding-bottom:0.9vh; border-bottom:1.5px solid var(--gold-b); flex-shrink:0;">
                         <div style="min-width:0;">
-                            <div class="tv-arcade-kicker" style="text-align:left; font-size:clamp(14px, 1.25vw, 22px);">${escHtml(roundTitle)}${pageIndicator}</div>
-                            <h1 style="margin:0.3vh 0 0 0; font-size:clamp(22px, 2.2vw, 40px); color:#fff;" class="pin-name-truncate">${escHtml(tvTourney.name)}</h1>
+                            <div class="tv-arcade-kicker" style="text-align:left; font-size:clamp(14px, 1.25vw, 22px);">${escHtml(roundTitle)}</div>
+                            <h1 style="margin:0.25vh 0 0 0; font-size:clamp(22px, 2.2vw, 40px); color:#fff;" class="pin-name-truncate">${escHtml(tvTourney.name)}</h1>
                         </div>
                         <div style="font-size:clamp(14px, 1.2vw, 22px); font-weight:800; color:${openCount > 0 ? '#7ee787' : 'var(--gold-l)'}; flex-shrink:0;">
                             ${openCount > 0 ? `${openCount} aktiv` : '✓ Fertig'}
                         </div>
                     </div>
-                    <div class="tv-tourney-matches-grid">${cardsHtml}</div>`;
+                    <div id="tv-matches-scroll" class="tv-scroll-viewport">
+                        <div class="tv-tourney-matches-grid ${densityCls}">${cardsHtml}</div>
+                    </div>`;
+
+                const mScroll = document.getElementById('tv-matches-scroll');
+                if (mScroll) {
+                    const maxM = Math.max(0, mScroll.scrollHeight - mScroll.clientHeight);
+                    autoScrollStates.matches.pos = Math.min(prevMatchesScroll, maxM);
+                    mScroll.scrollTop = autoScrollStates.matches.pos;
+                    if (prevMatchesScroll === 0) autoScrollStates.matches.pauseUntil = performance.now() + 3000;
+                }
             }
 
-            // --- RECHTE SEITE (RANGLISTE / TEILNEHMER ÜBER DEM TAGES-QR) ---
+            // --- RECHTE SEITE (ALLE EINTRÄGE, AUTO-SCROLL ÜBER DEM TAGES-QR) ---
             const cm = tvTourney.cutoff_mode || (tvTourney.finals_cutoff > 0 ? 'rank' : 'none');
             const cv = Number(tvTourney.cutoff_value || tvTourney.finals_cutoff || 0);
             const leaderPts = standings[0]?.points ?? 0;
@@ -472,21 +522,17 @@
             else if (cm === 'points' && cv > 0) cutoffGlobalIdx = standings.findIndex((s) => s.points < cv);
             else if (cm === 'points_behind' && cv >= 0) cutoffGlobalIdx = standings.findIndex((s) => (leaderPts - s.points) > cv);
 
-            const startIdx = tvStandingsPage * STANDINGS_PER_PAGE;
-            const standSlice = standings.slice(startIdx, startIdx + STANDINGS_PER_PAGE);
-            const stPageLbl = totalStandPages > 1 ? ` (${tvStandingsPage + 1}/${totalStandPages})` : '';
-            const rightHeading = showJoinQr ? `ANGEMELDET (${standings.length})` : `RANGLISTE${stPageLbl}`;
+            const rightHeading = showJoinQr ? `ANGEMELDET (${standings.length})` : `RANGLISTE`;
 
-            const standRows = standSlice.map((s, localIdx) => {
-                const globalIdx = startIdx + localIdx;
+            const standRows = standings.map((s, globalIdx) => {
                 const cutLine = (cutoffGlobalIdx > 0 && globalIdx === cutoffGlobalIdx && !showJoinQr)
                     ? '<div style="text-align:center; font-size:11px; font-weight:800; color:var(--gold-l); border-top:2px dashed var(--gold); padding-top:2px; margin:2px 0;">▲ CUTOFF ▲</div>'
                     : '';
                 const rankColor = s.rank === 1 ? 'var(--gold-l)' : (s.rank === 2 ? '#e5e7eb' : (s.rank === 3 ? '#f59e0b' : 'var(--muted)'));
                 return cutLine + `
-                    <div class="tv-mini-rank-row" style="font-size:clamp(13px, 1.15vw, 20px); padding:0.55vh 0.8vw; ${s.player.active ? '' : 'opacity:0.5;'}">
-                        <div style="display:flex; align-items:center; gap:0.65vw; min-width:0; flex:1;">
-                            <strong style="color:${rankColor}; min-width:2.2vw; flex-shrink:0;">${showJoinQr ? `#${globalIdx + 1}` : `${s.rank}.`}</strong>
+                    <div class="tv-mini-rank-row" style="font-size:clamp(13px, 1.12vw, 19px); padding:0.5vh 0.75vw; ${s.player.active ? '' : 'opacity:0.5;'}">
+                        <div style="display:flex; align-items:center; gap:0.6vw; min-width:0; flex:1;">
+                            <strong style="color:${rankColor}; min-width:2.1vw; flex-shrink:0;">${showJoinQr ? `#${globalIdx + 1}` : `${s.rank}.`}</strong>
                             <strong class="pin-name-truncate" style="color:#fff;">${escHtml(s.player.name)}</strong>
                         </div>
                         ${showJoinQr ? '' : `<strong style="color:var(--gold-l); font-variant-numeric:tabular-nums; flex-shrink:0; margin-left:8px;">${formatPts(s.points)}</strong>`}
@@ -494,12 +540,22 @@
             }).join('');
 
             rightEl.innerHTML = `
-                <div class="tv-arcade-kicker" style="font-size:clamp(14px, 1.3vw, 24px); text-align:center; padding-bottom:0.7vh; border-bottom:1px solid var(--gold-b);">
+                <div class="tv-arcade-kicker" style="font-size:clamp(14px, 1.3vw, 24px); text-align:center; padding-bottom:0.7vh; border-bottom:1px solid var(--gold-b); flex-shrink:0;">
                     ${escHtml(rightHeading)}
                 </div>
-                <div class="tv-tourney-standings-list">
-                    ${standRows || '<div style="color:var(--muted); text-align:center; margin-top:2vh;">Noch keine Spieler</div>'}
+                <div id="tv-standings-scroll" class="tv-scroll-viewport" style="margin-top:0.8vh;">
+                    <div class="tv-tourney-standings-list">
+                        ${standRows || '<div style="color:var(--muted); text-align:center; margin-top:2vh;">Noch keine Spieler</div>'}
+                    </div>
                 </div>`;
+
+            const sScroll = document.getElementById('tv-standings-scroll');
+            if (sScroll) {
+                const maxS = Math.max(0, sScroll.scrollHeight - sScroll.clientHeight);
+                autoScrollStates.standings.pos = Math.min(prevStandScroll, maxS);
+                sScroll.scrollTop = autoScrollStates.standings.pos;
+                if (prevStandScroll === 0) autoScrollStates.standings.pauseUntil = performance.now() + 3000;
+            }
         }
 
         // --- HIGHSCORE-MODUS ---
@@ -515,18 +571,13 @@
                 .slice()
                 .sort((a, b) => getPinSortName(a.name).localeCompare(getPinSortName(b.name), 'de'));
 
-            tvSlides = base.map((pin) => ({
-                pin,
-                scores: getVisiblePinballHighscores(pin.id)
-            }));
+            tvSlides = base.map((pin) => ({ pin, scores: getVisiblePinballHighscores(pin.id) }));
 
             if (currentSlidePinId !== null) {
                 const foundIdx = tvSlides.findIndex((s) => s.pin.id === currentSlidePinId);
                 if (foundIdx !== -1) idx = foundIdx;
                 else if (idx >= tvSlides.length) idx = 0;
-            } else if (idx >= tvSlides.length) {
-                idx = 0;
-            }
+            } else if (idx >= tvSlides.length) idx = 0;
         }
 
         function renderSlide(animate = true) {
@@ -544,11 +595,7 @@
             if (animate || !photoFrame.querySelector('img')) photoFrame.innerHTML = imgHtml;
 
             const hsPanel = document.getElementById('tv-hs-panel');
-            if (animate) {
-                hsPanel.style.animation = 'none';
-                hsPanel.offsetHeight;
-                hsPanel.style.animation = '';
-            }
+            if (animate) { hsPanel.style.animation = 'none'; hsPanel.offsetHeight; hsPanel.style.animation = ''; }
 
             document.getElementById('tv-pin-title').innerText = pin.name;
             const metaParts = [];
@@ -604,19 +651,7 @@
 
         function scheduleNext() {
             if (timer) clearTimeout(timer);
-            if (isPaused) return;
-
-            if (tvTourney) {
-                timer = setTimeout(() => {
-                    tvMatchPage++;
-                    tvStandingsPage++;
-                    renderTourneyModeView(true);
-                    scheduleNext();
-                }, SLIDE_MS);
-                return;
-            }
-
-            if (tvSlides.length <= 1) return;
+            if (isPaused || tvTourney || tvSlides.length <= 1) return;
             timer = setTimeout(() => {
                 idx = (idx + 1) % tvSlides.length;
                 renderSlide(true);
@@ -633,6 +668,7 @@
 
             updateTicker();
             if (inTourney) {
+                if (timer) clearTimeout(timer);
                 renderTourneyModeView(forceRender);
             } else {
                 buildSlides();
@@ -642,13 +678,11 @@
         }
 
         function nextTvSlide() {
-            if (tvTourney) { tvMatchPage++; tvStandingsPage++; renderTourneyModeView(true); scheduleNext(); return; }
-            if (!tvSlides.length) return;
+            if (tvTourney || !tvSlides.length) return;
             idx = (idx + 1) % tvSlides.length; renderSlide(true); scheduleNext();
         }
         function prevTvSlide() {
-            if (tvTourney) { tvMatchPage = Math.max(0, tvMatchPage - 1); tvStandingsPage = Math.max(0, tvStandingsPage - 1); renderTourneyModeView(true); scheduleNext(); return; }
-            if (!tvSlides.length) return;
+            if (tvTourney || !tvSlides.length) return;
             idx = (idx - 1 + tvSlides.length) % tvSlides.length; renderSlide(true); scheduleNext();
         }
         function toggleTvPause() {
@@ -668,12 +702,12 @@
                 await Promise.all([loadAllDatabaseData(), loadTvTournamentState()]);
                 const modeChanged = prevModeId !== activeTvTourneyId;
                 if (modeChanged) {
-                    tvMatchPage = 0;
-                    tvStandingsPage = 0;
                     lastTourneyRenderHash = '';
+                    autoScrollStates.matches.pos = 0; autoScrollStates.matches.dir = 1;
+                    autoScrollStates.standings.pos = 0; autoScrollStates.standings.dir = 1;
                 }
                 applyTvDisplayMode(modeChanged);
-                if (modeChanged) scheduleNext();
+                if (modeChanged && !tvTourney) scheduleNext();
             } catch (e) {}
         }
 
@@ -693,6 +727,7 @@
         window.addEventListener('DOMContentLoaded', async () => {
             updateLiveClockAndTimers();
             setInterval(updateLiveClockAndTimers, 1000);
+            requestAnimationFrame(tickAutoScroll);
 
             await Promise.all([loadAllDatabaseData(), loadTvTournamentState()]);
             applyTvDisplayMode(true);

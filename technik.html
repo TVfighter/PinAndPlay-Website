@@ -132,7 +132,7 @@
                 <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom:14px;">
                     <label class="perm-checkbox-compact" style="flex:1; min-width:190px;">
                         <input type="checkbox" id="fm-aktiv" checked>
-                        <div><strong>Spielbereit (Aktiv)</strong><small>Für Besucher normal sichtbar &amp; spielbar</small></div>
+                        <div><strong>Aktiv</strong><small>In Aufstellung (aus = Passiv)</small></div>
                     </label>
                     <label class="perm-checkbox-compact" style="flex:1; min-width:190px;">
                         <input type="checkbox" id="fm-loaner">
@@ -164,13 +164,16 @@
                     <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
                         <div style="width:165px;">
                             <label for="fm-hs-len" style="font-size:12px;"><strong>Max. Zeichen (0 = hist.)</strong></label>
-                            <input type="number" id="fm-hs-len" min="0" max="20" value="3" style="margin-bottom:0; padding:7px 9px;">
+                            <input type="number" id="fm-hs-len" min="0" max="20" value="3" oninput="syncModalIcVisibility()" style="margin-bottom:0; padding:7px 9px;">
                         </div>
                         <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text); cursor:pointer;">
                             <input type="checkbox" id="fm-hs-num" style="width:16px; height:16px; margin:0;"> Zahlen (0–9)
                         </label>
                         <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text); cursor:pointer;">
                             <input type="checkbox" id="fm-hs-spec" style="width:16px; height:16px; margin:0;"> Sonderzeichen
+                        </label>
+                        <label id="fm-hs-ic-wrap" class="hidden" style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--gold-l); cursor:pointer;">
+                            <input type="checkbox" id="fm-hs-ic" style="width:16px; height:16px; margin:0;"> Insider Connected
                         </label>
                     </div>
                 </div>
@@ -589,6 +592,13 @@
 
         // --- FLIPPER HINZUFÜGEN / BEARBEITEN / LÖSCHEN ---
 
+        function syncModalIcVisibility() {
+            const len = parseInt(document.getElementById('fm-hs-len')?.value || '3', 10);
+            const show = !isNaN(len) && len > 3;
+            document.getElementById('fm-hs-ic-wrap')?.classList.toggle('hidden', !show);
+            if (!show) { const cb = document.getElementById('fm-hs-ic'); if (cb) cb.checked = false; }
+        }
+
         function onModalRoomChange() {
             const room = Number(document.getElementById('fm-room').value || 0);
             const slotEl = document.getElementById('fm-slot');
@@ -630,6 +640,7 @@
                 document.getElementById('fm-hs-len').value = '3';
                 document.getElementById('fm-hs-num').checked = false;
                 document.getElementById('fm-hs-spec').checked = false;
+                document.getElementById('fm-hs-ic').checked = false;
                 document.getElementById('fm-desc').value = '';
                 document.getElementById('fm-current-img').innerHTML = '<i>Noch kein Foto hinterlegt.</i>';
                 document.getElementById('fm-remove-img-wrap').classList.add('hidden');
@@ -651,6 +662,7 @@
                 document.getElementById('fm-hs-len').value = String(pin.hsMaxLength ?? 3);
                 document.getElementById('fm-hs-num').checked = pin.hsAllowNumbers;
                 document.getElementById('fm-hs-spec').checked = pin.hsAllowSpecial;
+                document.getElementById('fm-hs-ic').checked = pin.isInsiderConnected === true;
                 document.getElementById('fm-desc').value = pin.desc || '';
 
                 if (pin.imgUrl) {
@@ -671,6 +683,7 @@
             }
 
             onModalRoomChange();
+            syncModalIcVisibility();
             document.getElementById('modal-flipper').classList.remove('hidden');
         }
 
@@ -749,7 +762,8 @@
                     manual: manualVal,
                     hs_max_length: (!isNaN(hsLenRaw) && hsLenRaw >= 0) ? hsLenRaw : 3,
                     hs_allow_numbers: document.getElementById('fm-hs-num').checked,
-                    hs_allow_special: document.getElementById('fm-hs-spec').checked
+                    hs_allow_special: document.getElementById('fm-hs-spec').checked,
+                    is_insider_connected: (!isNaN(hsLenRaw) && hsLenRaw > 3) && document.getElementById('fm-hs-ic').checked
                 };
 
                 if (editingFlipperId === null) {

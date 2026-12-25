@@ -18,7 +18,7 @@
                 <h2 style="margin: 0;">Aktuelle Flipper</h2>
             </div>
             <div class="detail-header-actions">
-                <a href="/feedback" class="btn-green" onclick="handleFeedbackLinkClick(event)">+ Feedback</a>
+                <a id="index-feedback-btn" href="/feedback" class="btn-green" onclick="handleFeedbackLinkClick(event)">+ Feedback</a>
             </div>
         </div>
 
@@ -34,7 +34,7 @@
                 <button type="button" id="index-search-clear" class="search-clear-btn hidden" onclick="clearIndexSearch()" title="Suche leeren">×</button>
                 <div id="index-suggest-box" class="search-suggest-box hidden" onclick="event.stopPropagation()"></div>
             </div>
-            <a href="/timeline" class="btn-random-icon" style="text-decoration:none;" onclick="saveCurrentScrollPos(); setNavOrigin('/');" title="Timeline" aria-label="Flipper-Timeline">⏳</a>
+            <a href="/timeline" class="btn-random-icon" onclick="saveCurrentScrollPos(); setNavOrigin('/');" title="Timeline" aria-label="Flipper-Timeline">⏳</a>
             <button type="button" class="btn-random-icon" onclick="pickRandomFlipper()" title="Zufälligen Flipper auswählen" aria-label="Zufälligen Flipper auswählen">🎲</button>
         </div>
 
@@ -43,14 +43,13 @@
         </div>
     </div>
 
-    <!-- MITSCROLLENDE ALPHABET-DRAG-LEISTE -->
     <div id="alpha-scrubber" class="alpha-scrubber alpha-hidden hidden" style="-webkit-user-select:none; -webkit-touch-callout:none;" aria-label="Alphabet-Schnellauswahl"></div>
     <div id="alpha-bubble" class="alpha-bubble hidden">A</div>
 
     <div id="view-feedback" class="container hidden">
         <div class="detail-header">
             <div class="detail-header-left">
-                <button class="btn-back" onclick="closeFeedbackView()" title="Zurück zur Übersicht">←</button>
+                <button class="btn-back" onclick="closeFeedbackView()" title="Zurück">←</button>
                 <h2 style="margin: 0;">Feedback</h2>
             </div>
         </div>
@@ -140,8 +139,6 @@
                 .sort((a, b) => a.name.localeCompare(b.name, 'de'));
         }
 
-        // --- LIVE-SUCHVORSCHLÄGE ---
-
         function closeSuggestBox() {
             document.getElementById('index-suggest-box')?.classList.add('hidden');
         }
@@ -150,9 +147,7 @@
             closeSuggestBox();
             saveCurrentScrollPos();
             setNavOrigin('/');
-            try {
-                localStorage.setItem(PENDING_TIMELINE_YEAR_KEY, JSON.stringify({ year: String(yearStr), ts: Date.now() }));
-            } catch (e) {}
+            try { localStorage.setItem(PENDING_TIMELINE_YEAR_KEY, JSON.stringify({ year: String(yearStr), ts: Date.now() })); } catch (e) {}
             window.location.href = '/timeline';
         }
 
@@ -168,10 +163,7 @@
         function renderSearchSuggestions() {
             const box = document.getElementById('index-suggest-box');
             const raw = (document.getElementById('index-search').value || '').trim();
-            if (!raw || !pinballs.length) {
-                box.classList.add('hidden');
-                return;
-            }
+            if (!raw || !pinballs.length) { box.classList.add('hidden'); return; }
             const q = raw.toLowerCase();
             const items = [];
 
@@ -192,27 +184,21 @@
                     </a>`);
             });
 
-            getMakerStats()
-                .filter((m) => m.name.toLowerCase().includes(q))
-                .slice(0, 3)
-                .forEach((m) => {
-                    items.push(`
-                        <button type="button" class="search-suggest-item" onclick="applySuggestedSearch('${escJsArg(m.name)}')">
-                            <span>${escHtml(m.name)} <span style="color:var(--muted); font-size:12px;">(${m.count})</span></span>
-                            <span class="search-suggest-tag">Hersteller</span>
-                        </button>`);
-                });
+            getMakerStats().filter((m) => m.name.toLowerCase().includes(q)).slice(0, 3).forEach((m) => {
+                items.push(`
+                    <button type="button" class="search-suggest-item" onclick="applySuggestedSearch('${escJsArg(m.name)}')">
+                        <span>${escHtml(m.name)} <span style="color:var(--muted); font-size:12px;">(${m.count})</span></span>
+                        <span class="search-suggest-tag">Hersteller</span>
+                    </button>`);
+            });
 
-            getDesignerStats()
-                .filter((d) => d.name.toLowerCase().includes(q))
-                .slice(0, 3)
-                .forEach((d) => {
-                    items.push(`
-                        <button type="button" class="search-suggest-item" onclick="applySuggestedSearch('${escJsArg(d.name)}')">
-                            <span>${escHtml(d.name)} <span style="color:var(--muted); font-size:12px;">(${d.count})</span></span>
-                            <span class="search-suggest-tag">Designer</span>
-                        </button>`);
-                });
+            getDesignerStats().filter((d) => d.name.toLowerCase().includes(q)).slice(0, 3).forEach((d) => {
+                items.push(`
+                    <button type="button" class="search-suggest-item" onclick="applySuggestedSearch('${escJsArg(d.name)}')">
+                        <span>${escHtml(d.name)} <span style="color:var(--muted); font-size:12px;">(${d.count})</span></span>
+                        <span class="search-suggest-tag">Designer</span>
+                    </button>`);
+            });
 
             if (/^\d{2,4}$/.test(q)) {
                 const years = Array.from(new Set(
@@ -228,26 +214,17 @@
                 });
             }
 
-            if (!items.length) {
-                box.classList.add('hidden');
-                return;
-            }
+            if (!items.length) { box.classList.add('hidden'); return; }
             box.innerHTML = items.join('');
             box.classList.remove('hidden');
         }
 
         function onIndexSearchFocus() {
-            if ((document.getElementById('index-search').value || '').trim()) {
-                renderSearchSuggestions();
-            }
+            if ((document.getElementById('index-search').value || '').trim()) renderSearchSuggestions();
         }
-
         function onIndexSearchKeydown(event) {
-            if (event.key === 'Escape' || event.key === 'Enter') {
-                closeSuggestBox();
-            }
+            if (event.key === 'Escape' || event.key === 'Enter') closeSuggestBox();
         }
-
         function onIndexSearchInput() {
             const val = document.getElementById('index-search').value;
             try {
@@ -258,7 +235,6 @@
             renderUserGrid();
             renderSearchSuggestions();
         }
-
         function clearIndexSearch() {
             document.getElementById('index-search').value = '';
             try { sessionStorage.removeItem(INDEX_SEARCH_KEY); } catch (e) {}
@@ -279,14 +255,35 @@
             }
         }
 
+        function updateFeedbackButton() {
+            const btn = document.getElementById('index-feedback-btn');
+            if (!btn) return;
+            if (hasPerm('view_feedback')) {
+                btn.href = '/technik/feedback';
+                btn.className = 'btn-yellow';
+                btn.innerText = feedbackDB.length > 0 ? `Feedback (${feedbackDB.length}) →` : 'Feedback →';
+            } else {
+                btn.href = '/feedback';
+                btn.className = 'btn-green';
+                btn.innerText = '+ Feedback';
+            }
+        }
+
         function handleFeedbackLinkClick(event) {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
             event.preventDefault();
+            if (hasPerm('view_feedback')) {
+                saveCurrentScrollPos();
+                setNavOrigin('/');
+                window.location.href = '/technik/feedback';
+                return;
+            }
             openFeedbackView();
         }
 
         function renderUserGrid() {
             document.getElementById('index-closed-banner').innerHTML = getClosedBannerHtml();
+            updateFeedbackButton();
 
             const grid = document.getElementById('user-grid');
             const query = (document.getElementById('index-search').value || '').trim();
@@ -324,15 +321,16 @@
 
             grid.innerHTML = sorted.map((p) => {
                 const letter = getPinLetter(p.name);
-                const label = p.isAktiv ? '' : '<br><span style="color:var(--gold); font-size:13px; font-weight:normal;">(Derzeit nicht in Aufstellung)</span>';
-                const style = p.isAktiv ? '' : 'opacity:0.45; filter:grayscale(65%);';
+                const label = p.isAktiv
+                    ? ''
+                    : '<br><span class="passive-card-status">Passiv<small>Derzeit nicht in Aufstellung</small></span>';
+                const style = p.isAktiv ? '' : 'opacity:0.48; filter:grayscale(60%);';
                 const img = p.imgUrl ? `<img src="${p.imgUrl}" alt="${escHtml(p.name)}" loading="lazy">` : '';
                 return `
                     <a href="${getFlipperUrl(p.id, false)}" class="flipper-card" id="pin-card-${p.id}" data-letter="${letter}" data-active="${p.isAktiv ? '1' : '0'}" onclick="onFlipperCardClick(event)" style="${style}">
                         <div class="placeholder-img">${img}</div>
                         <h3>${escHtml(p.name)}${label}</h3>
-                    </a>
-                `;
+                    </a>`;
             }).join('');
 
             renderAlphaScrubber(sorted);
@@ -366,20 +364,15 @@
         function updateAlphaScrubberVisibility() {
             const bar = document.getElementById('alpha-scrubber');
             if (!bar || bar.classList.contains('hidden')) return;
-            const atTop = (window.scrollY || 0) <= 90 && !isScrubbing;
-            bar.classList.toggle('alpha-hidden', atTop);
+            bar.classList.toggle('alpha-hidden', (window.scrollY || 0) <= 90 && !isScrubbing);
         }
-
         window.addEventListener('scroll', updateAlphaScrubberVisibility, { passive: true });
         window.addEventListener('wheel', () => { scrollAnimTargetY = null; }, { passive: true });
 
         function renderAlphaScrubber(list) {
             const bar = document.getElementById('alpha-scrubber');
             const feedbackOpen = !document.getElementById('view-feedback').classList.contains('hidden');
-            if (feedbackOpen || list.length < 4) {
-                bar.classList.add('hidden');
-                return;
-            }
+            if (feedbackOpen || list.length < 4) { bar.classList.add('hidden'); return; }
 
             existingLettersSet = new Set(list.map((p) => getPinLetter(p.name)));
             bar.classList.remove('hidden');
@@ -392,18 +385,12 @@
         function fastSmoothScrollTo(targetY) {
             const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
             scrollAnimTargetY = Math.min(maxY, Math.max(0, targetY));
-
             if (scrollAnimFrame) return;
             const step = () => {
                 if (scrollAnimTargetY === null) { scrollAnimFrame = null; return; }
                 const current = window.scrollY || 0;
                 const diff = scrollAnimTargetY - current;
-                if (Math.abs(diff) < 2) {
-                    window.scrollTo(0, scrollAnimTargetY);
-                    scrollAnimTargetY = null;
-                    scrollAnimFrame = null;
-                    return;
-                }
+                if (Math.abs(diff) < 2) { window.scrollTo(0, scrollAnimTargetY); scrollAnimTargetY = null; scrollAnimFrame = null; return; }
                 window.scrollTo(0, current + diff * 0.28);
                 scrollAnimFrame = requestAnimationFrame(step);
             };
@@ -439,13 +426,10 @@
                 const lastRect = focusCards[focusCards.length - 1].getBoundingClientRect();
                 const groupTop = firstRect.top + window.scrollY;
                 const groupBottom = lastRect.bottom + window.scrollY;
-                const groupHeight = groupBottom - groupTop;
-
-                const centerPoint = groupHeight <= window.innerHeight * 0.72
+                const centerPoint = (groupBottom - groupTop) <= window.innerHeight * 0.72
                     ? (groupTop + groupBottom) / 2
                     : (groupTop + firstRect.height / 2);
-                const targetY = Math.max(0, centerPoint - (window.innerHeight / 2));
-                fastSmoothScrollTo(targetY);
+                fastSmoothScrollTo(Math.max(0, centerPoint - (window.innerHeight / 2)));
             }
         }
 
@@ -454,92 +438,50 @@
             document.getElementById('alpha-scrubber').classList.remove('scrubbing');
             document.getElementById('alpha-bubble').classList.add('hidden');
             document.querySelectorAll('.alpha-scrubber-item.alpha-active').forEach((el) => el.classList.remove('alpha-active'));
-            document.querySelectorAll('#user-grid .flipper-card').forEach((c) => {
-                c.classList.remove('alpha-letter-highlight', 'alpha-letter-dim');
-            });
+            document.querySelectorAll('#user-grid .flipper-card').forEach((c) => c.classList.remove('alpha-letter-highlight', 'alpha-letter-dim'));
             updateAlphaScrubberVisibility();
         }
 
         function getLetterFromClientY(clientY) {
-            const bar = document.getElementById('alpha-scrubber');
-            const rect = bar.getBoundingClientRect();
+            const rect = document.getElementById('alpha-scrubber').getBoundingClientRect();
             if (rect.height <= 0) return null;
-            const ratio = Math.min(0.999, Math.max(0, (clientY - rect.top) / rect.height));
-            return ALPHABET[Math.floor(ratio * ALPHABET.length)];
+            return ALPHABET[Math.floor(Math.min(0.999, Math.max(0, (clientY - rect.top) / rect.height)) * ALPHABET.length)];
         }
 
         (function initAlphaScrubberEvents() {
             const bar = document.getElementById('alpha-scrubber');
-
-            function beginScrub(clientY) {
-                if (bar.classList.contains('alpha-hidden') || existingLettersSet.size === 0) return false;
+            function beginScrub(y) {
+                if (bar.classList.contains('alpha-hidden') || existingLettersSet.size === 0) return;
                 if (quickTapTimer) { clearTimeout(quickTapTimer); quickTapTimer = null; }
-                isScrubbing = true;
-                scrubStartTime = Date.now();
+                isScrubbing = true; scrubStartTime = Date.now();
                 bar.classList.add('scrubbing');
-                highlightAndScrollLetter(getLetterFromClientY(clientY));
-                return true;
+                highlightAndScrollLetter(getLetterFromClientY(y));
             }
-
-            function moveScrub(clientY) {
-                if (!isScrubbing) return;
-                highlightAndScrollLetter(getLetterFromClientY(clientY));
-            }
-
+            function moveScrub(y) { if (isScrubbing) highlightAndScrollLetter(getLetterFromClientY(y)); }
             function finishScrub() {
                 if (!isScrubbing) return;
                 isScrubbing = false;
-                const heldMs = Date.now() - scrubStartTime;
-                if (heldMs < 180) {
-                    quickTapTimer = setTimeout(clearAlphaHighlight, 550);
-                } else {
-                    clearAlphaHighlight();
-                }
+                if (Date.now() - scrubStartTime < 180) quickTapTimer = setTimeout(clearAlphaHighlight, 550);
+                else clearAlphaHighlight();
             }
 
-            bar.addEventListener('touchstart', (e) => {
-                if (!e.touches || !e.touches.length || bar.classList.contains('alpha-hidden')) return;
-                lastTouchTs = Date.now();
-                e.preventDefault();
-                beginScrub(e.touches[0].clientY);
-            }, { passive: false });
-
-            bar.addEventListener('touchmove', (e) => {
-                if (!isScrubbing || !e.touches || !e.touches.length) return;
-                lastTouchTs = Date.now();
-                e.preventDefault();
-                moveScrub(e.touches[0].clientY);
-            }, { passive: false });
-
-            bar.addEventListener('touchend', (e) => {
-                if (!isScrubbing) return;
-                lastTouchTs = Date.now();
-                e.preventDefault();
-                finishScrub();
-            }, { passive: false });
-
+            bar.addEventListener('touchstart', (e) => { if (!e.touches?.length || bar.classList.contains('alpha-hidden')) return; lastTouchTs = Date.now(); e.preventDefault(); beginScrub(e.touches[0].clientY); }, { passive: false });
+            bar.addEventListener('touchmove', (e) => { if (!isScrubbing || !e.touches?.length) return; lastTouchTs = Date.now(); e.preventDefault(); moveScrub(e.touches[0].clientY); }, { passive: false });
+            bar.addEventListener('touchend', (e) => { if (!isScrubbing) return; lastTouchTs = Date.now(); e.preventDefault(); finishScrub(); }, { passive: false });
             bar.addEventListener('touchcancel', finishScrub, { passive: true });
-
-            bar.addEventListener('mousedown', (e) => {
-                if (e.button !== 0 || (Date.now() - lastTouchTs) < 600 || bar.classList.contains('alpha-hidden')) return;
-                e.preventDefault();
-                beginScrub(e.clientY);
-            });
-
-            window.addEventListener('mousemove', (e) => {
-                if (!isScrubbing || (Date.now() - lastTouchTs) < 600) return;
-                moveScrub(e.clientY);
-            });
-
-            window.addEventListener('mouseup', () => {
-                if (!isScrubbing || (Date.now() - lastTouchTs) < 600) return;
-                finishScrub();
-            });
+            bar.addEventListener('mousedown', (e) => { if (e.button !== 0 || (Date.now() - lastTouchTs) < 600 || bar.classList.contains('alpha-hidden')) return; e.preventDefault(); beginScrub(e.clientY); });
+            window.addEventListener('mousemove', (e) => { if (isScrubbing && (Date.now() - lastTouchTs) >= 600) moveScrub(e.clientY); });
+            window.addEventListener('mouseup', () => { if (isScrubbing && (Date.now() - lastTouchTs) >= 600) finishScrub(); });
         })();
 
-        // --- FEEDBACK ANSICHT ---
+        // --- FEEDBACK ANSICHT (FÜR BESUCHER OHNE view_feedback) ---
 
         function openFeedbackView() {
+            if (hasPerm('view_feedback')) {
+                setNavOrigin('/');
+                window.location.href = '/technik/feedback';
+                return;
+            }
             if (!ensureWritePermission({ type: 'navigate', returnUrl: '/feedback', backUrl: '/', label: 'Feedback geben' })) return;
             saveCurrentScrollPos();
             document.getElementById('view-overview').classList.add('hidden');
@@ -554,8 +496,7 @@
             document.getElementById('view-overview').classList.remove('hidden');
             window.history.replaceState({}, '', '/');
             renderAlphaScrubber(renderedPins);
-            const y = parseInt(sessionStorage.getItem('pinplay_scroll_/') || '0', 10);
-            window.scrollTo({ top: y, behavior: 'instant' });
+            window.scrollTo({ top: parseInt(sessionStorage.getItem('pinplay_scroll_/') || '0', 10), behavior: 'instant' });
         }
 
         async function submitGeneralFeedback() {
@@ -568,41 +509,25 @@
 
             if (!desc) { showActionToast('Bitte eine Nachricht eingeben!', 'error'); return; }
 
-            btn.disabled = true;
-            btn.classList.add('btn-busy');
-            btn.innerText = '⏳ Sende...';
-            statusEl.style.display = 'block';
-            statusEl.style.color = 'var(--gold-l)';
-            statusEl.innerText = 'Übertrage...';
-
+            btn.disabled = true; btn.classList.add('btn-busy'); btn.innerText = '⏳ Sende...';
             try {
                 const foto = await uploadIncomingPhoto('feedback', fileInput.files[0]);
                 const { error } = await db.from('feedback').insert([{ nachricht: desc, email, foto }]);
                 if (error) throw error;
 
                 if (isLoggedIn) await loadAllDatabaseData();
-                btn.classList.remove('btn-busy');
-                btn.innerText = '✓ Gesendet!';
-                statusEl.style.color = '#3fb950';
-                statusEl.innerText = '✓ Gespeichert.';
+                btn.classList.remove('btn-busy'); btn.innerText = '✓ Gesendet!';
                 showActionToast('✓ Feedback gesendet.', 'success');
-
                 document.getElementById('feedback-desc').value = '';
                 document.getElementById('feedback-email').value = '';
                 fileInput.value = '';
                 setTimeout(() => {
-                    statusEl.style.display = 'none';
-                    btn.disabled = false;
-                    btn.innerText = 'Absenden';
+                    statusEl.style.display = 'none'; btn.disabled = false; btn.innerText = 'Absenden';
                     closeFeedbackView();
-                }, 1100);
+                }, 950);
             } catch (err) {
-                btn.classList.remove('btn-busy');
-                btn.disabled = false;
-                btn.innerText = 'Absenden';
-                statusEl.style.color = '#ff7b72';
-                statusEl.innerText = 'Fehler: ' + err.message;
-                showActionToast('Fehler: ' + err.message, 'error');
+                btn.classList.remove('btn-busy'); btn.disabled = false; btn.innerText = 'Absenden';
+                statusEl.style.display = 'block'; statusEl.style.color = '#ff7b72'; statusEl.innerText = 'Fehler: ' + err.message;
             }
         }
 

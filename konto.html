@@ -4,40 +4,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pin&amp;Play - Meine Initialen</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <header id="main-header"></header>
 
-    <div class="container" style="max-width: 720px;">
+    <div class="container" style="max-width: 640px;">
         <div class="detail-header">
             <div class="detail-header-left">
-                <button class="btn-back" onclick="navigateBackTo('/')" title="Zurück">←</button>
-                <h2 style="margin: 0;">Mein Account &amp; Highscore-Initialen</h2>
+                <button class="btn-back" onclick="goBackSmart('/')" title="Zurück">←</button>
+                <h2 style="margin: 0;">Initialen</h2>
             </div>
         </div>
 
-        <div id="konto-summary" class="prev-score-banner" style="margin-bottom: 20px;"></div>
-
-        <p style="font-size: 14px; color: var(--muted); line-height: 1.55; margin-top: 0;">
-            Hinterlege hier deine Highscore-Initialen. Sie sind exklusiv für deinen Account geschützt (niemand sonst kann damit Highscores eintragen) und werden beim Eintragen neuer Highscores automatisch vorausgefüllt.
-        </p>
+        <div id="konto-summary" class="prev-score-banner" style="margin-bottom: 18px;"></div>
 
         <div class="report-form">
-            <label><strong>3er-Standardkürzel (Für alle 3-Zeichen-Flipper, z. B. VAL)</strong></label>
-            <input type="text" id="acc-short-tag" maxlength="3" placeholder="Leer = kein Kürzel reserviert" oninput="this.value = this.value.toUpperCase().replace(/[^A-ZÄÖÜ0-9]/g, '')">
+            <label for="acc-short-tag"><strong>1. 3-Zeichen-Initialen (Standard)</strong></label>
+            <input type="text" id="acc-short-tag" maxlength="3" autocomplete="off"
+                oninput="this.value = this.value.toUpperCase().replace(/[^A-ZÄÖÜ0-9]/g, '')">
 
-            <div style="background: var(--elev); border: 1px solid var(--border); border-radius: 6px; padding: 14px; margin-bottom: 16px;">
-                <div style="font-weight: bold; color: var(--gold-l); margin-bottom: 4px; font-size: 14px;">
-                    Flipper-spezifische Namen (Für Geräte mit mehr als 3 Zeichen, z. B. Stern / JJP)
-                </div>
-                <div style="font-size: 12px; color: var(--muted); margin-bottom: 12px;">
-                    Leer lassen, wenn an diesem Gerät einfach dein 3er-Standardkürzel verwendet werden soll.
-                </div>
-                <div id="konto-flipper-tags"></div>
-            </div>
+            <label for="acc-ic-tag"><strong>2. Insider Connected</strong> <span id="konto-ic-cnt" style="font-size:12px; color:var(--muted); font-weight:normal;"></span></label>
+            <input type="text" id="acc-ic-tag" maxlength="20" autocomplete="off"
+                oninput="this.value = this.value.toUpperCase()">
 
-            <button id="konto-save-btn" class="btn-green" style="width: 100%; padding: 14px;" onclick="saveMyInitials()">Initialen speichern</button>
+            <label for="acc-other-tag"><strong>3. Rest (Geräte &gt; 3 Zeichen ohne IC)</strong> <span id="konto-other-cnt" style="font-size:12px; color:var(--muted); font-weight:normal;"></span></label>
+            <input type="text" id="acc-other-tag" maxlength="20" autocomplete="off"
+                oninput="this.value = this.value.toUpperCase()">
+
+            <button id="konto-save-btn" class="btn-green" style="width: 100%; padding: 14px;" onclick="saveMyInitials()">Speichern</button>
         </div>
     </div>
 
@@ -46,41 +42,29 @@
     <script>
         function renderKontoForm() {
             if (!currentUserAccount) return;
+
+            const mail = currentUserAccount.contact_email
+                || (currentUserAccount.email && !String(currentUserAccount.email).endsWith('@pinplay.lokal') ? currentUserAccount.email : '');
+
             document.getElementById('konto-summary').innerHTML = `
-                Account: <strong style="color:var(--gold-l);">${escHtml(currentUserAccount.display_name)}</strong>
-                (${escHtml(currentUserAccount.role_label || 'Mitglied')})<br>
-                Login: <span style="color:var(--muted);">${escHtml(currentUserAccount.email)}</span>
-            `;
+                <strong style="color:var(--gold-l);">${escHtml(currentUserAccount.display_name)}</strong>
+                <span style="color:var(--muted); margin-left:6px;">(${escHtml(currentUserAccount.role_label || 'Mitglied')})</span>
+                ${mail ? `<div style="font-size:12px; color:var(--muted); margin-top:3px;">${escHtml(mail)}</div>` : ''}`;
 
             document.getElementById('acc-short-tag').value = String(currentUserAccount.short_tag || '').toUpperCase();
+            document.getElementById('acc-ic-tag').value = String(currentUserAccount.ic_tag || '').toUpperCase();
+            document.getElementById('acc-other-tag').value = String(currentUserAccount.other_tag || '').toUpperCase();
 
-            const box = document.getElementById('konto-flipper-tags');
-            const longPins = pinballs.filter((p) => p.hsMaxLength > 3);
-            const savedMap = (currentUserAccount.flipper_tags && typeof currentUserAccount.flipper_tags === 'object') ? currentUserAccount.flipper_tags : {};
-
-            if (longPins.length === 0) {
-                box.innerHTML = '<i style="font-size:12px; color:var(--muted);">Keine Flipper mit mehr als 3 Zeichen vorhanden.</i>';
-                return;
-            }
-
-            box.innerHTML = longPins.map((p) => {
-                const val = String(savedMap[String(p.id)] || '');
-                return `
-                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
-                        <span style="font-size:13px; flex:1; min-width:170px;">${escHtml(p.name)} <span style="color:var(--muted);">(max. ${p.hsMaxLength})</span>:</span>
-                        <input type="text" class="konto-pin-tag" data-pin-id="${p.id}" maxlength="${p.hsMaxLength}" value="${escHtml(val)}" placeholder="Standard (3er-Kürzel)" style="width:175px; margin:0; padding:7px 9px;" oninput="this.value = this.value.toUpperCase()">
-                    </div>
-                `;
-            }).join('');
+            const icCount = pinballs.filter((p) => p.hsMaxLength > 3 && p.isInsiderConnected).length;
+            const otherCount = pinballs.filter((p) => p.hsMaxLength > 3 && !p.isInsiderConnected).length;
+            document.getElementById('konto-ic-cnt').innerText = `(${icCount} Flipper)`;
+            document.getElementById('konto-other-cnt').innerText = `(${otherCount} Flipper)`;
         }
 
         async function saveMyInitials() {
             const shortTag = document.getElementById('acc-short-tag').value.trim().toUpperCase();
-            const map = {};
-            document.querySelectorAll('.konto-pin-tag').forEach((inp) => {
-                const v = inp.value.trim().toUpperCase();
-                if (v) map[inp.dataset.pinId] = v;
-            });
+            const icTag = document.getElementById('acc-ic-tag').value.trim().toUpperCase();
+            const otherTag = document.getElementById('acc-other-tag').value.trim().toUpperCase();
 
             const btn = document.getElementById('konto-save-btn');
             btn.disabled = true;
@@ -88,12 +72,14 @@
             try {
                 const { error } = await db.rpc('update_my_account_initials', {
                     p_short_tag: shortTag,
-                    p_flipper_tags: map
+                    p_ic_tag: icTag,
+                    p_other_tag: otherTag,
+                    p_flipper_tags: {}
                 });
                 if (error) throw error;
                 await loadAllDatabaseData();
                 renderKontoForm();
-                showActionToast('✓ Deine Highscore-Initialen wurden gespeichert!', 'success');
+                showActionToast('✓ Initialen gespeichert.', 'success');
             } catch (err) {
                 showActionToast('Fehler: ' + err.message, 'error', 4500);
             } finally {
