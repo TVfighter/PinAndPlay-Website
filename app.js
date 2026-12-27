@@ -90,7 +90,7 @@ let feedbackDB = [];
 let playerTagsDB = [];
 let partsOrdersDB = [];
 let partsBatchesDB = [];
-let partsCatalogDB = []; partsVariantsDB = []; partsShopsDB = [];
+let partsCatalogDB = [];
 let partsVariantsDB = [];
 let partsShopsDB = [];
 let partsTagsDB = [];
@@ -1263,7 +1263,7 @@ async function syncSessionInBackground() {
                 localStorage.removeItem('pinplay_logged_in');
                 currentUserAccount = null;
                 feedbackDB = []; reportsDB = []; userTodosDB = []; shellySlotsDB = []; flipperPartsDB = [];
-                partsOrdersDB = []; partsBatchesDB = []; partsCatalogDB = []; partsTagsDB = []; accountsDB = []; rolesDB = [];
+                partsOrdersDB = []; partsBatchesDB = []; partsCatalogDB = []; partsVariantsDB = []; partsShopsDB = []; partsTagsDB = []; accountsDB = []; rolesDB = [];
             } else {
                 localStorage.setItem('pinplay_logged_in', 'true');
                 await loadCurrentUserAccount(data.session.user.id);
