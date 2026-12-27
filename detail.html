@@ -162,6 +162,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px;">
                 <h3 style="margin: 0;">Technik</h3>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button id="btn-detail-scan-bag" class="btn-green hidden" style="padding:6px 11px; font-size:12px;" onclick="openBagScannerModal()">📷 Tüte scannen</button>
                     <button class="btn-switch" style="padding:6px 10px; font-size:12px;" onclick="copyFlipperQrUrl()">📱 QR-Link</button>
                     <button id="btn-toggle-loaner" class="btn-switch hidden" style="padding:6px 10px; font-size:12px;" onclick="toggleLoanerStatus()">Leihgabe: Nein</button>
                 </div>
@@ -337,7 +338,7 @@
                 <button class="btn-switch" onclick="closeFlipperPartModal()">Abbrechen</button>
             </div>
             <div class="report-form">
-                <label for="fp-catalog-pick"><strong>Lager-Katalog (Optional)</strong></label>
+                <label for="fp-catalog-pick"><strong>Lager-Teil verknüpfen (empfohlen)</strong></label>
                 <select id="fp-catalog-pick" onchange="onFpCatalogPick()"></select>
 
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -347,7 +348,7 @@
                     </div>
                     <div style="flex:1; min-width:140px;">
                         <label for="fp-qty"><strong>Anzahl / Position</strong></label>
-                        <input type="text" id="fp-qty">
+                        <input type="text" id="fp-qty" placeholder="z. B. 2× links/rechts">
                     </div>
                 </div>
 
@@ -357,7 +358,7 @@
                         <input type="text" id="fp-name">
                     </div>
                     <div style="flex:1; min-width:140px;">
-                        <label for="fp-num"><strong>Teilenummer</strong></label>
+                        <label for="fp-num"><strong>Pin&amp;Play-Nr. / Maße</strong></label>
                         <input type="text" id="fp-num">
                     </div>
                 </div>
@@ -366,14 +367,40 @@
                 <input type="url" id="fp-url">
 
                 <label for="fp-notes"><strong>Hinweise (Optional)</strong></label>
-                <textarea id="fp-notes" rows="3"></textarea>
+                <textarea id="fp-notes" rows="2"></textarea>
 
                 <button id="fp-save-btn" class="btn-green" style="width:100%; padding:13px;" onclick="saveFlipperPartModal()">Speichern</button>
             </div>
         </div>
     </div>
 
-    <!-- MODAL 4: ALS BEHOBEN ABSCHLIESSEN -->
+    <!-- MODAL 4: TÜTEN-QR-SCANNER (LIVE-KAMERA + CODE-EINGABE) -->
+    <div id="modal-bag-scanner" class="modal-overlay hidden">
+        <div class="modal-box" style="max-width: 460px;">
+            <div class="detail-header" style="margin-bottom: 12px; padding-bottom: 10px;">
+                <h3 style="margin: 0;">📷 Tüte scannen</h3>
+                <button type="button" class="btn-switch" onclick="closeBagScannerModal()">Schließen</button>
+            </div>
+            <div id="bs-ctx-info" class="context-active-banner hidden"></div>
+            <div class="qr-scanner-viewport">
+                <video id="bs-video" playsinline autoplay muted></video>
+                <div class="qr-scanner-frame"></div>
+            </div>
+            <div id="bs-status" style="text-align:center; font-size:13px; color:var(--muted); margin-bottom:12px;">Kamera startet...</div>
+            <div class="report-form" style="border-top:1px solid var(--border); padding-top:12px;">
+                <label for="bs-manual-code"><strong>Oder Tüten-Code direkt eingeben (z. B. 00042PU)</strong></label>
+                <div style="display:flex; gap:8px;">
+                    <input type="text" id="bs-manual-code" maxlength="10" autocomplete="off"
+                        oninput="this.value=this.value.toUpperCase().replace(/[^0-9A-Z]/g, '')"
+                        onkeydown="if(event.key==='Enter'){event.preventDefault(); submitManualBagCode();}"
+                        style="margin:0; font-family:'Courier New',Consolas,monospace; font-weight:800; letter-spacing:2px;">
+                    <button type="button" class="btn-green" onclick="submitManualBagCode()">Öffnen →</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: ALS BEHOBEN ABSCHLIESSEN -->
     <div id="modal-resolve" class="modal-overlay hidden">
         <div class="modal-box">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -392,7 +419,7 @@
         </div>
     </div>
 
-    <!-- MODAL 5: MELDUNG ANHÄNGEN -->
+    <!-- MODAL 6: MELDUNG ANHÄNGEN -->
     <div id="modal-merge" class="modal-overlay hidden">
         <div class="modal-box">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -409,7 +436,7 @@
         </div>
     </div>
 
-    <!-- MODAL 6: HIGHSCORE PRÜFEN -->
+    <!-- MODAL 7: HIGHSCORE PRÜFEN -->
     <div id="modal-verify-hs" class="modal-overlay hidden">
         <div class="modal-box" style="max-width: 620px;">
             <div class="detail-header" style="margin-bottom: 14px; padding-bottom: 10px;">
@@ -441,6 +468,7 @@
     </datalist>
     <datalist id="ie-designers-list"></datalist>
     <datalist id="fp-groups-list">
+        <option value="Slingshots"></option>
         <option value="Flippermechaniken"></option>
         <option value="Gummis &amp; Hülsen"></option>
         <option value="Spulen &amp; Plunger"></option>
@@ -448,7 +476,7 @@
         <option value="Lampen &amp; LEDs"></option>
         <option value="Plastics &amp; Rampen"></option>
         <option value="Platinen &amp; Sicherungen"></option>
-        <option value="Pop-Bumper &amp; Slingshots"></option>
+        <option value="Pop-Bumper"></option>
         <option value="Allgemein"></option>
     </datalist>
 
@@ -469,6 +497,7 @@
         let repFilters = { u: true, 1: true, 2: true, 3: true };
         let hsFilters = { unverif: true, verif: true };
         let selectedPartGroup = 'all';
+        let partsSearchQuery = '';
         let visibleDetailReportIds = [];
         let pendingFocusReportId = null;
         const expandedReportIds = new Set();
@@ -481,6 +510,11 @@
         let verifyHsId = null;
         let activeVhsBlobUrl = null;
         let isSubmittingDefect = false;
+
+        // QR-Scanner State
+        let bagCamStream = null;
+        let bagScanRaf = null;
+        let jsQrLoadPromise = null;
 
         const SORT_OPTS = {
             offen: [
@@ -591,7 +625,7 @@
             if (!hasPinballTechViewAccess() || !currentPinball) return;
             if (isInlineEditMode) cancelInlineEdit();
             showTechView = !showTechView;
-            window.history.replaceState({}, '', getFlipperUrl(currentPinball.id, showTechView));
+            window.history.replaceState({}, '', showTechView ? `/F/${currentPinball.id}/technik` : `/F/${currentPinball.id}?view=user`);
             renderPage();
         }
 
@@ -626,6 +660,218 @@
             renderTechTab();
         }
 
+        // --- LAGER v2 WORKFLOW: DEFEKT -> ERSATZTEIL SUCHEN -> TÜTE SCANNEN -> ZURÜCKLEGEN ---
+
+        function startAddPartForReport(reportId) {
+            if (!currentPinball) return;
+            setActivePartContext({ flipperId: currentPinball.id, reportId: Number(reportId) });
+            switchTechTab('ersatzteile');
+            document.getElementById('detail-tech-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function clearCurrentDefectContext() {
+            clearActivePartContext();
+            renderTechTab();
+        }
+
+        async function handleReturnInstalledPart(orderId) {
+            if (!confirm('Teil zurück in die Tüte legen und am Flipper/Defekt entfernen?')) return;
+            try {
+                const { data, error } = await db.rpc('return_installed_part', { p_order_id: Number(orderId) });
+                if (error) throw error;
+                showActionToast(`✓ ${data?.returned_qty || 1}× zurück ins Lager gebucht.`, 'success');
+                await reloadMachine();
+            } catch (err) {
+                showActionToast('Fehler: ' + err.message, 'error');
+            }
+        }
+
+        async function addPartToShoppingListFromDetail(partId, fallbackName = '') {
+            if (!hasPerm('request_parts')) return;
+            const cat = partId ? partsCatalogDB.find((c) => c.id === Number(partId)) : null;
+            const partName = cat ? cat.partName : String(fallbackName || '').trim();
+            if (!partName) return;
+
+            const raw = prompt(`Wie viele „${partName}“ auf die Einkaufsliste setzen?`, '1');
+            if (raw === null) return;
+            const qty = Math.max(1, parseInt(raw, 10) || 1);
+
+            const ctx = getActivePartContext();
+            const repId = (ctx && ctx.flipperId === currentPinball.id) ? ctx.reportId : null;
+
+            const { error } = await db.from('parts_orders').insert([{
+                part_id: cat ? cat.id : null,
+                variant_id: null,
+                flipper_id: currentPinball.id,
+                report_id: repId,
+                part_name: partName,
+                quantity: qty,
+                unit_price: null,
+                shop_code: '',
+                shop_name: '',
+                shop_url: '',
+                status: 'benoetigt',
+                notes: '',
+                created_by: currentUserAccount?.display_name || 'Techniker'
+            }]);
+            if (error) { showActionToast('Fehler: ' + error.message, 'error'); return; }
+            showActionToast(`✓ ${qty}× ${partName} auf Einkaufsliste.`, 'success');
+            await reloadMachine();
+        }
+
+        // --- EINGEBAUTER TÜTEN-QR-SCANNER ---
+
+        function parseBagCodeFromQr(rawText) {
+            const s = String(rawText || '').trim().toUpperCase();
+            if (!s) return null;
+            // URL wie I.PINANDPLAY.DE/T/00042PU oder https://i.pinandplay.de/T/00042PU
+            const urlMatch = s.match(/\/T\/([0-9]{1,5}[A-Z]{2})(?:[/?#]|$)/);
+            if (urlMatch) {
+                const body = urlMatch[1];
+                const digits = body.slice(0, -2).padStart(5, '0');
+                const shop = body.slice(-2);
+                return `${digits}${shop}`;
+            }
+            // Direkter Code wie 00042PU oder 42PU
+            const directMatch = s.match(/^([0-9]{1,5})([A-Z]{2})$/);
+            if (directMatch) return `${directMatch[1].padStart(5, '0')}${directMatch[2]}`;
+            // Fallback alte numerische ID (/T/123)
+            const idMatch = s.match(/\/T\/([0-9]+)(?:[/?#]|$)/);
+            if (idMatch) return idMatch[1];
+            return null;
+        }
+
+        function ensureJsQrLoaded() {
+            if (window.jsQR) return Promise.resolve(window.jsQR);
+            if (!jsQrLoadPromise) {
+                jsQrLoadPromise = new Promise((resolve, reject) => {
+                    const sc = document.createElement('script');
+                    sc.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+                    sc.onload = () => window.jsQR ? resolve(window.jsQR) : reject(new Error('jsQR fehlt'));
+                    sc.onerror = () => { jsQrLoadPromise = null; reject(new Error('QR-Decoder nicht geladen')); };
+                    document.head.appendChild(sc);
+                });
+            }
+            return jsQrLoadPromise;
+        }
+
+        function navigateToBagCode(code) {
+            if (!code) return;
+            stopBagScanner();
+            document.getElementById('modal-bag-scanner').classList.add('hidden');
+            // Falls noch kein Defekt-Kontext gesetzt ist, zumindest diesen Flipper als Kontext merken
+            const ctx = getActivePartContext();
+            if (!ctx || ctx.flipperId !== currentPinball.id) {
+                setActivePartContext({ flipperId: currentPinball.id, reportId: null });
+            }
+            setNavOrigin(getFlipperUrl(currentPinball.id, true));
+            window.location.href = `/T/${code}`;
+        }
+
+        function submitManualBagCode() {
+            const raw = document.getElementById('bs-manual-code').value;
+            const parsed = parseBagCodeFromQr(raw);
+            if (!parsed) {
+                showActionToast('Bitte 5-stellige Nummer + 2 Buchstaben eingeben (z. B. 00042PU).', 'error');
+                return;
+            }
+            navigateToBagCode(parsed);
+        }
+
+        async function openBagScannerModal() {
+            if (!currentPinball) return;
+            const ctx = getActivePartContext();
+            const ctxEl = document.getElementById('bs-ctx-info');
+            if (ctx && ctx.flipperId === currentPinball.id && ctx.reportId) {
+                const rep = reportsDB.find((r) => r.id === ctx.reportId);
+                ctxEl.innerHTML = `<span>🔧 Verknüpft mit <strong>${escHtml(currentPinball.name)}</strong> • Defekt #${ctx.reportId}${rep ? `: ${escHtml(rep.text.substring(0, 55))}` : ''}</span>`;
+                ctxEl.classList.remove('hidden');
+            } else {
+                setActivePartContext({ flipperId: currentPinball.id, reportId: null });
+                ctxEl.innerHTML = `<span>🔧 Verknüpft mit <strong>${escHtml(currentPinball.name)}</strong></span>`;
+                ctxEl.classList.remove('hidden');
+            }
+
+            document.getElementById('bs-manual-code').value = '';
+            document.getElementById('modal-bag-scanner').classList.remove('hidden');
+            await startBagScanner();
+        }
+
+        function closeBagScannerModal() {
+            stopBagScanner();
+            document.getElementById('modal-bag-scanner').classList.add('hidden');
+        }
+
+        function stopBagScanner() {
+            if (bagScanRaf) { cancelAnimationFrame(bagScanRaf); bagScanRaf = null; }
+            if (bagCamStream) { bagCamStream.getTracks().forEach((t) => t.stop()); bagCamStream = null; }
+            const v = document.getElementById('bs-video');
+            if (v) v.srcObject = null;
+        }
+
+        async function startBagScanner() {
+            stopBagScanner();
+            const st = document.getElementById('bs-status');
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                st.innerText = 'Kamera nicht verfügbar — Code unten eintippen.';
+                return;
+            }
+            st.innerText = 'Kamera startet...';
+            try {
+                bagCamStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+                const video = document.getElementById('bs-video');
+                video.srcObject = bagCamStream;
+                await video.play();
+                st.innerText = 'Tüten-QR-Code in den Rahmen halten...';
+
+                const hasNative = ('BarcodeDetector' in window);
+                const detector = hasNative ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+                let jsQR = null;
+                if (!detector) {
+                    try { jsQR = await ensureJsQrLoaded(); } catch (e) {}
+                }
+                const canvas = document.createElement('canvas');
+                const ctx2d = canvas.getContext('2d', { willReadFrequently: true });
+
+                let lastScan = 0;
+                const loop = async (ts) => {
+                    if (!bagCamStream) return;
+                    if (ts - lastScan > 180 && video.readyState >= 2 && video.videoWidth > 0) {
+                        lastScan = ts;
+                        try {
+                            let foundRaw = null;
+                            if (detector) {
+                                const codes = await detector.detect(video);
+                                if (codes && codes.length > 0) foundRaw = codes[0].rawValue;
+                            } else if (jsQR) {
+                                const w = Math.min(640, video.videoWidth);
+                                const h = Math.round((w / video.videoWidth) * video.videoHeight);
+                                canvas.width = w; canvas.height = h;
+                                ctx2d.drawImage(video, 0, 0, w, h);
+                                const imgData = ctx2d.getImageData(0, 0, w, h);
+                                const res = jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+                                if (res && res.data) foundRaw = res.data;
+                            }
+                            if (foundRaw) {
+                                const bagCode = parseBagCodeFromQr(foundRaw);
+                                if (bagCode) {
+                                    navigateToBagCode(bagCode);
+                                    return;
+                                }
+                            }
+                        } catch (e) {}
+                    }
+                    bagScanRaf = requestAnimationFrame(loop);
+                };
+                bagScanRaf = requestAnimationFrame(loop);
+            } catch (err) {
+                st.innerText = 'Kamera-Zugriff verweigert — Code unten eingeben.';
+            }
+        }
+
         // --- INLINE-EDITIERMODUS ---
 
         function syncInlineIcVisibility() {
@@ -638,12 +884,8 @@
         function onInlineRoomChange() {
             const roomVal = Number(document.getElementById('ie-room').value || 0);
             const slotEl = document.getElementById('ie-slot');
-            if (roomVal === 0) {
-                slotEl.value = '';
-                slotEl.disabled = true;
-            } else {
-                slotEl.disabled = false;
-            }
+            if (roomVal === 0) { slotEl.value = ''; slotEl.disabled = true; }
+            else slotEl.disabled = false;
         }
 
         function enterInlineEditMode() {
@@ -738,9 +980,7 @@
                 let bildVal = currentPinball.rawImg || '';
                 if (imgFile) {
                     const up = await uploadMediaFile('flipper', imgFile);
-                    if (currentPinball.rawImg && currentPinball.rawImg !== up.filename) {
-                        await deleteMediaFile(currentPinball.rawImg, 'flipper');
-                    }
+                    if (currentPinball.rawImg && currentPinball.rawImg !== up.filename) await deleteMediaFile(currentPinball.rawImg, 'flipper');
                     bildVal = up.filename;
                 } else if (removeImg && currentPinball.rawImg) {
                     await deleteMediaFile(currentPinball.rawImg, 'flipper');
@@ -750,9 +990,7 @@
                 let manualVal = document.getElementById('ie-manual-url').value.trim();
                 if (manualFile) {
                     const upM = await uploadMediaFile('manuals', manualFile);
-                    if (currentPinball.manual && currentPinball.manual !== upM.filename) {
-                        await deleteMediaFile(currentPinball.manual, 'manuals');
-                    }
+                    if (currentPinball.manual && currentPinball.manual !== upM.filename) await deleteMediaFile(currentPinball.manual, 'manuals');
                     manualVal = upM.filename;
                 } else if (removeManual) {
                     if (currentPinball.manual) await deleteMediaFile(currentPinball.manual, 'manuals');
@@ -790,7 +1028,7 @@
 
                 if (inlinePreviewBlobUrl) { URL.revokeObjectURL(inlinePreviewBlobUrl); inlinePreviewBlobUrl = null; }
                 isInlineEditMode = false;
-                showActionToast(`✓ Gespeichert.`, 'success');
+                showActionToast('✓ Gespeichert.', 'success');
                 await reloadMachine();
             } catch (err) {
                 showActionToast('Fehler: ' + err.message, 'error', 5000);
@@ -842,7 +1080,7 @@
                             </div>
                             <strong style="color:var(--gold-l); font-variant-numeric:tabular-nums;">${formatScore(entry.score)}</strong>
                         </div>`;
-                }).join('') + `<div style="text-align:right; margin-top:6px;"><a href="/highscores" class="info-filter-link" style="font-size:12px;">Alle Highscores →</a></div>`;
+                }).join('') + `<div style="text-align:right; margin-top:6px;"><a href="/highscores/flipper/${p.id}" class="info-filter-link" style="font-size:12px;">Alle Highscores →</a></div>`;
             } else {
                 miniHsExpanded = false;
                 toggleBtn.classList.add('hidden');
@@ -876,6 +1114,7 @@
             const canPwr = hasPerm('power_off');
             const canEditPin = hasPerm('manage_flippers');
             const canLoanerEdit = canPwr || hasPerm('manage_parts') || canEditPin;
+            const canScanBag = hasPerm('request_parts') || hasPerm('manage_parts');
 
             const pwrBtn = document.getElementById('detail-power');
             const statusBtn = document.getElementById('detail-status-btn');
@@ -950,6 +1189,7 @@
             }
 
             editBtn.classList.toggle('hidden', !(showTechView && canEditPin));
+            document.getElementById('btn-detail-scan-bag').classList.toggle('hidden', !canScanBag);
 
             if (canTechView) {
                 techToggle.classList.remove('hidden');
@@ -1001,10 +1241,7 @@
         function updateUserReportNoteSlot() {
             const canSetPrio = hasPerm('auto_verify_reports') || hasPerm('manage_reports');
             const slot = document.getElementById('report-note-slot');
-            if (!canSetPrio) {
-                slot.classList.add('hidden', 'note-hidden');
-                return;
-            }
+            if (!canSetPrio) { slot.classList.add('hidden', 'note-hidden'); return; }
             slot.classList.remove('hidden');
             const hasDesc = (document.getElementById('report-desc').value || '').trim().length > 0;
             const hasCause = (document.getElementById('report-cause').value || '').trim().length > 0;
@@ -1017,7 +1254,7 @@
                 type: 'navigate',
                 returnUrl: `/F/${currentPinball.id}/melden`,
                 backUrl: getFlipperUrl(currentPinball.id, showTechView),
-                label: `Defekt melden`
+                label: 'Defekt melden'
             })) return;
 
             if (!hasPerm('manage_reports') && !currentPinball.isAktiv) return;
@@ -1047,7 +1284,7 @@
                 type: 'navigate',
                 returnUrl: `/F/${currentPinball.id}/melden`,
                 backUrl: getFlipperUrl(currentPinball.id, showTechView),
-                label: `Defekt melden`
+                label: 'Defekt melden'
             })) return;
 
             const desc = document.getElementById('report-desc').value.trim();
@@ -1069,28 +1306,18 @@
             const causeVal = autoVerify ? document.getElementById('report-cause').value.trim() : '';
 
             isSubmittingDefect = true;
-            btn.disabled = true; btn.classList.add('btn-busy');
-            btn.innerText = '⏳ Sende...';
+            btn.disabled = true; btn.classList.add('btn-busy'); btn.innerText = '⏳ Sende...';
 
             try {
                 const fotoUrl = await uploadIncomingPhoto('reports', file);
                 const { error } = await db.from('reports').insert([{
-                    flipper_id: currentPinball.id,
-                    meldung: desc,
-                    ursache: causeVal,
-                    intensitaet: prioVal,
-                    zeitaufwand: effortVal,
-                    status: 'offen',
-                    email,
-                    verifiziert: autoVerify,
-                    foto_url: fotoUrl,
-                    merge_count: 1
+                    flipper_id: currentPinball.id, meldung: desc, ursache: causeVal, intensitaet: prioVal,
+                    zeitaufwand: effortVal, status: 'offen', email, verifiziert: autoVerify, foto_url: fotoUrl, merge_count: 1
                 }]);
                 if (error) throw error;
 
                 await reloadMachine();
-                btn.classList.remove('btn-busy');
-                btn.innerText = '✓ Gemeldet!';
+                btn.classList.remove('btn-busy'); btn.innerText = '✓ Gemeldet!';
                 showActionToast('✓ Defekt gemeldet.', 'success');
 
                 document.getElementById('report-desc').value = '';
@@ -1160,10 +1387,8 @@
             if (techTab === 'highscore') goToScoreSubmit();
             else openReportModal(null);
         }
-        function selectPartGroupFilter(grp) {
-            selectedPartGroup = grp;
-            renderTechTab();
-        }
+        function selectPartGroupFilter(grp) { selectedPartGroup = grp; renderTechTab(); }
+        function onDetailPartsSearch(val) { partsSearchQuery = val || ''; renderFlipperPartsTab(); }
 
         function pickRandomDetailReport() {
             if (!visibleDetailReportIds.length) return;
@@ -1177,62 +1402,117 @@
             }
         }
 
+        // --- ERSATZTEILE-TAB (SUCHHILFE FÜR LAGERORT & 5-STELLIGE NUMMER + TÜTE SCANNEN) ---
+
         function renderFlipperPartsTab() {
             const box = document.getElementById('tech-tab-list');
             const canEdit = canManageFlipperParts();
             const canReq = hasPerm('request_parts');
             const allPinParts = flipperPartsDB.filter((fp) => fp.pinballId === currentPinball.id);
 
-            const groups = Array.from(new Set(allPinParts.map((fp) => fp.partGroup || 'Allgemein'))).sort((a, b) => a.localeCompare(b, 'de'));
+            const ctx = getActivePartContext();
+            let ctxBannerHtml = '';
+            if (ctx && ctx.flipperId === currentPinball.id && ctx.reportId) {
+                const rep = reportsDB.find((r) => r.id === ctx.reportId);
+                ctxBannerHtml = `
+                    <div class="context-active-banner">
+                        <div style="min-width:0; flex:1;">
+                            <strong style="color:var(--gold-l);">🔧 Aktiv für Defekt #${ctx.reportId}:</strong>
+                            <span>${escHtml(rep ? rep.text.substring(0, 90) : '')}</span>
+                        </div>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                            ${canReq ? '<button type="button" class="btn-green" style="padding:6px 11px; font-size:12px;" onclick="openBagScannerModal()">📷 Tüte scannen</button>' : ''}
+                            <button type="button" class="btn-switch" style="padding:5px 9px; font-size:12px;" onclick="clearCurrentDefectContext()" title="Kontext aufheben">✕</button>
+                        </div>
+                    </div>`;
+            }
+
+            const q = partsSearchQuery.trim().toLowerCase();
+            const filtered = allPinParts.filter((fp) => {
+                if (!q) return true;
+                const cat = fp.partId ? partsCatalogDB.find((c) => c.id === fp.partId) : null;
+                return [fp.partGroup, fp.partName, fp.partNumber, fp.notes, cat?.pnpCode, cat?.dimensions, cat?.storageLocation].join(' ').toLowerCase().includes(q);
+            });
+
+            const groups = Array.from(new Set(filtered.map((fp) => fp.partGroup || 'Allgemein'))).sort((a, b) => a.localeCompare(b, 'de'));
             if (selectedPartGroup !== 'all' && !groups.includes(selectedPartGroup)) selectedPartGroup = 'all';
 
             const groupPillsHtml = groups.length > 0
-                ? `<div class="filter-pills-group" style="margin-bottom: 12px;">
-                       <button type="button" class="filter-pill pill-unverif ${selectedPartGroup === 'all' ? '' : 'inactive'}" onclick="selectPartGroupFilter('all')">Alle (${allPinParts.length})</button>
+                ? `<div class="filter-pills-group" style="margin-bottom: 10px;">
+                       <button type="button" class="filter-pill pill-unverif ${selectedPartGroup === 'all' ? '' : 'inactive'}" onclick="selectPartGroupFilter('all')">Alle (${filtered.length})</button>
                        ${groups.map((g) => {
-                           const cnt = allPinParts.filter((x) => (x.partGroup || 'Allgemein') === g).length;
+                           const cnt = filtered.filter((x) => (x.partGroup || 'Allgemein') === g).length;
                            return `<button type="button" class="filter-pill pill-p3 ${selectedPartGroup === g ? '' : 'inactive'}" onclick="selectPartGroupFilter('${escJsArg(g)}')">${escHtml(g)} (${cnt})</button>`;
                        }).join('')}
                    </div>`
                 : '';
 
-            const headerRow = `
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-                    <div>${groupPillsHtml}</div>
-                    ${canEdit ? '<button type="button" class="btn-green" onclick="openFlipperPartModal(null)">+ Ersatzteil</button>' : ''}
-                </div>`;
+            const toolbarHtml = `
+                ${ctxBannerHtml}
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+                    <div class="search-input-wrap" style="min-width:180px;">
+                        <input type="text" id="detail-parts-search" value="${escHtml(partsSearchQuery)}" placeholder="Baugruppe, Teil, Nummer, Maße..." oninput="onDetailPartsSearch(this.value)" autocomplete="off">
+                    </div>
+                    ${canReq ? '<button type="button" class="btn-green" onclick="openBagScannerModal()">📷 Tüte scannen</button>' : ''}
+                    ${canEdit ? '<button type="button" class="btn-yellow" onclick="openFlipperPartModal(null)">+ Flipper-Teil</button>' : ''}
+                </div>
+                ${groupPillsHtml}`;
 
-            if (!allPinParts.length) {
-                box.innerHTML = headerRow + '<p style="color:var(--muted);"><i>Noch keine Ersatzteile hinterlegt.</i></p>';
+            if (!filtered.length) {
+                box.innerHTML = toolbarHtml + `<p style="color:var(--muted);"><i>${allPinParts.length ? 'Kein passendes Ersatzteil gefunden.' : 'Noch keine häufigen Ersatzteile für diesen Flipper hinterlegt — du kannst oben trotzdem jederzeit eine beliebige Tüte scannen.'}</i></p>`;
                 return;
             }
 
             const visibleGroups = selectedPartGroup === 'all' ? groups : [selectedPartGroup];
 
-            box.innerHTML = headerRow + visibleGroups.map((grp) => {
-                const items = allPinParts.filter((fp) => (fp.partGroup || 'Allgemein') === grp);
+            box.innerHTML = toolbarHtml + visibleGroups.map((grp) => {
+                const items = filtered.filter((fp) => (fp.partGroup || 'Allgemein') === grp);
                 const rowsHtml = items.map((fp) => {
                     const cat = fp.partId ? partsCatalogDB.find((c) => c.id === fp.partId) : null;
-                    const stockBadge = cat
-                        ? `<a href="/T/${cat.id}" class="perm-tag-pill" style="text-decoration:none; border-color:${cat.stockQty > 0 ? 'var(--green)' : 'var(--red)'}; color:${cat.stockQty > 0 ? '#7ee787' : '#ff7b72'};">📦 ${cat.stockQty}</a>`
+                    const vars = cat ? partsVariantsDB.filter((v) => v.partId === cat.id) : [];
+                    const totalStock = cat ? getPartTotalStock(cat.id) : null;
+
+                    const pnpBadge = cat?.pnpCode
+                        ? `<span class="pnp-code-badge">${escHtml(cat.pnpCode)}</span>`
+                        : (fp.partNumber ? `<code style="font-size:12px; color:var(--gold-l); background:var(--elev); padding:1px 6px; border-radius:4px;">${escHtml(fp.partNumber)}</code>` : '');
+                    const dimPill = cat?.dimensions ? `<span class="perm-tag-pill">📏 ${escHtml(cat.dimensions)}</span>` : '';
+                    const locPill = cat?.storageLocation
+                        ? `<span class="badge-location">📍 ${escHtml(cat.storageLocation)}</span>`
+                        : (cat ? '<span class="perm-tag-pill" style="color:var(--muted);">Kein Lagerort</span>' : '');
+                    const stockPill = totalStock !== null
+                        ? `<span class="perm-tag-pill" style="border-color:${totalStock > 0 ? 'var(--green)' : 'var(--red)'}; color:${totalStock > 0 ? '#7ee787' : '#ff7b72'};">📦 Gesamt: ${totalStock}</span>`
                         : '';
-                    const shopHref = fp.shopUrl || cat?.shopUrl || '';
-                    const partNo = fp.partNumber || cat?.partNumber || '';
+
+                    // Tüten-Übersicht (nur zur Orientierung im Regal — gescannt wird physisch die Tüte)
+                    const bagsLine = vars.length > 0
+                        ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center;">
+                               ${vars.map((v) => `
+                                   <span class="perm-tag-pill" style="display:inline-flex; align-items:center; gap:5px; margin:0; ${v.stockQty <= 0 ? 'opacity:0.48;' : ''}">
+                                       <code>${escHtml(getBagCode(cat.pnpCode, v.shopCode))}</code>
+                                       <span>${v.stockQty}×</span>
+                                       ${getQualityBadgeHtml(v.quality)}
+                                   </span>`).join('')}
+                           </div>`
+                        : '';
 
                     return `
                         <div class="dup-suggest-row" style="align-items:flex-start; flex-wrap:wrap; gap:10px;">
-                            <div style="min-width:200px; flex:1;">
+                            <div style="min-width:210px; flex:1;">
                                 <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                                    ${pnpBadge}
                                     <strong style="font-size:15px; color:var(--text);">${escHtml(fp.partName)}</strong>
-                                    ${partNo ? `<code style="font-size:12px; color:var(--gold-l); background:var(--elev); padding:1px 6px; border-radius:4px;">${escHtml(partNo)}</code>` : ''}
+                                    ${dimPill}
                                     ${fp.quantityInstalled ? `<span class="perm-tag-pill">${escHtml(fp.quantityInstalled)}</span>` : ''}
-                                    ${stockBadge}
                                 </div>
+                                <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:5px;">
+                                    ${locPill}
+                                    ${stockPill}
+                                </div>
+                                ${bagsLine}
                                 ${fp.notes ? `<div style="font-size:12px; color:var(--muted); margin-top:4px;">${escHtml(fp.notes)}</div>` : ''}
                             </div>
                             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                                ${shopHref ? `<a href="${escHtml(shopHref)}" target="_blank" rel="noopener noreferrer" class="btn-switch" style="padding:5px 9px; font-size:12px;">Shop ↗</a>` : ''}
-                                ${canReq ? `<a href="/lager/anfordern/${currentPinball.id}" class="btn-yellow" style="padding:5px 9px; font-size:12px;">+ Anfordern</a>` : ''}
+                                ${canReq ? `<button type="button" class="btn-switch" style="padding:5px 9px; font-size:12px;" onclick="addPartToShoppingListFromDetail(${cat ? cat.id : 'null'}, '${escJsArg(fp.partName)}')" title="Auf Einkaufsliste setzen">🛒</button>` : ''}
                                 ${canEdit ? `<button type="button" class="btn-switch" style="padding:5px 9px; font-size:12px;" onclick="openFlipperPartModal(${fp.id})">✏️</button>` : ''}
                                 ${canEdit ? `<button type="button" class="btn-report" style="padding:5px 9px; font-size:12px;" onclick="deleteFlipperPart(${fp.id})">🗑️</button>` : ''}
                             </div>
@@ -1261,7 +1541,7 @@
             const pinReps = reportsDB.filter((r) => r.pinballId === currentPinball.id);
             const pinPartsCount = flipperPartsDB.filter((fp) => fp.pinballId === currentPinball.id).length;
             const accData = canExp ? computePinballAccounting() : null;
-            const pinBucket = accData ? (accData.perPin.get(String(currentPinball.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [] }) : null;
+            const pinBucket = accData ? (accData.perPin.get(String(currentPinball.id)) || { total: 0, subtotal: 0, adjustment: 0, orders: [], installed: [] }) : null;
 
             document.getElementById('cnt-open').innerText = pinReps.filter((r) => r.status === 'offen').length;
             document.getElementById('cnt-resolved').innerText = pinReps.filter((r) => r.status === 'behoben').length;
@@ -1302,28 +1582,39 @@
 
             if (techTab === 'ausgaben' && pinBucket) {
                 visibleDetailReportIds = [];
+                const canReturn = hasPerm('request_parts') || hasPerm('manage_parts') || hasPerm('manage_reports');
                 const rowsHtml = pinBucket.orders.length
-                    ? pinBucket.orders.map((o) => `
-                        <div class="report-comment" style="border-left:4px solid #14b8a6; padding:11px 14px; margin-bottom:9px;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                                <div>
-                                    <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
-                                    <span class="badge-part-status part-status-${o.status}" style="margin-left:6px;">${o.status}</span>
-                                    ${o.shopName ? `<span class="perm-tag-pill">🏪 ${escHtml(o.shopName)}</span>` : ''}
+                    ? pinBucket.orders.map((o) => {
+                        const cat = o.partId ? partsCatalogDB.find((c) => c.id === o.partId) : null;
+                        const bagCode = (cat && o.shopCode) ? getBagCode(cat.pnpCode, o.shopCode) : '';
+                        const isInstalled = o.status === 'verbaut' || o.status === 'aus_lager';
+                        const statusLbl = isInstalled ? 'Verbaut' : o.status;
+                        return `
+                            <div class="report-comment" style="border-left:4px solid ${isInstalled ? 'var(--blue)' : '#14b8a6'}; padding:11px 14px; margin-bottom:9px;">
+                                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                        <strong>${o.quantity}× ${escHtml(o.partName)}</strong>
+                                        ${bagCode ? `<span class="pnp-code-badge" style="font-size:11px;">${escHtml(bagCode)}</span>` : ''}
+                                        <span class="badge-part-status part-status-${o.status}">${statusLbl}</span>
+                                        ${o.reportId ? `<span class="perm-tag-pill">Defekt #${o.reportId}</span>` : ''}
+                                    </div>
+                                    <div style="display:flex; align-items:center; gap:8px;">
+                                        <strong style="color:var(--gold-l); font-size:15px;">${formatEuro(o.effectiveTotal)}</strong>
+                                        ${(isInstalled && canReturn) ? `<button type="button" class="btn-switch" style="padding:4px 8px; font-size:11px;" onclick="handleReturnInstalledPart(${o.id})" title="Zurück in die Tüte legen">↩️ Zurück</button>` : ''}
+                                    </div>
                                 </div>
-                                <strong style="color:var(--gold-l); font-size:15px;">${formatEuro(o.effectiveTotal)}</strong>
-                            </div>
-                            <div style="font-size:12px; color:var(--muted); margin-top:4px;">
-                                ${formatDateTime(o.orderedAt || o.date)}
-                                ${o.notes ? ` • ${escHtml(o.notes)}` : ''}
-                            </div>
-                        </div>`).join('')
-                    : '<p style="color:var(--muted);"><i>Keine Ausgaben verbucht.</i></p>';
+                                <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+                                    ${formatDateTime(o.deliveredAt || o.orderedAt || o.date)}
+                                    ${o.notes ? ` • ${escHtml(o.notes)}` : ''}
+                                </div>
+                            </div>`;
+                    }).join('')
+                    : '<p style="color:var(--muted);"><i>Keine Ausgaben / verbauten Teile.</i></p>';
 
                 box.innerHTML = `
                     <div class="prev-score-banner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-left-color:#14b8a6;">
                         <div>
-                            Gesamt: <strong style="font-size:19px; color:var(--gold-l); margin-left:4px;">${formatEuro(pinBucket.total)}</strong>
+                            Gesamt (inkl. verbauter Lagerteile): <strong style="font-size:19px; color:var(--gold-l); margin-left:4px;">${formatEuro(pinBucket.total)}</strong>
                             ${currentPinball.isLoaner ? ' <span class="badge-loaner" style="margin-left:6px;">Leihgabe</span>' : ''}
                         </div>
                         <a href="/lager/ausgaben" class="btn-yellow">Alle Ausgaben →</a>
@@ -1397,6 +1688,8 @@
                 return;
             }
 
+            const canReturnPart = hasPerm('request_parts') || hasPerm('manage_parts') || canManageRep;
+
             box.innerHTML = list.map((r) => {
                 const pCol = r.prio === 1 ? 'var(--red)' : (r.prio === 2 ? 'var(--orange)' : (r.prio === 3 ? 'var(--blue)' : 'var(--gold)'));
                 const pLabel = r.prio === 1 ? 'PRIO 1' : (r.prio === 2 ? 'PRIO 2' : (r.prio === 3 ? 'PRIO 3' : 'PRIO OFFEN'));
@@ -1405,12 +1698,37 @@
                 const isExpanded = expandedReportIds.has(r.id);
                 const effortHtml = r.zeitaufwand >= 1 ? `<span class="badge-effort effort-${r.zeitaufwand}">${getEffortLabel(r.zeitaufwand)}</span>` : '';
 
+                // Verknüpfte verbaute Teile an diesem Defekt (mit Rücklegen-Knopf)
+                const usedParts = partsOrdersDB.filter((o) => o.reportId === r.id && (o.status === 'verbaut' || o.status === 'aus_lager'));
+                const usedPartsHtml = usedParts.length > 0
+                    ? `<div style="margin:8px 0; padding:8px 10px; background:rgba(56,139,253,0.08); border:1px solid rgba(56,139,253,0.35); border-radius:6px;">
+                           <div style="font-size:11px; font-weight:800; color:#79c0ff; text-transform:uppercase; margin-bottom:5px;">Verwendete Teile (${usedParts.length}):</div>
+                           ${usedParts.map((u) => {
+                               const cat = u.partId ? partsCatalogDB.find((c) => c.id === u.partId) : null;
+                               const bagCode = (cat && u.shopCode) ? getBagCode(cat.pnpCode, u.shopCode) : '';
+                               const lineVal = getOrderRawLineTotal(u);
+                               return `
+                                   <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:4px 0; border-top:1px dashed var(--border); font-size:13px;">
+                                       <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                           <strong>${u.quantity}× ${escHtml(u.partName)}</strong>
+                                           ${bagCode ? `<span class="pnp-code-badge" style="font-size:11px;">${escHtml(bagCode)}</span>` : ''}
+                                           ${lineVal > 0 ? `<span style="color:var(--gold-l); font-size:12px;">(${formatEuro(lineVal)})</span>` : ''}
+                                       </div>
+                                       ${canReturnPart ? `<button type="button" class="btn-switch" style="padding:3px 8px; font-size:11px;" onclick="handleReturnInstalledPart(${u.id})" title="Zurück in die Tüte legen">↩️ Zurücklegen</button>` : ''}
+                                   </div>`;
+                           }).join('')}
+                       </div>`
+                    : '';
+
                 const primaryActs = [];
                 if (r.status === 'offen') {
                     if (canManageRep) {
                         primaryActs.push(r.verifiziert
                             ? `<button class="btn-green" onclick="openResolveModal(${r.id})">✓ Behoben</button>`
                             : `<button class="btn-green" onclick="openReportModal(${r.id})">Verifizieren</button>`);
+                    }
+                    if (hasPerm('request_parts')) {
+                        primaryActs.push(`<button type="button" class="btn-yellow" onclick="startAddPartForReport(${r.id})">+ Ersatzteil</button>`);
                     }
                     if (isLoggedIn) {
                         primaryActs.push(`<button class="btn-switch btn-todo-toggle ${inTodo ? 'todo-active' : ''}" onclick="handleToggleTodo(${r.id})">${inTodo ? '📌 To-Do ✓' : '📌 To-Do'}</button>`);
@@ -1419,18 +1737,14 @@
                     primaryActs.push(`<button id="b-sol-${r.id}" class="btn-switch" style="border-color:var(--green);color:#7ee787;" onclick="togglePrivatePhoto('p-sol-${r.id}','b-sol-${r.id}','${safeF2}','Lösungs-Foto','Ausblenden','Lösungs-Foto')">Lösungs-Foto</button>`);
                 }
 
-                // Zerteilen sitzt jetzt im Bearbeiten-Modal (kein eigener Knopf auf der Karte)
                 const extraActs = [];
                 if (r.foto_url) extraActs.push(`<button id="b-def-${r.id}" class="btn-switch" onclick="togglePrivatePhoto('p-def-${r.id}','b-def-${r.id}','${safeF1}','Defekt-Foto','Ausblenden','Defekt-Foto')">Defekt-Foto</button>`);
                 if (r.status === 'offen' && r.loesung_foto_url) extraActs.push(`<button id="b-sol-${r.id}" class="btn-switch" style="border-color:var(--green);color:#7ee787;" onclick="togglePrivatePhoto('p-sol-${r.id}','b-sol-${r.id}','${safeF2}','Lösungs-Foto','Ausblenden','Lösungs-Foto')">Lösungs-Foto</button>`);
                 if (canManageRep) {
                     if (r.verifiziert || r.status === 'behoben') extraActs.push(`<button class="btn-switch" onclick="openReportModal(${r.id})">Bearbeiten</button>`);
                     if (peers.length >= 2) extraActs.push(`<button class="btn-switch" onclick="openMergeModal(${r.id})">Anhängen</button>`);
+                    extraActs.push(`<button class="btn-report" onclick="deleteReport(${r.id}, '${safeF1}', '${safeF2}')">Löschen</button>`);
                 }
-                if (hasPerm('request_parts') && r.status === 'offen') {
-                    extraActs.push(`<a href="/lager/anfordern/${currentPinball.id}/${r.id}" class="btn-yellow">+ Ersatzteil</a>`);
-                }
-                if (canManageRep) extraActs.push(`<button class="btn-report" onclick="deleteReport(${r.id}, '${safeF1}', '${safeF2}')">Löschen</button>`);
 
                 return `
                     <div id="det-rep-${r.id}" class="report-comment report-expandable ${r.status === 'behoben' ? 'resolved-card' : (!r.verifiziert ? 'unverified-card' : '')}"
@@ -1451,6 +1765,7 @@
                         <div class="report-body-text">${escHtml(r.text)}</div>
                         ${r.ursache ? `<div class="report-cause-box"><strong>Notiz:</strong> ${escHtml(r.ursache)}</div>` : ''}
                         ${(r.status === 'behoben' && r.loesungsweg) ? `<div class="report-solution-box"><strong>Lösung:</strong> ${escHtml(r.loesungsweg)}</div>` : ''}
+                        ${usedPartsHtml}
                         ${r.email ? `<div class="report-meta-email">E-Mail: <strong style="color:var(--text);">${escHtml(r.email)}</strong></div>` : ''}
                         <div id="p-def-${r.id}" style="margin:8px 0; display:none;"></div>
                         <div id="p-sol-${r.id}" style="margin:8px 0; display:none;"></div>
@@ -1482,21 +1797,26 @@
             editFlipperPartId = fpId;
 
             const catSel = document.getElementById('fp-catalog-pick');
-            catSel.innerHTML = '<option value="">-- Frei eingeben oder aus Katalog --</option>'
-                + partsCatalogDB.map((c) => `<option value="${c.id}">${escHtml(c.partName)}${c.partNumber ? ` (${escHtml(c.partNumber)})` : ''} — ${c.stockQty}</option>`).join('');
+            catSel.innerHTML = '<option value="">-- Frei eingeben oder aus Lager wählen --</option>'
+                + partsCatalogDB.map((c) => {
+                    const tot = getPartTotalStock(c.id);
+                    const dim = c.dimensions ? ` [${c.dimensions}]` : '';
+                    const loc = c.storageLocation ? ` • 📍 ${c.storageLocation}` : '';
+                    return `<option value="${c.id}">${escHtml(c.pnpCode)} — ${escHtml(c.partName)}${escHtml(dim)}${escHtml(loc)} (${tot}×)</option>`;
+                }).join('');
 
             const existing = fpId !== null ? flipperPartsDB.find((x) => x.id === fpId) : null;
             if (!existing) {
-                document.getElementById('fp-modal-title').innerText = 'Ersatzteil registrieren';
+                document.getElementById('fp-modal-title').innerText = 'Flipper-Ersatzteil hinterlegen';
                 catSel.value = '';
-                document.getElementById('fp-group').value = selectedPartGroup !== 'all' ? selectedPartGroup : 'Flippermechaniken';
+                document.getElementById('fp-group').value = selectedPartGroup !== 'all' ? selectedPartGroup : 'Slingshots';
                 document.getElementById('fp-qty').value = '';
                 document.getElementById('fp-name').value = '';
                 document.getElementById('fp-num').value = '';
                 document.getElementById('fp-url').value = '';
                 document.getElementById('fp-notes').value = '';
             } else {
-                document.getElementById('fp-modal-title').innerText = 'Ersatzteil bearbeiten';
+                document.getElementById('fp-modal-title').innerText = 'Flipper-Ersatzteil bearbeiten';
                 catSel.value = existing.partId ? String(existing.partId) : '';
                 document.getElementById('fp-group').value = existing.partGroup || 'Allgemein';
                 document.getElementById('fp-qty').value = existing.quantityInstalled || '';
@@ -1520,8 +1840,7 @@
             const cat = partsCatalogDB.find((c) => c.id === cid);
             if (!cat) return;
             document.getElementById('fp-name').value = cat.partName || '';
-            if (cat.partNumber) document.getElementById('fp-num').value = cat.partNumber;
-            if (cat.shopUrl) document.getElementById('fp-url').value = cat.shopUrl;
+            document.getElementById('fp-num').value = cat.pnpCode + (cat.dimensions ? ` (${cat.dimensions})` : '');
         }
 
         async function saveFlipperPartModal() {
@@ -1565,7 +1884,7 @@
             await reloadMachine();
         }
 
-        // --- ZERTEILEN AN ZEILENUMBRÜCHEN (AUS DEM BEARBEITEN-MODAL) ---
+        // --- ZERTEILEN AN ZEILENUMBRÜCHEN ---
 
         function openSplitConfirmFromModal() {
             if (!editRepId) return;
@@ -1596,14 +1915,10 @@
             const btn = document.getElementById('split-confirm-btn');
             btn.disabled = true; btn.classList.add('btn-busy');
             try {
-                const { error } = await db.rpc('split_report_by_lines', {
-                    p_report_id: editRepId,
-                    p_lines: splitLinesDraft
-                });
+                const { error } = await db.rpc('split_report_by_lines', { p_report_id: editRepId, p_lines: splitLinesDraft });
                 if (error) throw error;
                 const count = splitLinesDraft.length;
-                closeSplitConfirmModal();
-                closeReportModal();
+                closeSplitConfirmModal(); closeReportModal();
                 showActionToast(`✓ In ${count} unverifizierte Meldungen zerteilt.`, 'success');
                 await reloadMachine();
             } catch (err) {
@@ -1624,22 +1939,11 @@
 
         function renderDuplicateSuggestionsForModal(srcReport) {
             const box = document.getElementById('mr-dup-box');
-            if (!srcReport || srcReport.verifiziert) {
-                box.classList.add('hidden');
-                box.innerHTML = '';
-                return;
-            }
-
+            if (!srcReport || srcReport.verifiziert) { box.classList.add('hidden'); box.innerHTML = ''; return; }
             const ranked = findSimilarOpenReports(srcReport.pinballId, srcReport.text, srcReport.id);
             const strong = ranked.filter((x) => x.score > 0).slice(0, 4);
             const shown = strong.length > 0 ? strong : ranked.slice(0, 3);
-
-            if (shown.length === 0) {
-                box.classList.add('hidden');
-                box.innerHTML = '';
-                return;
-            }
-
+            if (!shown.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
             box.classList.remove('hidden');
             box.innerHTML = `
                 <div style="font-size:12px; font-weight:800; color:#79c0ff; margin-bottom:4px;">Ähnliche offene Meldungen:</div>
@@ -1655,11 +1959,8 @@
         }
 
         async function quickMergeReports(srcId, targetId) {
-            const s = reportsDB.find((r) => r.id === srcId);
-            const t = reportsDB.find((r) => r.id === targetId);
-            if (!s || !t) return;
-            if (!confirm(`An Meldung #${t.id} anhängen (${t.mergeCount + s.mergeCount}x)?`)) return;
-
+            const s = reportsDB.find((r) => r.id === srcId), t = reportsDB.find((r) => r.id === targetId);
+            if (!s || !t || !confirm(`An Meldung #${t.id} anhängen (${t.mergeCount + s.mergeCount}x)?`)) return;
             try {
                 const sum = t.mergeCount + s.mergeCount;
                 const emails = new Set();
@@ -1669,12 +1970,8 @@
                 await deleteMediaFiles([s.foto_url, s.loesung_foto_url], 'reports');
                 const { error: dErr } = await db.from('reports').delete().eq('id', s.id);
                 if (dErr) throw dErr;
-                closeReportModal();
-                showActionToast(`✓ Angehängt (${sum}x).`, 'success');
-                await reloadMachine();
-            } catch (err) {
-                showActionToast('Fehler: ' + err.message, 'error');
-            }
+                closeReportModal(); showActionToast(`✓ Angehängt (${sum}x).`, 'success'); await reloadMachine();
+            } catch (err) { showActionToast('Fehler: ' + err.message, 'error'); }
         }
 
         function openReportModal(id) {
@@ -1690,8 +1987,7 @@
                 document.getElementById('mr-save-btn').innerText = 'Eintragen';
                 renderDuplicateSuggestionsForModal(null);
             } else {
-                const r = reportsDB.find((x) => x.id === id);
-                if (!r) return;
+                const r = reportsDB.find((x) => x.id === id); if (!r) return;
                 document.getElementById('mr-title').innerText = r.verifiziert ? 'Meldung bearbeiten' : 'Verifizieren';
                 document.getElementById('mr-prio').value = (r.verifiziert && r.prio >= 1 && r.prio <= 3) ? String(r.prio) : '';
                 document.getElementById('mr-effort').value = String(r.zeitaufwand || 0);
@@ -1712,11 +2008,7 @@
             const cause = document.getElementById('mr-cause').value.trim();
             const file = document.getElementById('mr-file').files[0];
 
-            if (![1, 2, 3].includes(prio)) {
-                showActionToast('Bitte Priorität (1–3) wählen!', 'error');
-                document.getElementById('mr-prio').focus();
-                return;
-            }
+            if (![1, 2, 3].includes(prio)) { showActionToast('Bitte Priorität (1–3) wählen!', 'error'); document.getElementById('mr-prio').focus(); return; }
             if (!desc) { showActionToast('Bitte Beschreibung eingeben!', 'error'); return; }
 
             const btn = document.getElementById('mr-save-btn');
@@ -1732,29 +2024,16 @@
                 } else {
                     const ex = reportsDB.find((x) => x.id === editRepId);
                     const payload = { intensitaet: prio, zeitaufwand: effort, meldung: desc, ursache: cause, verifiziert: true };
-                    if (foto !== null) {
-                        if (ex?.foto_url) await deleteMediaFile(ex.foto_url, 'reports');
-                        payload.foto_url = foto;
-                    }
+                    if (foto !== null) { if (ex?.foto_url) await deleteMediaFile(ex.foto_url, 'reports'); payload.foto_url = foto; }
                     const { error } = await db.from('reports').update(payload).eq('id', editRepId);
                     if (error) throw error;
                 }
-                closeReportModal();
-                showActionToast('✓ Gespeichert.', 'success');
-                await reloadMachine();
-            } catch (err) {
-                showActionToast('Fehler: ' + err.message, 'error');
-            } finally {
-                btn.disabled = false; btn.classList.remove('btn-busy');
-            }
+                closeReportModal(); showActionToast('✓ Gespeichert.', 'success'); await reloadMachine();
+            } catch (err) { showActionToast('Fehler: ' + err.message, 'error'); }
+            finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
 
-        function openResolveModal(id) {
-            resolveRepId = id;
-            document.getElementById('res-text').value = '';
-            document.getElementById('res-file').value = '';
-            document.getElementById('modal-resolve').classList.remove('hidden');
-        }
+        function openResolveModal(id) { resolveRepId = id; document.getElementById('res-text').value = ''; document.getElementById('res-file').value = ''; document.getElementById('modal-resolve').classList.remove('hidden'); }
         function closeResolveModal() { document.getElementById('modal-resolve').classList.add('hidden'); resolveRepId = null; }
 
         async function confirmResolve() {
@@ -1768,21 +2047,15 @@
                 if (foto) payload.loesung_foto_url = foto;
                 const { error } = await db.from('reports').update(payload).eq('id', resolveRepId);
                 if (error) throw error;
-                closeResolveModal();
-                showActionToast('✓ Behoben.', 'success');
-                await reloadMachine();
-            } catch (err) {
-                showActionToast('Fehler: ' + err.message, 'error');
-            } finally {
-                btn.disabled = false; btn.classList.remove('btn-busy');
-            }
+                closeResolveModal(); showActionToast('✓ Behoben.', 'success'); await reloadMachine();
+            } catch (err) { showActionToast('Fehler: ' + err.message, 'error'); }
+            finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
 
         function openMergeModal(srcId) {
-            const src = reportsDB.find((r) => r.id === srcId);
-            if (!src) return;
+            const src = reportsDB.find((r) => r.id === srcId); if (!src) return;
             const targets = reportsDB.filter((r) => r.pinballId === currentPinball.id && r.status === src.status && r.id !== srcId);
-            if (targets.length === 0) return;
+            if (!targets.length) return;
             mergeSrcId = srcId;
             document.getElementById('merge-preview').innerHTML = `<strong>(${src.mergeCount}x):</strong> „${escHtml(src.text.substring(0, 90))}“`;
             document.getElementById('merge-target').innerHTML = targets.map((t) => `<option value="${t.id}">[${t.mergeCount}x] ${escHtml(t.text.substring(0, 70))}</option>`).join('');
@@ -1790,15 +2063,13 @@
             document.getElementById('modal-merge').classList.remove('hidden');
         }
         function updateMergeMath() {
-            const s = reportsDB.find((r) => r.id === mergeSrcId);
-            const t = reportsDB.find((r) => r.id === Number(document.getElementById('merge-target').value));
+            const s = reportsDB.find((r) => r.id === mergeSrcId), t = reportsDB.find((r) => r.id === Number(document.getElementById('merge-target').value));
             if (s && t) document.getElementById('merge-math').innerText = `Neuer Zähler: ${t.mergeCount + s.mergeCount}x`;
         }
         function closeMergeModal() { document.getElementById('modal-merge').classList.add('hidden'); mergeSrcId = null; }
 
         async function confirmMerge() {
-            const s = reportsDB.find((r) => r.id === mergeSrcId);
-            const t = reportsDB.find((r) => r.id === Number(document.getElementById('merge-target').value));
+            const s = reportsDB.find((r) => r.id === mergeSrcId), t = reportsDB.find((r) => r.id === Number(document.getElementById('merge-target').value));
             if (!s || !t) return;
             const btn = document.getElementById('merge-btn');
             btn.disabled = true; btn.classList.add('btn-busy');
@@ -1811,14 +2082,9 @@
                 await deleteMediaFiles([s.foto_url, s.loesung_foto_url], 'reports');
                 const { error: dErr } = await db.from('reports').delete().eq('id', s.id);
                 if (dErr) throw dErr;
-                closeMergeModal();
-                showActionToast(`✓ Zusammengeführt (${sum}x).`, 'success');
-                await reloadMachine();
-            } catch (err) {
-                showActionToast('Fehler: ' + err.message, 'error');
-            } finally {
-                btn.disabled = false; btn.classList.remove('btn-busy');
-            }
+                closeMergeModal(); showActionToast(`✓ Zusammengeführt (${sum}x).`, 'success'); await reloadMachine();
+            } catch (err) { showActionToast('Fehler: ' + err.message, 'error'); }
+            finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
 
         async function deleteReport(id, f1, f2) {
@@ -1830,11 +2096,8 @@
         }
 
         async function openVerifyHsModal(hsId) {
-            const h = highscoresDB.find((x) => x.id === hsId);
-            if (!h) return;
-            verifyHsId = hsId;
-            if (activeVhsBlobUrl) { URL.revokeObjectURL(activeVhsBlobUrl); activeVhsBlobUrl = null; }
-
+            const h = highscoresDB.find((x) => x.id === hsId); if (!h) return;
+            verifyHsId = hsId; activeVhsBlobUrl = null;
             document.getElementById('vhs-summary').innerHTML = `
                 <strong style="color:var(--gold-l);">${escHtml(getFormattedPlayerDisplay(h.initials))}</strong> —
                 <strong style="font-size:18px; color:#7ee787;">${formatScore(h.score)}</strong>
@@ -1846,24 +2109,14 @@
             try {
                 activeVhsBlobUrl = await fetchPrivateMediaBlobUrl(h.beweisfoto);
                 box.innerHTML = `<a href="${activeVhsBlobUrl}" target="_blank"><img src="${activeVhsBlobUrl}" style="max-width:100%; max-height:380px; border-radius:6px; border:1px solid var(--gold-b);"></a>`;
-            } catch (err) {
-                box.innerHTML = `<span style="color:var(--red);">Fehler: ${escHtml(err.message)}</span>`;
-            }
+            } catch (err) { box.innerHTML = `<span style="color:var(--red);">Fehler: ${escHtml(err.message)}</span>`; }
         }
-        function closeVerifyHsModal() {
-            document.getElementById('modal-verify-hs').classList.add('hidden');
-            if (activeVhsBlobUrl) { URL.revokeObjectURL(activeVhsBlobUrl); activeVhsBlobUrl = null; }
-            verifyHsId = null;
-        }
+        function closeVerifyHsModal() { document.getElementById('modal-verify-hs').classList.add('hidden'); activeVhsBlobUrl = null; verifyHsId = null; }
 
         async function confirmVerifyHs() {
-            const h = highscoresDB.find((x) => x.id === verifyHsId);
-            if (!h) return;
+            const h = highscoresDB.find((x) => x.id === verifyHsId); if (!h) return;
             const prev = highscoresDB.filter((x) => x.pinballId === h.pinballId && x.verifiziert && x.id !== h.id && isSamePlayerIdentity(x.initials, h.initials, h.pinballId));
-            if (prev.length > 0 && h.score <= Math.max(...prev.map((x) => x.score))) {
-                showActionToast('Höherer/gleicher Rekord bereits vorhanden.', 'error');
-                return;
-            }
+            if (prev.length > 0 && h.score <= Math.max(...prev.map((x) => x.score))) { showActionToast('Höherer/gleicher Rekord bereits vorhanden.', 'error'); return; }
             const btn = document.getElementById('vhs-confirm-btn');
             btn.disabled = true; btn.classList.add('btn-busy');
             try {
@@ -1871,14 +2124,9 @@
                 const { error } = await db.from('highscore').update({ verifiziert: true, beweisfoto: '' }).eq('id', h.id);
                 if (error) throw error;
                 await removeOldLowerPlayerScores(h.pinballId, h.initials, h.id, h.score);
-                closeVerifyHsModal();
-                showActionToast('✓ Bestätigt.', 'success');
-                await reloadMachine();
-            } catch (err) {
-                showActionToast('Fehler: ' + err.message, 'error');
-            } finally {
-                btn.disabled = false; btn.classList.remove('btn-busy');
-            }
+                closeVerifyHsModal(); showActionToast('✓ Bestätigt.', 'success'); await reloadMachine();
+            } catch (err) { showActionToast('Fehler: ' + err.message, 'error'); }
+            finally { btn.disabled = false; btn.classList.remove('btn-busy'); }
         }
 
         async function rejectVerifyHs() {
@@ -1886,8 +2134,7 @@
             if (!h || !confirm('Highscore ablehnen und entfernen?')) return;
             if (h.beweisfoto) await deleteMediaFile(h.beweisfoto, 'highscore');
             await db.from('highscore').delete().eq('id', h.id);
-            closeVerifyHsModal();
-            await reloadMachine();
+            closeVerifyHsModal(); await reloadMachine();
         }
 
         async function deleteHighscore(id, foto) {
@@ -1905,10 +2152,14 @@
             renderPage();
         }
 
+        window.addEventListener('beforeunload', stopBagScanner);
+
         window.addEventListener('DOMContentLoaded', async () => {
             const segs = getPathSegments();
-            const pinId = Number(segs[1] || new URLSearchParams(window.location.search).get('id'));
+            const params = new URLSearchParams(window.location.search);
+            const pinId = Number(segs[1] || params.get('id'));
             const subMode = (segs[2] || '').toLowerCase();
+            const forceUserView = params.get('view') === 'user';
 
             const savedFocusRep = Number(sessionStorage.getItem('pinplay_focus_report') || 0);
             if (savedFocusRep > 0) {
@@ -1925,9 +2176,11 @@
             currentPinball = pinballs.find((p) => p.id === pinId);
             if (!currentPinball) { window.location.href = '/'; return; }
 
-            if (subMode === 'technik' && hasPinballTechViewAccess()) {
+            // Techniker landen beim Flipper-QR-Code (/F/<ID>) automatisch in der Techniker-Ansicht
+            if (hasPinballTechViewAccess() && !forceUserView) {
                 showTechView = true;
             }
+
             const preferredTab = sessionStorage.getItem('pinplay_detail_tab') || '';
             sessionStorage.removeItem('pinplay_detail_tab');
             const initialTab = ['offen', 'behoben', 'highscore', 'ersatzteile', 'ausgaben'].includes(preferredTab)

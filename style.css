@@ -1062,3 +1062,176 @@ table.hs-champions-table tbody tr.hs-row-clickable:hover {
     overflow: visible;
     padding-bottom: 0.8vh;
 }
+
+
+/* ==========================================================================
+ *  LAGER v2: QUALITÄT, TÜTEN-CHIPS, DEFEKT-KONTEXT, OPTIMIERER & QR-ETIKETTEN
+ *  ========================================================================== */
+.pnp-code-badge {
+    display: inline-flex;
+    align-items: center;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.8px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: rgba(212, 175, 55, 0.16);
+    color: var(--gold-l);
+    border: 1px solid var(--gold-b);
+}
+.qual-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 900;
+    text-transform: uppercase;
+}
+.qual-plus    { background: rgba(46, 160, 67, 0.22); color: #7ee787; border: 1px solid var(--green); }
+.qual-neutral { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid var(--border-l); }
+.qual-minus   { background: rgba(207, 52, 50, 0.22); color: #ff7b72; border: 1px solid var(--red); }
+
+.bag-variant-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-top: 6px;
+}
+.bag-variant-row.is-oos {
+    opacity: 0.6;
+    border-style: dashed;
+    border-color: var(--red);
+}
+.context-active-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 13px;
+    margin-bottom: 14px;
+    border-radius: 7px;
+    background: rgba(212, 175, 55, 0.14);
+    border: 1px solid var(--gold);
+    border-left: 4px solid var(--gold);
+    font-size: 13px;
+}
+.quality-warn-banner {
+    padding: 11px 13px;
+    margin-bottom: 14px;
+    border-radius: 7px;
+    background: rgba(234, 179, 8, 0.15);
+    border: 1px solid var(--yellow);
+    border-left: 4px solid var(--yellow-h);
+    color: var(--yellow-h);
+    font-size: 13px;
+    line-height: 1.45;
+}
+.quality-danger-banner {
+    padding: 11px 13px;
+    margin-bottom: 12px;
+    border-radius: 7px;
+    background: rgba(207, 52, 50, 0.18);
+    border: 1px solid var(--red);
+    border-left: 4px solid var(--red);
+    color: #ffb3ae;
+    font-size: 13px;
+    line-height: 1.45;
+}
+.subtab-bar {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.subtab-btn {
+    padding: 7px 12px;
+    border-radius: 5px;
+    border: 1px solid var(--border-l);
+    background: var(--elev);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.subtab-btn.active {
+    background: rgba(212, 175, 55, 0.18);
+    border-color: var(--gold);
+    color: var(--gold-l);
+}
+.part-status-verbaut {
+    background: rgba(56, 139, 253, 0.18);
+    color: #79c0ff;
+    border: 1px solid var(--blue);
+}
+
+/* QR-Etiketten Druckansicht */
+.qr-label-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+}
+.qr-label-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px;
+    background: #fff;
+    color: #111;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+}
+.qr-label-card .lbl-code {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+}
+.qr-label-card .lbl-name {
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+.qr-label-card .lbl-meta {
+    font-size: 10px;
+    color: #475569;
+    margin-top: 2px;
+}
+@media print {
+    body.printing-labels header,
+    body.printing-labels .container,
+    body.printing-labels #pinplay-back-to-top {
+        display: none !important;
+    }
+    body.printing-labels #modal-qr-labels {
+        position: static !important;
+        background: #fff !important;
+        padding: 0 !important;
+        display: block !important;
+    }
+    body.printing-labels #modal-qr-labels .modal-box {
+        max-width: none !important;
+        max-height: none !important;
+        box-shadow: none !important;
+        border: none !important;
+        background: #fff !important;
+        padding: 0 !important;
+    }
+    body.printing-labels .no-print {
+        display: none !important;
+    }
+    body.printing-labels .qr-label-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}

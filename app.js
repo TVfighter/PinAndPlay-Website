@@ -4,7 +4,8 @@ const POST_LOGIN_REDIRECT_KEY = 'pinplay_post_login_redirect';
 const NAV_STACK_KEY = 'pinplay_nav_stack';
 const PENDING_ACTION_KEY = 'pinplay_pending_action';
 const JUST_CHECKED_IN_KEY = 'pinplay_just_checked_in';
-const CACHE_KEY_STATE = 'pinplay_state_cache_v17';
+const CACHE_KEY_STATE = 'pinplay_state_cache_v18';
+const ACTIVE_PART_CTX_KEY = 'pinplay_active_part_context';
 const CACHE_TTL_MS = 15 * 1000;
 const LIVE_SYNC_INTERVAL_MS = 15 * 1000;
 const ROOT_ACCOUNT_EMAIL = 'technik@pinandplay.de';
@@ -73,8 +74,8 @@ const supabaseUrl = 'https://gwvxctkowtiyfrhoozhj.supabase.co';
 const supabaseKey = 'sb_publishable__H6Yjq1-Tift6S7NHxSGcw_ihus2Zbw';
 const currentDailyToken = (localStorage.getItem(DAILY_TOKEN_KEY) || '').trim();
 const supabaseOptions = currentDailyToken
-    ? { global: { headers: { 'x-pinplay-token': currentDailyToken } } }
-    : {};
+? { global: { headers: { 'x-pinplay-token': currentDailyToken } } }
+: {};
 const db = window.supabase.createClient(supabaseUrl, supabaseKey, supabaseOptions);
 
 // Globale Datenspeicher
@@ -89,7 +90,9 @@ let feedbackDB = [];
 let playerTagsDB = [];
 let partsOrdersDB = [];
 let partsBatchesDB = [];
-let partsCatalogDB = [];
+let partsCatalogDB = []; partsVariantsDB = []; partsShopsDB = [];
+let partsVariantsDB = [];
+let partsShopsDB = [];
 let partsTagsDB = [];
 let accountsDB = [];
 let rolesDB = [];
@@ -108,10 +111,10 @@ const privateMediaBlobCache = new Map();
 
 function escHtml(s) {
     return String(s || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function escJsArg(s) {
@@ -120,9 +123,9 @@ function escJsArg(s) {
 
 function getPathSegments() {
     return window.location.pathname
-        .replace(/\.html$/i, '')
-        .split('/')
-        .filter(Boolean);
+    .replace(/\.html$/i, '')
+    .split('/')
+    .filter(Boolean);
 }
 
 function getFlipperUrl(id, techView = false) {
@@ -136,6 +139,64 @@ function getCompactCheckinUrl(token) {
 
 function getPartQrUrl(id) {
     return `${window.location.host.toUpperCase()}/T/${id}`;
+}
+
+function getBagCode(pnpCode, shopCode) {
+    const num = String(pnpCode || '').replace(/[^0-9]/g, '').padStart(5, '0');
+    const shop = String(shopCode || 'XX').trim().toUpperCase().slice(0, 2);
+    return `${num}${shop}`;
+}
+
+function getBagQrUrl(pnpCode, shopCode) {
+    // 25 Zeichen (I.PINANDPLAY.DE/T/00042PU) -> kleinste QR-Version 1 (21x21)
+    return `${window.location.host.toUpperCase()}/T/${getBagCode(pnpCode, shopCode)}`;
+}
+
+function getQualityBadgeHtml(q) {
+    const n = Number(q || 0);
+    if (n > 0) return '<span class="qual-badge qual-plus" title="Qualität: Gut (+)">+</span>';
+    if (n < 0) return '<span class="qual-badge qual-minus" title="Qualität: Schlecht (−)">−</span>';
+    return '<span class="qual-badge qual-neutral" title="Qualität: Neutral">Neutral</span>';
+}
+
+function getPartTotalStock(partId) {
+    const vars = partsVariantsDB.filter((v) => v.partId === Number(partId));
+    if (vars.length > 0) return vars.reduce((acc, v) => acc + Number(v.stockQty || 0), 0);
+    const cat = partsCatalogDB.find((c) => c.id === Number(partId));
+    return cat ? Number(cat.stockQty || 0) : 0;
+}
+
+function setActivePartContext(ctx) {
+    if (!ctx || (!ctx.flipperId && !ctx.reportId)) {
+        clearActivePartContext();
+        return;
+    }
+    try {
+        localStorage.setItem(ACTIVE_PART_CTX_KEY, JSON.stringify({
+            flipperId: ctx.flipperId ? Number(ctx.flipperId) : null,
+            reportId: ctx.reportId ? Number(ctx.reportId) : null,
+            ts: Date.now()
+        }));
+    } catch (e) {}
+}
+
+function getActivePartContext(maxAgeMs = 45 * 60 * 1000) {
+    try {
+        const raw = localStorage.getItem(ACTIVE_PART_CTX_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || (Date.now() - (parsed.ts || 0)) > maxAgeMs) {
+            localStorage.removeItem(ACTIVE_PART_CTX_KEY);
+            return null;
+        }
+        return parsed;
+    } catch (e) {
+        return null;
+    }
+}
+
+function clearActivePartContext() {
+    try { localStorage.removeItem(ACTIVE_PART_CTX_KEY); } catch (e) {}
 }
 
 function getFlipperQrUrl(id) {
@@ -163,10 +224,10 @@ function renderCompactQr(containerEl, rawText, sizePx = 160) {
             }
         }
         containerEl.innerHTML = `
-            <svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 ${count} ${count}" shape-rendering="crispEdges" style="display:block;">
-                <rect width="${count}" height="${count}" fill="#ffffff"/>
-                <path d="${pathData}" fill="#000000"/>
-            </svg>`;
+        <svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 ${count} ${count}" shape-rendering="crispEdges" style="display:block;">
+        <rect width="${count}" height="${count}" fill="#ffffff"/>
+        <path d="${pathData}" fill="#000000"/>
+        </svg>`;
         return;
     }
 
@@ -211,7 +272,7 @@ function getFlipperImageUrl(rawValue) {
     const trimmed = String(rawValue || '').trim();
     if (!trimmed) return null;
     if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) return trimmed;
-    const clean = trimmed.replace(/^flipper\//i, '');
+        const clean = trimmed.replace(/^flipper\//i, '');
     return '/media/flipper/' + encodeURIComponent(clean);
 }
 
@@ -219,7 +280,7 @@ function getManualUrl(rawValue) {
     const trimmed = String(rawValue || '').trim();
     if (!trimmed) return null;
     if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('/')) return trimmed;
-    const clean = trimmed.replace(/^manuals\//i, '');
+        const clean = trimmed.replace(/^manuals\//i, '');
     return '/media/manuals/' + encodeURIComponent(clean);
 }
 
@@ -331,8 +392,8 @@ function matchesPinballSearch(pin, rawQuery) {
 
 function getVisiblePinballHighscores(pinballId) {
     const raw = highscoresDB
-        .filter((h) => h.pinballId === pinballId)
-        .sort((a, b) => (b.score - a.score) || (new Date(a.date) - new Date(b.date)));
+    .filter((h) => h.pinballId === pinballId)
+    .sort((a, b) => (b.score - a.score) || (new Date(a.date) - new Date(b.date)));
 
     const kept = [];
     for (const entry of raw) {
@@ -385,9 +446,9 @@ function hasPerm(permKey) {
             return currentUserAccount.perm_manage_tournaments === true;
         case 'view_expenses':
             return currentUserAccount.perm_request_parts === true
-                || currentUserAccount.perm_manage_parts === true
-                || currentUserAccount.perm_view_reports === true
-                || currentUserAccount.perm_manage_reports === true;
+            || currentUserAccount.perm_manage_parts === true
+            || currentUserAccount.perm_view_reports === true
+            || currentUserAccount.perm_manage_reports === true;
         case 'view_logs':
             return !!(
                 currentUserAccount.perm_power_off ||
@@ -476,13 +537,13 @@ function showCheckinPopup(title, bodyText, isError = false) {
         modal.id = 'pinplay-checkin-popup';
         modal.className = 'modal-overlay';
         modal.innerHTML = `
-            <div class="modal-box" style="max-width: 440px; text-align: center;">
-                <div class="detail-header" style="justify-content:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:14px;">
-                    <h3 id="cp-title" style="margin:0;"></h3>
-                </div>
-                <p id="cp-body" style="font-size:15px; line-height:1.55; color:var(--text); margin:0 0 18px 0;"></p>
-                <button class="btn-green" style="width:100%; padding:12px;" onclick="document.getElementById('pinplay-checkin-popup').classList.add('hidden')">Alles klar</button>
-            </div>`;
+        <div class="modal-box" style="max-width: 440px; text-align: center;">
+        <div class="detail-header" style="justify-content:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:14px;">
+        <h3 id="cp-title" style="margin:0;"></h3>
+        </div>
+        <p id="cp-body" style="font-size:15px; line-height:1.55; color:var(--text); margin:0 0 18px 0;"></p>
+        <button class="btn-green" style="width:100%; padding:12px;" onclick="document.getElementById('pinplay-checkin-popup').classList.add('hidden')">Alles klar</button>
+        </div>`;
         document.body.appendChild(modal);
     }
     const titleEl = document.getElementById('cp-title');
@@ -584,7 +645,7 @@ async function toggleReportTodo(reportId) {
 
     userTodosDB.push({
         id: Number(data.id), userId: data.user_id, reportId: id,
-        customTitle: '', customNotes: '', sortOrder: nextOrder, date: data.created_at
+                     customTitle: '', customNotes: '', sortOrder: nextOrder, date: data.created_at
     });
     saveStateToCache();
     showActionToast('✓ Zur To-Do-Liste hinzugefügt.', 'success');
@@ -595,14 +656,18 @@ async function toggleReportTodo(reportId) {
 
 function getOrderRawLineTotal(o) {
     if (o.finalLineTotal !== null && o.finalLineTotal !== undefined && !isNaN(o.finalLineTotal)) return Number(o.finalLineTotal);
+    const v = o.variantId ? partsVariantsDB.find((x) => x.id === o.variantId) : null;
     const cat = o.partId ? partsCatalogDB.find((c) => c.id === o.partId) : null;
-    const unit = (o.unitPrice !== null && o.unitPrice !== undefined) ? o.unitPrice : (cat ? cat.price : null);
+    const unit = (o.unitPrice !== null && o.unitPrice !== undefined)
+        ? o.unitPrice
+        : (v && v.price !== null && v.price !== undefined ? v.price : (cat ? cat.price : null));
     if (unit === null || unit === undefined || isNaN(unit)) return 0;
     return Math.round(Number(unit) * Number(o.quantity || 1) * 100) / 100;
 }
 
 function computePinballAccounting() {
     const relevantOrders = partsOrdersDB.filter((o) => o.status === 'bestellt' || o.status === 'geliefert');
+    const installedOrders = partsOrdersDB.filter((o) => o.status === 'verbaut' || o.status === 'aus_lager');
     const batchMap = new Map();
     partsBatchesDB.forEach((b) => batchMap.set(b.id, b));
 
@@ -616,7 +681,7 @@ function computePinballAccounting() {
 
     const perPin = new Map();
     const ensureBucket = (key) => {
-        if (!perPin.has(key)) perPin.set(key, { total: 0, subtotal: 0, adjustment: 0, orders: [] });
+        if (!perPin.has(key)) perPin.set(key, { total: 0, subtotal: 0, adjustment: 0, orders: [], installed: [] });
         return perPin.get(key);
     };
 
@@ -638,17 +703,39 @@ function computePinballAccounting() {
         const effectiveTotal = Math.round((lineSub + extra) * 100) / 100;
         const key = o.pinballId ? String(o.pinballId) : 'lager';
         const bucket = ensureBucket(key);
-        bucket.subtotal += lineSub;
-        bucket.adjustment += extra;
-        bucket.total += effectiveTotal;
-        bucket.orders.push({ ...o, lineSub, extra, effectiveTotal });
+        bucket.subtotal = Math.round((bucket.subtotal + lineSub) * 100) / 100;
+        bucket.adjustment = Math.round((bucket.adjustment + extra) * 100) / 100;
+        bucket.total = Math.round((bucket.total + effectiveTotal) * 100) / 100;
+        bucket.orders.push({ ...o, lineSub, extra, effectiveTotal, isUsage: false });
 
-        grandTotal += effectiveTotal;
-        if (!o.pinballId) lagerTotal += effectiveTotal;
+        grandTotal = Math.round((grandTotal + effectiveTotal) * 100) / 100;
+        if (!o.pinballId) lagerTotal = Math.round((lagerTotal + effectiveTotal) * 100) / 100;
         else {
             const pin = pinballs.find((p) => p.id === o.pinballId);
-            if (pin && pin.isLoaner) loanerTotal += effectiveTotal;
-            else ownTotal += effectiveTotal;
+            if (pin && pin.isLoaner) loanerTotal = Math.round((loanerTotal + effectiveTotal) * 100) / 100;
+            else ownTotal = Math.round((ownTotal + effectiveTotal) * 100) / 100;
+        }
+    });
+
+    installedOrders.forEach((o) => {
+        const effectiveTotal = getOrderRawLineTotal(o);
+        const key = o.pinballId ? String(o.pinballId) : 'lager';
+        const bucket = ensureBucket(key);
+        const entry = { ...o, lineSub: effectiveTotal, extra: 0, effectiveTotal, isUsage: true };
+        bucket.installed.push(entry);
+
+        if (o.pinballId) {
+            bucket.subtotal = Math.round((bucket.subtotal + effectiveTotal) * 100) / 100;
+            bucket.total = Math.round((bucket.total + effectiveTotal) * 100) / 100;
+            bucket.orders.push(entry);
+
+            const pin = pinballs.find((p) => p.id === o.pinballId);
+            if (pin && pin.isLoaner) loanerTotal = Math.round((loanerTotal + effectiveTotal) * 100) / 100;
+            else ownTotal = Math.round((ownTotal + effectiveTotal) * 100) / 100;
+
+            const lagerBucket = ensureBucket('lager');
+            lagerBucket.total = Math.round((lagerBucket.total - effectiveTotal) * 100) / 100;
+            lagerTotal = Math.round((lagerTotal - effectiveTotal) * 100) / 100;
         }
     });
 
@@ -811,7 +898,7 @@ function hasOpenInteractiveUi() {
         const overlay = downOverlay;
         downOverlay = null;
         const isMouseDesktop = e.pointerType === 'mouse'
-            || (e.pointerType !== 'touch' && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+        || (e.pointerType !== 'touch' && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
         if (isMouseDesktop) { triggerOverlayClose(overlay); return; }
 
         const now = Date.now();
@@ -881,8 +968,8 @@ function renderSharedHeader() {
     const hasPublicTourney = publicTournamentsDB.some((t) => (t.status === 'active' || t.status === 'published') && !t.is_test);
     const hasRunningTourney = publicTournamentsDB.some((t) => t.status === 'active' && !t.is_test);
     const tourneyTopHtml = hasPublicTourney
-        ? `<a href="/turnier" class="${cls('turnier')}" onclick="clearNavStack()">Turnier${hasRunningTourney ? '<span class="badge-live-dot" title="Turnier läuft"></span>' : ''}</a>`
-        : '';
+    ? `<a href="/turnier" class="${cls('turnier')}" onclick="clearNavStack()">Turnier${hasRunningTourney ? '<span class="badge-live-dot" title="Turnier läuft"></span>' : ''}</a>`
+    : '';
 
     const hsUnvCnt = getUnverifiedHighscoresCount();
     const hsBadge = hsUnvCnt > 0 ? `<span class="badge-nav-count">${hsUnvCnt}</span>` : '';
@@ -916,43 +1003,43 @@ function renderSharedHeader() {
         if (manageItems.length > 0) {
             const manageActive = active === 'verwaltung' || (!hasPublicTourney && active === 'turnier');
             navHtml += `
-                <div class="nav-dropdown">
-                    <button type="button" class="${manageActive ? 'btn-nav-page btn-nav-active' : 'btn-nav-page'}" onclick="toggleHeaderDropdown('header-manage-menu', event)">Verwaltung ▾</button>
-                    <div id="header-manage-menu" class="nav-dropdown-menu hidden" onclick="event.stopPropagation()">
-                        ${manageItems.join('')}
-                    </div>
-                </div>`;
+            <div class="nav-dropdown">
+            <button type="button" class="${manageActive ? 'btn-nav-page btn-nav-active' : 'btn-nav-page'}" onclick="toggleHeaderDropdown('header-manage-menu', event)">Verwaltung ▾</button>
+            <div id="header-manage-menu" class="nav-dropdown-menu hidden" onclick="event.stopPropagation()">
+            ${manageItems.join('')}
+            </div>
+            </div>`;
         }
 
         const name = escHtml((currentUserAccount && currentUserAccount.display_name) || 'Account');
         const role = escHtml((currentUserAccount && currentUserAccount.role_label) || 'Eingeloggt');
         navHtml += `
-            <div class="nav-dropdown">
-                <button type="button" class="btn-nav-util" onclick="toggleHeaderDropdown('header-account-menu', event)">${name} ▾</button>
-                <div id="header-account-menu" class="nav-dropdown-menu hidden" onclick="event.stopPropagation()">
-                    <div class="nav-dropdown-header">
-                        <strong>${name}</strong>
-                        <span>${role}</span>
-                    </div>
-                    <a href="/konto" class="nav-dropdown-item ${active === 'konto' ? 'item-active' : ''}"><span>Initialen</span></a>
-                    <button type="button" class="nav-dropdown-item item-danger" onclick="doLogout()"><span>Logout</span></button>
-                </div>
-            </div>`;
+        <div class="nav-dropdown">
+        <button type="button" class="btn-nav-util" onclick="toggleHeaderDropdown('header-account-menu', event)">${name} ▾</button>
+        <div id="header-account-menu" class="nav-dropdown-menu hidden" onclick="event.stopPropagation()">
+        <div class="nav-dropdown-header">
+        <strong>${name}</strong>
+        <span>${role}</span>
+        </div>
+        <a href="/konto" class="nav-dropdown-item ${active === 'konto' ? 'item-active' : ''}"><span>Initialen</span></a>
+        <button type="button" class="nav-dropdown-item item-danger" onclick="doLogout()"><span>Logout</span></button>
+        </div>
+        </div>`;
     } else {
         const loginLabel = hasValidDailyToken ? 'Login' : 'Check-In / Login';
         navHtml += `<a href="/login" class="${active === 'login' ? 'btn-nav-page btn-nav-active' : 'btn-nav-util'}">${loginLabel}</a>`;
     }
 
     header.innerHTML = `
-        <a href="/" class="logo" title="Pin&Play Übersicht" onclick="clearNavStack()">
-            <img src="/logo.png" alt="Pin & Play Retro Gaming" class="logo-img">
-        </a>
-        <div class="quick-actions">
-            <a href="/" class="${cls('overview')}" onclick="clearNavStack()">Übersicht</a>
-            <a href="/highscores" class="${cls('highscores')}" onclick="clearNavStack()">Highscores${hsBadge}</a>
-            ${tourneyTopHtml}
-            ${navHtml}
-        </div>`;
+    <a href="/" class="logo" title="Pin&Play Übersicht" onclick="clearNavStack()">
+    <img src="/logo.png" alt="Pin & Play Retro Gaming" class="logo-img">
+    </a>
+    <div class="quick-actions">
+    <a href="/" class="${cls('overview')}" onclick="clearNavStack()">Übersicht</a>
+    <a href="/highscores" class="${cls('highscores')}" onclick="clearNavStack()">Highscores${hsBadge}</a>
+    ${tourneyTopHtml}
+    ${navHtml}
+    </div>`;
 }
 
 function renderTechSubnav(containerId, activeKey) {
@@ -1005,8 +1092,8 @@ async function togglePinPlayClosed(turnClosed) {
 function getClosedBannerHtml() {
     if (!isPinPlayClosed) return '';
     return isLoggedIn
-        ? `<div class="closed-notice-banner"><span>🔒 <strong>Pin&amp;Play ist aktuell geschlossen.</strong></span></div>`
-        : `<div class="closed-notice-banner"><span>🔒 <strong>Pin&amp;Play ist aktuell geschlossen.</strong></span></div>`;
+    ? `<div class="closed-notice-banner"><span>🔒 <strong>Pin&amp;Play ist aktuell geschlossen.</strong></span></div>`
+    : `<div class="closed-notice-banner"><span>🔒 <strong>Pin&amp;Play ist aktuell geschlossen.</strong></span></div>`;
 }
 
 // --- LOGOUT ---
@@ -1034,7 +1121,7 @@ function saveStateToCache() {
     try {
         localStorage.setItem(CACHE_KEY_STATE, JSON.stringify({
             pinballs, designersDB, reportsDB, userTodosDB, shellySlotsDB, flipperPartsDB, highscoresDB,
-            feedbackDB, playerTagsDB, partsOrdersDB, partsBatchesDB, partsCatalogDB, partsTagsDB,
+            feedbackDB, playerTagsDB, partsOrdersDB, partsBatchesDB, partsCatalogDB, partsVariantsDB, partsShopsDB, partsTagsDB,
             accountsDB, rolesDB, publicTournamentsDB, currentUserAccount, hasValidDailyToken,
             isPinPlayClosed, timestamp: Date.now()
         }));
@@ -1059,6 +1146,8 @@ function restoreStateFromCache() {
         partsOrdersDB = p.partsOrdersDB || [];
         partsBatchesDB = p.partsBatchesDB || [];
         partsCatalogDB = p.partsCatalogDB || [];
+        partsVariantsDB = p.partsVariantsDB || [];
+        partsShopsDB = p.partsShopsDB || [];
         partsTagsDB = p.partsTagsDB || [];
         accountsDB = p.accountsDB || [];
         rolesDB = p.rolesDB || [];
@@ -1215,22 +1304,25 @@ async function loadAllDatabaseData() {
 
     const res = await Promise.allSettled([
         db.from('flipper').select('*').order('name', { ascending: true }),
-        db.from('designer').select('*').order('designer', { ascending: true }),
-        db.from('highscore').select('*').order('score', { ascending: false }),
-        db.rpc('get_public_player_tags'),
-        db.rpc('is_pinplay_closed'),
-        db.from('tournaments').select('id, name, status, is_test, starts_at').in('status', ['published', 'active']).eq('is_test', false),
-        canRep ? db.from('reports').select('*') : Promise.resolve({ data: [] }),
-        isLoggedIn ? db.from('user_todos').select('*').order('sort_order', { ascending: true }) : Promise.resolve({ data: [] }),
-        canShelly ? db.from('room_shelly_slots').select('*').order('room', { ascending: true }).order('slot', { ascending: true }) : Promise.resolve({ data: [] }),
-        canFlipParts ? db.from('flipper_parts').select('*').order('part_group', { ascending: true }).order('part_name', { ascending: true }) : Promise.resolve({ data: [] }),
-        canFb ? db.from('feedback').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
-        canParts ? db.from('parts_orders').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
-        canParts ? db.from('parts_order_batches').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
-        canParts ? db.from('parts_catalog').select('*').order('part_name', { ascending: true }) : Promise.resolve({ data: [] }),
-        canParts ? db.from('parts_tags').select('*').order('name', { ascending: true }) : Promise.resolve({ data: [] }),
-        canAcc ? db.from('user_accounts').select('*').order('display_name', { ascending: true }) : Promise.resolve({ data: [] }),
-        canAcc ? db.from('roles').select('*').order('id', { ascending: true }) : Promise.resolve({ data: [] })
+                                         db.from('designer').select('*').order('designer', { ascending: true }),
+                                         db.from('highscore').select('*').order('score', { ascending: false }),
+                                         db.rpc('get_public_player_tags'),
+                                         db.rpc('is_pinplay_closed'),
+                                         db.from('tournaments').select('id, name, status, is_test, starts_at').in('status', ['published', 'active']).eq('is_test', false),
+                                         canRep ? db.from('reports').select('*') : Promise.resolve({ data: [] }),
+                                         isLoggedIn ? db.from('user_todos').select('*').order('sort_order', { ascending: true }) : Promise.resolve({ data: [] }),
+                                         canShelly ? db.from('room_shelly_slots').select('*').order('room', { ascending: true }).order('slot', { ascending: true }) : Promise.resolve({ data: [] }),
+                                         canFlipParts ? db.from('flipper_parts').select('*').order('part_group', { ascending: true }).order('part_name', { ascending: true }) : Promise.resolve({ data: [] }),
+                                         canFb ? db.from('feedback').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
+                                         canParts ? db.from('parts_orders').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
+                                         canParts ? db.from('parts_order_batches').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
+                                         canParts ? db.from('parts_catalog').select('*').order('part_name', { ascending: true }) : Promise.resolve({ data: [] }),
+                                         canParts ? db.from('parts_tags').select('*').order('name', { ascending: true }) : Promise.resolve({ data: [] }),
+                                         canAcc ? db.from('user_accounts').select('*').order('display_name', { ascending: true }) : Promise.resolve({ data: [] }),
+                                         canAcc ? db.from('roles').select('*').order('id', { ascending: true }) : Promise.resolve({ data: [] })
+    ,
+        canParts ? db.from('parts_variants').select('*').order('shop_code', { ascending: true }) : Promise.resolve({ data: [] }),
+        canParts ? db.from('parts_shops').select('*').order('pref_rank', { ascending: true }) : Promise.resolve({ data: [] })
     ]);
 
     const dbPins = settledData(res[0], null);
@@ -1250,6 +1342,8 @@ async function loadAllDatabaseData() {
     const dbPartTags = settledData(res[14], []);
     const dbAccs = settledData(res[15], []);
     const dbRoles = settledData(res[16], []);
+    const dbVariants = settledData(res[res.length - 2], []);
+    const dbShops = settledData(res[res.length - 1], []);
 
     designersDB = dbDes.map((d) => ({ id: d.designer_id, name: d.designer || '' }));
 
@@ -1257,20 +1351,20 @@ async function loadAllDatabaseData() {
         userId: t.user_id,
         displayName: t.display_name || '',
         shortTag: String(t.short_tag || '').trim().toUpperCase(),
-        icTag: String(t.ic_tag || '').trim().toUpperCase(),
-        otherTag: String(t.other_tag || '').trim().toUpperCase(),
-        flipperTags: (t.flipper_tags && typeof t.flipper_tags === 'object') ? t.flipper_tags : {}
+                                      icTag: String(t.ic_tag || '').trim().toUpperCase(),
+                                      otherTag: String(t.other_tag || '').trim().toUpperCase(),
+                                      flipperTags: (t.flipper_tags && typeof t.flipper_tags === 'object') ? t.flipper_tags : {}
     }));
 
     highscoresDB = dbHs.map((h) => ({
         id: h.id,
         pinballId: h.flipper_id,
         initials: String(h.initials || '???').toUpperCase(),
-        score: Number(h.score || 0),
-        verifiziert: h.verifiziert === true,
-        beweisfoto: h.beweisfoto || '',
-        createdByUserId: h.created_by_user_id || null,
-        date: h.created_at
+                                    score: Number(h.score || 0),
+                                    verifiziert: h.verifiziert === true,
+                                    beweisfoto: h.beweisfoto || '',
+                                    createdByUserId: h.created_by_user_id || null,
+                                    date: h.created_at
     }));
 
     reportsDB = dbReps.map((r) => {
@@ -1280,30 +1374,30 @@ async function loadAllDatabaseData() {
         return {
             id: r.id, pinballId: r.flipper_id, date: r.created_at, behobenAm: r.behoben_am || null,
             prio: (p >= 1 && p <= 3) ? p : 0, zeitaufwand: (!isNaN(z) && z >= 1 && z <= 5) ? z : 0,
-            status: normalizeReportStatus(r.status), verifiziert: r.verifiziert === true, email: r.email || '',
-            createdByUserId: r.created_by_user_id || null, createdByName: r.created_by_name || '',
-            foto_url: r.foto_url || '', text: r.meldung || '', ursache: r.ursache || '',
-            loesungsweg: r.loesungsweg || '', loesung_foto_url: r.loesung_foto_url || '',
-            mergeCount: (!isNaN(mc) && mc >= 1) ? mc : 1
+                           status: normalizeReportStatus(r.status), verifiziert: r.verifiziert === true, email: r.email || '',
+                           createdByUserId: r.created_by_user_id || null, createdByName: r.created_by_name || '',
+                           foto_url: r.foto_url || '', text: r.meldung || '', ursache: r.ursache || '',
+                           loesungsweg: r.loesungsweg || '', loesung_foto_url: r.loesung_foto_url || '',
+                           mergeCount: (!isNaN(mc) && mc >= 1) ? mc : 1
         };
     });
 
     userTodosDB = dbTodos.map((t) => ({
         id: Number(t.id), userId: t.user_id, reportId: t.report_id ? Number(t.report_id) : null,
-        customTitle: t.custom_title || '', customNotes: t.custom_notes || '',
-        sortOrder: Number(t.sort_order || 0), date: t.created_at
+                                      customTitle: t.custom_title || '', customNotes: t.custom_notes || '',
+                                      sortOrder: Number(t.sort_order || 0), date: t.created_at
     }));
 
     shellySlotsDB = dbShelly.map((s) => ({
         room: Number(s.room), slot: Number(s.slot), shellyHost: s.shelly_host || '',
-        shellyChannel: Number(s.shelly_channel || 0), shellyGen: Number(s.shelly_gen || 2), notes: s.notes || ''
+                                         shellyChannel: Number(s.shelly_channel || 0), shellyGen: Number(s.shelly_gen || 2), notes: s.notes || ''
     }));
 
     flipperPartsDB = dbFlipParts.map((fp) => ({
         id: Number(fp.id), pinballId: Number(fp.flipper_id), partGroup: fp.part_group || 'Allgemein',
-        partId: fp.part_id ? Number(fp.part_id) : null, partName: fp.part_name || '',
-        partNumber: fp.part_number || '', quantityInstalled: fp.quantity_installed || '',
-        shopUrl: fp.shop_url || '', notes: fp.notes || '', date: fp.created_at
+                                              partId: fp.part_id ? Number(fp.part_id) : null, partName: fp.part_name || '',
+                                              partNumber: fp.part_number || '', quantityInstalled: fp.quantity_installed || '',
+                                              shopUrl: fp.shop_url || '', notes: fp.notes || '', date: fp.created_at
     }));
 
     feedbackDB = dbFb.map((f) => ({
@@ -1312,27 +1406,52 @@ async function loadAllDatabaseData() {
     }));
 
     partsOrdersDB = dbOrders.map((o) => ({
-        id: o.id, partId: o.part_id || null, pinballId: o.flipper_id || null, reportId: o.report_id || null,
+        id: o.id, partId: o.part_id || null, variantId: o.variant_id || null, shopCode: o.shop_code || '', pinballId: o.flipper_id || null, reportId: o.report_id || null,
         batchId: o.batch_id || null, partName: o.part_name || '', quantity: Number(o.quantity || 1),
-        unitPrice: (o.unit_price !== null && o.unit_price !== undefined) ? Number(o.unit_price) : null,
-        finalLineTotal: (o.final_line_total !== null && o.final_line_total !== undefined) ? Number(o.final_line_total) : null,
-        shopName: o.shop_name || '', shopUrl: o.shop_url || '', status: o.status || 'benoetigt',
-        notes: o.notes || '', createdBy: o.created_by || '', date: o.created_at,
-        orderedAt: o.ordered_at || null, deliveredAt: o.delivered_at || null
+                                         unitPrice: (o.unit_price !== null && o.unit_price !== undefined) ? Number(o.unit_price) : null,
+                                         finalLineTotal: (o.final_line_total !== null && o.final_line_total !== undefined) ? Number(o.final_line_total) : null,
+                                         shopName: o.shop_name || '', shopUrl: o.shop_url || '', status: o.status || 'benoetigt',
+                                         notes: o.notes || '', createdBy: o.created_by || '', date: o.created_at,
+                                         orderedAt: o.ordered_at || null, deliveredAt: o.delivered_at || null
     }));
 
     partsBatchesDB = dbBatches.map((b) => ({
         id: b.id, date: b.created_at, shopName: b.shop_name || '',
         shippingCost: Number(b.shipping_cost || 0), discountAmount: Number(b.discount_amount || 0),
-        finalBatchTotal: (b.final_batch_total !== null && b.final_batch_total !== undefined) ? Number(b.final_batch_total) : null,
-        notes: b.notes || '', createdBy: b.created_by || ''
+                                           finalBatchTotal: (b.final_batch_total !== null && b.final_batch_total !== undefined) ? Number(b.final_batch_total) : null,
+                                           notes: b.notes || '', createdBy: b.created_by || ''
     }));
 
     partsCatalogDB = dbCatalog.map((c) => ({
-        id: c.id, partName: c.part_name || '', tags: Array.isArray(c.tags) ? c.tags.filter(Boolean) : [],
+        id: c.id, pnpCode: c.pnp_code || '00000', partName: c.part_name || '',
+        dimensions: c.dimensions || '', storageLocation: c.storage_location || '',
+        autoReorderEnabled: c.auto_reorder_enabled === true,
+        reorderThreshold: Number(c.reorder_threshold || 0),
+        reorderQty: Number(c.reorder_qty || 0),
+        tags: Array.isArray(c.tags) ? c.tags.filter(Boolean) : [],
         shopName: c.shop_name || '', shopUrl: c.shop_url || '', partNumber: c.part_number || '',
         price: (c.price !== null && c.price !== undefined) ? Number(c.price) : null,
         stockQty: Number(c.stock_qty || 0), notes: c.notes || ''
+    }));
+
+    partsVariantsDB = dbVariants.map((v) => ({
+        id: Number(v.id), partId: Number(v.part_id), shopCode: String(v.shop_code || 'XX').toUpperCase(),
+        shopSku: v.shop_sku || '', shopUrl: v.shop_url || '',
+        price: (v.price !== null && v.price !== undefined) ? Number(v.price) : null,
+        stockQty: Number(v.stock_qty || 0),
+        quality: Number(v.quality || 0),
+        outOfStock: v.out_of_stock === true,
+        notes: v.notes || ''
+    }));
+
+    partsShopsDB = dbShops.map((s) => ({
+        code: String(s.code || '').toUpperCase(), name: s.name || s.code,
+        baseUrl: s.base_url || '',
+        shippingCost: Number(s.shipping_cost || 0),
+        freeShippingMin: (s.free_shipping_min !== null && s.free_shipping_min !== undefined) ? Number(s.free_shipping_min) : null,
+        minOrderAmount: (s.min_order_amount !== null && s.min_order_amount !== undefined) ? Number(s.min_order_amount) : null,
+        smallOrderFee: Number(s.small_order_fee || 0),
+        prefRank: Number(s.pref_rank ?? 50)
     }));
 
     partsTagsDB = dbPartTags.map((t) => ({ id: t.id, name: t.name || '' }));
@@ -1342,14 +1461,14 @@ async function loadAllDatabaseData() {
     if (Array.isArray(dbPins) && dbPins.length > 0) {
         pinballs = dbPins.map((p) => {
             const designerList = p.designer_id
-                ? p.designer_id.map((id) => dbDes.find((d) => d.designer_id == id)?.designer).filter(Boolean)
-                : [];
+            ? p.designer_id.map((id) => dbDes.find((d) => d.designer_id == id)?.designer).filter(Boolean)
+            : [];
             const designers = designerList.length ? designerList.join(', ') : 'Unbekannt';
             const isAktiv = p.aktiv === true;
             const visibleScores = getVisiblePinballHighscores(p.id);
             const topScore = visibleScores.length > 0
-                ? `${formatScore(visibleScores[0].score)} (${getFormattedPlayerDisplay(visibleScores[0].initials)})`
-                : 'Noch kein Rekord';
+            ? `${formatScore(visibleScores[0].score)} (${getFormattedPlayerDisplay(visibleScores[0].initials)})`
+            : 'Noch kein Rekord';
             const maxLen = (p.hs_max_length !== null && p.hs_max_length !== undefined && p.hs_max_length !== '') ? Number(p.hs_max_length) : 3;
             const rawImg = p.bild || p.foto_url || p.foto || '';
             const roomNum = Number(p.room || 0);
@@ -1358,29 +1477,29 @@ async function loadAllDatabaseData() {
             return {
                 id: p.id,
                 short: p.abbreviation || p.name.substring(0, 3),
-                name: p.name,
-                year: p['manufacture year'] || '-',
-                maker: normalizeMakerName(p.manufacturer),
-                designer: designers,
-                designerList,
-                designerIds: Array.isArray(p.designer_id) ? p.designer_id : [],
-                prod: p.production || '-',
-                score: topScore,
-                status: isAktiv ? 'Aktiv' : 'Passiv',
-                power: p.an ? 'ON' : 'OFF',
-                desc: p['georgs text'] || '',
-                isAktiv,
-                isLoaner: p.is_loaner === true,
-                isInsiderConnected: p.is_insider_connected === true && maxLen > 3,
-                room: roomNum,
-                slot: slotNum,
-                manual: p.manual || '',
-                manualUrl: getManualUrl(p.manual),
-                rawImg,
-                imgUrl: getFlipperImageUrl(rawImg),
-                hsMaxLength: (!isNaN(maxLen) && maxLen >= 0) ? maxLen : 3,
-                hsAllowNumbers: p.hs_allow_numbers === true,
-                hsAllowSpecial: p.hs_allow_special === true
+                              name: p.name,
+                              year: p['manufacture year'] || '-',
+                              maker: normalizeMakerName(p.manufacturer),
+                              designer: designers,
+                              designerList,
+                              designerIds: Array.isArray(p.designer_id) ? p.designer_id : [],
+                              prod: p.production || '-',
+                              score: topScore,
+                              status: isAktiv ? 'Aktiv' : 'Passiv',
+                              power: p.an ? 'ON' : 'OFF',
+                              desc: p['georgs text'] || '',
+                              isAktiv,
+                              isLoaner: p.is_loaner === true,
+                              isInsiderConnected: p.is_insider_connected === true && maxLen > 3,
+                              room: roomNum,
+                              slot: slotNum,
+                              manual: p.manual || '',
+                              manualUrl: getManualUrl(p.manual),
+                              rawImg,
+                              imgUrl: getFlipperImageUrl(rawImg),
+                              hsMaxLength: (!isNaN(maxLen) && maxLen >= 0) ? maxLen : 3,
+                              hsAllowNumbers: p.hs_allow_numbers === true,
+                              hsAllowSpecial: p.hs_allow_special === true
             };
         });
     }
@@ -1454,7 +1573,7 @@ async function uploadIncomingPhoto(folder, file) {
 function normalizeMediaRelPath(filePath, defaultFolder = '') {
     let p = String(filePath || '').trim();
     if (!p || /^https?:\/\//i.test(p)) return '';
-    p = p.replace(/^\/?(api\/media\/file|media)\//i, '').replace(/^\/+/, '');
+        p = p.replace(/^\/?(api\/media\/file|media)\//i, '').replace(/^\/+/, '');
     if (!p.includes('/') && defaultFolder) p = `${defaultFolder}/${p}`;
     return p;
 }
