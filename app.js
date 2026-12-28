@@ -1419,12 +1419,12 @@ async function loadAllDatabaseData() {
         id: b.id, date: b.created_at, shopName: b.shop_name || '',
         shippingCost: Number(b.shipping_cost || 0), discountAmount: Number(b.discount_amount || 0),
                                            finalBatchTotal: (b.final_batch_total !== null && b.final_batch_total !== undefined) ? Number(b.final_batch_total) : null,
-                                           notes: b.notes || '', createdBy: b.created_by || ''
+                                           notes: b.notes || '', orderNumber: b.order_number || '', orderDate: b.order_date || b.created_at, createdBy: b.created_by || ''
     }));
 
     partsCatalogDB = dbCatalog.map((c) => ({
         id: c.id, pnpCode: c.pnp_code || '00000', partName: c.part_name || '',
-        dimensions: c.dimensions || '', storageLocation: c.storage_location || '',
+        dimensions: c.dimensions || '', oemNumbers: c.oem_numbers || '', isBundle: c.is_bundle === true, storageLocation: c.storage_location || '',
         autoReorderEnabled: c.auto_reorder_enabled === true,
         reorderThreshold: Number(c.reorder_threshold || 0),
         reorderQty: Number(c.reorder_qty || 0),

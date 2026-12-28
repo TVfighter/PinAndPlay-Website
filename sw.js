@@ -1,5 +1,5 @@
-const STATIC_CACHE = 'pinplay-static-v32';
-const PAGES_CACHE = 'pinplay-pages-v32';
+const STATIC_CACHE = 'pinplay-static-v33';
+const PAGES_CACHE = 'pinplay-pages-v33';
 
 const PUBLIC_STATIC_PRECACHE = [
     '/logo.png',
@@ -7,6 +7,7 @@ const PUBLIC_STATIC_PRECACHE = [
     '/apple-touch-icon.png',
     '/style.css',
     '/app.js',
+    '/parts-importer.js',
     'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
     'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
     'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js'
