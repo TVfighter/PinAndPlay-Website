@@ -1431,7 +1431,7 @@
             const filtered = allPinParts.filter((fp) => {
                 if (!q) return true;
                 const cat = fp.partId ? partsCatalogDB.find((c) => c.id === fp.partId) : null;
-                return [fp.partGroup, fp.partName, fp.partNumber, fp.notes, cat?.pnpCode, cat?.dimensions, cat?.storageLocation].join(' ').toLowerCase().includes(q);
+                return [fp.partGroup, fp.partName, fp.partNumber, fp.notes, cat?.pnpCode, cat?.dimensions, cat?.material, cat?.compatGroup, cat?.storageLocation].join(' ').toLowerCase().includes(q);
             });
 
             const groups = Array.from(new Set(filtered.map((fp) => fp.partGroup || 'Allgemein'))).sort((a, b) => a.localeCompare(b, 'de'));
@@ -1451,7 +1451,7 @@
                 ${ctxBannerHtml}
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
                     <div class="search-input-wrap" style="min-width:180px;">
-                        <input type="text" id="detail-parts-search" value="${escHtml(partsSearchQuery)}" placeholder="Baugruppe, Teil, Nummer, Maße..." oninput="onDetailPartsSearch(this.value)" autocomplete="off">
+                        <input type="text" id="detail-parts-search" value="${escHtml(partsSearchQuery)}" placeholder="Baugruppe, Teil, Nummer, Material, Maße..." oninput="onDetailPartsSearch(this.value)" autocomplete="off">
                     </div>
                     ${canReq ? '<button type="button" class="btn-green" onclick="openBagScannerModal()">📷 Tüte scannen</button>' : ''}
                     ${canEdit ? '<button type="button" class="btn-yellow" onclick="openFlipperPartModal(null)">+ Flipper-Teil</button>' : ''}
@@ -1471,10 +1471,12 @@
                     const cat = fp.partId ? partsCatalogDB.find((c) => c.id === fp.partId) : null;
                     const vars = cat ? partsVariantsDB.filter((v) => v.partId === cat.id) : [];
                     const totalStock = cat ? getPartTotalStock(cat.id) : null;
+                    const compatAlts = cat ? getCompatibleParts(cat.id) : [];
 
                     const pnpBadge = cat?.pnpCode
                         ? `<span class="pnp-code-badge">${escHtml(cat.pnpCode)}</span>`
                         : (fp.partNumber ? `<code style="font-size:12px; color:var(--gold-l); background:var(--elev); padding:1px 6px; border-radius:4px;">${escHtml(fp.partNumber)}</code>` : '');
+                    const matBadge = cat?.material ? getMaterialBadgeHtml(cat.material) : '';
                     const dimPill = cat?.dimensions ? `<span class="perm-tag-pill">📏 ${escHtml(cat.dimensions)}</span>` : '';
                     const locPill = cat?.storageLocation
                         ? `<span class="badge-location">📍 ${escHtml(cat.storageLocation)}</span>`
@@ -1483,7 +1485,6 @@
                         ? `<span class="perm-tag-pill" style="border-color:${totalStock > 0 ? 'var(--green)' : 'var(--red)'}; color:${totalStock > 0 ? '#7ee787' : '#ff7b72'};">📦 Gesamt: ${totalStock}</span>`
                         : '';
 
-                    // Tüten-Übersicht (nur zur Orientierung im Regal — gescannt wird physisch die Tüte)
                     const bagsLine = vars.length > 0
                         ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; align-items:center;">
                                ${vars.map((v) => `
@@ -1495,12 +1496,29 @@
                            </div>`
                         : '';
 
+                    const altsLine = compatAlts.length > 0
+                        ? `<div class="compat-alt-box">
+                               <div style="font-weight:800; color:#7dd3fc; margin-bottom:4px;">🔄 Kompatible Alternativen (${escHtml(cat.compatGroup)}):</div>
+                               ${compatAlts.map((alt) => {
+                                   const aStock = getPartTotalStock(alt.id);
+                                   return `<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:3px;">
+                                       <span class="pnp-code-badge" style="font-size:11px;">${escHtml(alt.pnpCode)}</span>
+                                       ${getMaterialBadgeHtml(alt.material)}
+                                       <span>${escHtml(alt.partName)}</span>
+                                       <strong style="color:${aStock > 0 ? '#7ee787' : '#ff7b72'};">(${aStock}×)</strong>
+                                       ${alt.storageLocation ? `<span style="color:var(--muted);">📍 ${escHtml(alt.storageLocation)}</span>` : ''}
+                                   </div>`;
+                               }).join('')}
+                           </div>`
+                        : '';
+
                     return `
                         <div class="dup-suggest-row" style="align-items:flex-start; flex-wrap:wrap; gap:10px;">
                             <div style="min-width:210px; flex:1;">
                                 <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                                     ${pnpBadge}
                                     <strong style="font-size:15px; color:var(--text);">${escHtml(fp.partName)}</strong>
+                                    ${matBadge}
                                     ${dimPill}
                                     ${fp.quantityInstalled ? `<span class="perm-tag-pill">${escHtml(fp.quantityInstalled)}</span>` : ''}
                                 </div>
@@ -1509,6 +1527,7 @@
                                     ${stockPill}
                                 </div>
                                 ${bagsLine}
+                                ${altsLine}
                                 ${fp.notes ? `<div style="font-size:12px; color:var(--muted); margin-top:4px;">${escHtml(fp.notes)}</div>` : ''}
                             </div>
                             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">

@@ -1,5 +1,5 @@
-const STATIC_CACHE = 'pinplay-static-v33';
-const PAGES_CACHE = 'pinplay-pages-v33';
+const STATIC_CACHE = 'pinplay-static-v34';
+const PAGES_CACHE = 'pinplay-pages-v34';
 
 const PUBLIC_STATIC_PRECACHE = [
     '/logo.png',

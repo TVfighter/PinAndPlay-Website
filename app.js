@@ -4,7 +4,7 @@ const POST_LOGIN_REDIRECT_KEY = 'pinplay_post_login_redirect';
 const NAV_STACK_KEY = 'pinplay_nav_stack';
 const PENDING_ACTION_KEY = 'pinplay_pending_action';
 const JUST_CHECKED_IN_KEY = 'pinplay_just_checked_in';
-const CACHE_KEY_STATE = 'pinplay_state_cache_v18';
+const CACHE_KEY_STATE = 'pinplay_state_cache_v19';
 const ACTIVE_PART_CTX_KEY = 'pinplay_active_part_context';
 const CACHE_TTL_MS = 15 * 1000;
 const LIVE_SYNC_INTERVAL_MS = 15 * 1000;
@@ -164,6 +164,27 @@ function getPartTotalStock(partId) {
     if (vars.length > 0) return vars.reduce((acc, v) => acc + Number(v.stockQty || 0), 0);
     const cat = partsCatalogDB.find((c) => c.id === Number(partId));
     return cat ? Number(cat.stockQty || 0) : 0;
+}
+
+function getMaterialBadgeHtml(material) {
+    const clean = String(material || '').trim();
+    if (!clean) return '';
+    const low = clean.toLowerCase();
+    let cls = 'material-pill';
+    if (low.includes('silikon') || low.includes('silicone')) cls += ' mat-silikon';
+    else if (low.includes('super-band') || low.includes('superband')) cls += ' mat-superbands';
+    else if (low.includes('gummi') || low.includes('rubber')) cls += ' mat-gummi';
+    else if (low.includes('polyurethan') || low === 'pu') cls += ' mat-pu';
+    return `<span class="${cls}">${escHtml(clean)}</span>`;
+}
+
+function getCompatibleParts(partId) {
+    const src = partsCatalogDB.find((c) => c.id === Number(partId));
+    const grp = String(src?.compatGroup || '').trim().toLowerCase();
+    if (!grp) return [];
+    return partsCatalogDB
+        .filter((c) => c.id !== Number(partId) && String(c.compatGroup || '').trim().toLowerCase() === grp)
+        .sort((a, b) => (getPartTotalStock(b.id) - getPartTotalStock(a.id)) || a.pnpCode.localeCompare(b.pnpCode));
 }
 
 function setActivePartContext(ctx) {
@@ -1424,7 +1445,7 @@ async function loadAllDatabaseData() {
 
     partsCatalogDB = dbCatalog.map((c) => ({
         id: c.id, pnpCode: c.pnp_code || '00000', partName: c.part_name || '',
-        dimensions: c.dimensions || '', oemNumbers: c.oem_numbers || '', isBundle: c.is_bundle === true, storageLocation: c.storage_location || '',
+        dimensions: c.dimensions || '', oemNumbers: c.oem_numbers || '', isBundle: c.is_bundle === true, material: c.material || '', compatGroup: c.compat_group || '', storageLocation: c.storage_location || '',
         autoReorderEnabled: c.auto_reorder_enabled === true,
         reorderThreshold: Number(c.reorder_threshold || 0),
         reorderQty: Number(c.reorder_qty || 0),

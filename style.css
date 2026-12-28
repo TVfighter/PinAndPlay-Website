@@ -1294,3 +1294,64 @@ table.hs-champions-table tbody tr.hs-row-clickable:hover {
     color: #7dd3fc;
     border: 1px solid rgba(56, 189, 248, 0.35);
 }
+
+
+/* ==========================================================================
+   LAGER v2.1: MATERIAL-BADGES & KOMPATIBLE ALTERNATIVEN (GUMMI VS. SILIKON)
+   ========================================================================== */
+.material-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 800;
+    border: 1px solid var(--border-l);
+    background: rgba(148, 163, 184, 0.14);
+    color: #e2e8f0;
+}
+.material-pill.mat-silikon {
+    background: rgba(56, 189, 248, 0.16);
+    border-color: #38bdf8;
+    color: #7dd3fc;
+}
+.material-pill.mat-gummi {
+    background: rgba(212, 148, 42, 0.16);
+    border-color: var(--orange);
+    color: #f6c473;
+}
+.material-pill.mat-superbands {
+    background: rgba(168, 85, 247, 0.18);
+    border-color: #a855f7;
+    color: #d8b4fe;
+}
+.material-pill.mat-pu {
+    background: rgba(20, 184, 166, 0.16);
+    border-color: #14b8a6;
+    color: #5eead4;
+}
+.compat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(56, 139, 253, 0.12);
+    border: 1px solid rgba(56, 139, 253, 0.45);
+    color: #93c5fd;
+    cursor: pointer;
+}
+.compat-pill:hover {
+    background: rgba(56, 139, 253, 0.25);
+    color: #fff;
+}
+.compat-alt-box {
+    margin-top: 7px;
+    padding: 7px 9px;
+    background: rgba(56, 189, 248, 0.07);
+    border: 1px dashed rgba(56, 189, 248, 0.4);
+    border-radius: 6px;
+    font-size: 12px;
+}

@@ -184,28 +184,31 @@ function impDetectFlipperId(name, sku = '') {
 }
 
 function impMatchExistingPart(it, shopCode) {
-    // 1. Exakte Shop-SKU in parts_variants
+    // 1. Exakte Shop-SKU innerhalb desselben Shops (eindeutig pro Shop-Artikel)
     if (it.sku) {
         const skuLow = it.sku.toLowerCase();
         const byShopSku = partsVariantsDB.find((v) => v.shopCode === shopCode && v.shopSku.toLowerCase() === skuLow);
         if (byShopSku) return byShopSku.partId;
     }
-    // 2. Shop-übergreifendes OEM-Nummern-Matching
+    // 2. Shop-übergreifendes OEM-Matching NUR bei kompatiblem Material (Gummi != Silikon)
     const itemOems = String(it.oemNumbers || '')
         .split(',').map((s) => s.trim().toUpperCase()).filter((s) => s.length >= 4);
     if (itemOems.length > 0) {
         for (const c of partsCatalogDB) {
+            if (!impMaterialsCompatible(it.material, c.material)) continue;
             const catOems = String(c.oemNumbers || '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
             if (itemOems.some((o) => catOems.includes(o))) return c.id;
         }
         for (const v of partsVariantsDB) {
             const vSku = String(v.shopSku || '').trim().toUpperCase();
-            if (vSku && itemOems.includes(vSku)) return v.partId;
+            if (!vSku || !itemOems.includes(vSku)) continue;
+            const c = partsCatalogDB.find((x) => x.id === v.partId);
+            if (c && impMaterialsCompatible(it.material, c.material)) return c.id;
         }
     }
-    // 3. Exakter Name
+    // 3. Exakter Name + kompatibles Material
     const nameLow = String(it.name || '').trim().toLowerCase();
-    const byName = partsCatalogDB.find((c) => c.partName.trim().toLowerCase() === nameLow);
+    const byName = partsCatalogDB.find((c) => c.partName.trim().toLowerCase() === nameLow && impMaterialsCompatible(it.material, c.material));
     return byName ? byName.id : null;
 }
 
@@ -214,6 +217,8 @@ function impBuildItemObj(raw, shopCode) {
     const cleanSku = String(raw.sku || '').trim();
     const oemNumbers = impExtractOemNumbers(cleanName, cleanSku);
     const dimensions = impExtractDimensions(cleanName);
+    const material = impDetectMaterial(cleanName, cleanSku);
+    const compatGroup = impSuggestCompatGroup(cleanName, dimensions, oemNumbers);
     const detectedFlipperId = impDetectFlipperId(cleanName, cleanSku);
     const isBulk = BULK_SPLIT_KEYWORDS.some((re) => re.test(cleanName));
     const isFlipperSpecific = detectedFlipperId !== null && FLIPPER_DIRECT_KEYWORDS.some((re) => re.test(cleanName));
@@ -232,10 +237,12 @@ function impBuildItemObj(raw, shopCode) {
         quality: 0,
         oemNumbers,
         dimensions,
+        material,
+        compatGroup,
         isBundle,
-        destMode,                       // 'lager' | 'direct' | 'split'
-        flipperId: detectedFlipperId,   // für destMode === 'direct'
-        splitParts: [],                 // für destMode === 'split': [{ name, qty, matchPartId, dimensions }]
+        destMode,
+        flipperId: detectedFlipperId,
+        splitParts: [],
         matchPartId: null
     };
     item.matchPartId = impMatchExistingPart(item, shopCode);
@@ -377,6 +384,47 @@ function parseMimePartRecursive(rawPart, out) {
         }
         return;
     }
+
+function impDetectMaterial(name, sku = '') {
+    const hay = `${name || ''} ${sku || ''}`;
+    if (/super[\s-]*bands?/i.test(hay)) return 'Super-Bands';
+    if (/silikon|silicone|sr[bwtr]\d|ssrb/i.test(hay)) return 'Silikon';
+    if (/polyurethan|pu[\s-]*gummi/i.test(hay)) return 'Polyurethan';
+    if (/pertinax/i.test(hay)) return 'Pertinax';
+    if (/gummi|rubber/i.test(hay)) return 'Gummi';
+    return '';
+}
+
+function impSuggestCompatGroup(name, dimensions = '', oemNumbers = '') {
+    const s = String(name || '');
+    const low = s.toLowerCase();
+    const dimClean = String(dimensions || '').replace(/zoll/gi, '"').replace(/\s+/g, ' ').trim();
+
+    if (/gummihülse|gummihuelse|post\s*sleeve/i.test(low)) {
+        return /23-6556/i.test(`${s} ${oemNumbers}`) ? 'Gummihülse 23-6556' : 'Gummihülse';
+    }
+    if (/abschussstange|shooter\s*tip/i.test(low)) return 'Gummi Abschussstange';
+    if (/flippergummi|flipper\s*rubber/i.test(low) && !/\d{2,4}.*set/i.test(low)) return 'Flippergummi';
+
+    if (/(?:gummi|silikon|rubber|ring|super[\s-]*band)/i.test(low)) {
+        // Auch PDF-Bruchformate wie "2 1/2"", "21/2"", "4"", "3/16"" abfangen
+        const normName = s.replace(/\$/g, '').replace(/\prime\prime/g, '"').replace(/21\/2/g, '2 1/2');
+        const szM = normName.match(/(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:zoll|")/i);
+        if (szM) return `Ring ${szM[1].replace(/\s+/g, ' ')}"`;
+        if (dimClean && /"|mm/i.test(dimClean)) return `Ring ${dimClean.split(',')[0].trim()}`;
+    }
+
+    if (/star\s*post/i.test(low)) return 'Star Post';
+    if (/mini\s*post/i.test(low)) return dimClean ? `Mini Post ${dimClean.split(',')[0].trim()}` : 'Mini Post';
+    return '';
+}
+
+function impMaterialsCompatible(matA, matB) {
+    const a = String(matA || '').trim().toLowerCase();
+    const b = String(matB || '').trim().toLowerCase();
+    if (!a || !b) return true;
+    return a === b;
+}
 
     if (/application\/pdf/i.test(ct) || /\.pdf\b/i.test(disp) || /\.pdf\b/i.test(ct)) {
         if (cte.includes('base64')) {
@@ -927,12 +975,13 @@ function removeSplitSubItem(idx, subIdx) {
 }
 
 function renderImportPreview() {
+    if (typeof fillCompatGroupsDatalist === 'function') fillCompatGroupsDatalist();
     const noQty = document.getElementById('imp-no-qty').checked;
     document.getElementById('imp-mode-extra').classList.toggle('hidden', noQty);
     renderImportSummary();
 
     const existingOpts = '<option value="">+ Neues 5-stelliges Teil</option>'
-        + partsCatalogDB.map((c) => `<option value="${c.id}">${escHtml(c.pnpCode)} — ${escHtml(c.partName.substring(0, 44))}</option>`).join('');
+        + partsCatalogDB.map((c) => `<option value="${c.id}">${escHtml(c.pnpCode)} — ${escHtml(c.partName.substring(0, 42))}${c.material ? ` (${escHtml(c.material)})` : ''}</option>`).join('');
     const flipperOpts = '<option value="">-- Flipper wählen --</option>'
         + sortedPinballs().map((p) => `<option value="${p.id}">${escHtml(p.name)}</option>`).join('');
 
@@ -973,6 +1022,18 @@ function renderImportPreview() {
                 </div>`;
         }
 
+        const matCompatRow = mode === 'lager' ? `
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:5px;">
+                <input type="text" list="materials-datalist" value="${escHtml(it.material || '')}" placeholder="Material (Gummi/Silikon...)" onchange="parsedImportItems[${idx}].material=this.value" style="width:145px; margin:0; padding:4px 6px; font-size:11px;">
+                <input type="text" list="compat-groups-datalist" value="${escHtml(it.compatGroup || '')}" placeholder="Kompat.-Gruppe (z. B. Ring 2 1/2&quot;)" onchange="parsedImportItems[${idx}].compatGroup=this.value" style="flex:1; min-width:165px; margin:0; padding:4px 6px; font-size:11px;">
+                ${it.oemNumbers ? `<span class="oem-pill">OEM: ${escHtml(it.oemNumbers)}</span>` : ''}
+                ${it.dimensions ? `<span class="perm-tag-pill" style="font-size:11px; margin:0;">📏 ${escHtml(it.dimensions)}</span>` : ''}
+            </div>` : ((it.oemNumbers || it.dimensions) ? `
+            <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:4px;">
+                ${it.oemNumbers ? `<span class="oem-pill">OEM: ${escHtml(it.oemNumbers)}</span>` : ''}
+                ${it.dimensions ? `<span class="perm-tag-pill" style="font-size:11px; margin:0;">📏 ${escHtml(it.dimensions)}</span>` : ''}
+            </div>` : '');
+
         return `
             <div class="bag-variant-row" style="align-items:flex-start; ${it.selected ? '' : 'opacity:0.45;'}">
                 <input type="checkbox" ${it.selected ? 'checked' : ''} onchange="parsedImportItems[${idx}].selected=this.checked; renderImportPreview();" style="width:17px; height:17px; margin-top:4px;">
@@ -1004,11 +1065,7 @@ function renderImportPreview() {
                                 <input type="checkbox" ${it.isBundle ? 'checked' : ''} onchange="parsedImportItems[${idx}].isBundle=this.checked" style="width:14px; height:14px; margin:0;"> Kit
                             </label>` : ''}
                     </div>
-                    ${(it.oemNumbers || it.dimensions) ? `
-                        <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:4px;">
-                            ${it.oemNumbers ? `<span class="oem-pill">OEM: ${escHtml(it.oemNumbers)}</span>` : ''}
-                            ${it.dimensions ? `<span class="perm-tag-pill" style="font-size:11px; margin:0;">📏 ${escHtml(it.dimensions)}</span>` : ''}
-                        </div>` : ''}
+                    ${matCompatRow}
                     ${extraBox}
                 </div>
             </div>`;
@@ -1085,7 +1142,6 @@ async function executeImport() {
             const mode = noQty ? 'lager' : it.destMode;
             const lineTotal = it.price !== null ? impRound2(it.price * it.qty) : null;
 
-            // --- MODUS 2: DIREKT VERBAUT AN FLIPPER (KEINE REGAL-TÜTE) ---
             if (mode === 'direct') {
                 if (logBatch) {
                     const { error } = await db.from('parts_orders').insert([{
@@ -1111,7 +1167,6 @@ async function executeImport() {
                 continue;
             }
 
-            // --- MODUS 3: GROSSPACKUNG / SORTIMENT IN EINZELTEILE AUFTEILEN ---
             if (mode === 'split') {
                 const validSubs = (it.splitParts || []).filter((s) => s.matchPartId || (s.name && s.name.trim()));
                 const totalSubQty = validSubs.reduce((acc, s) => acc + Math.max(1, s.qty || 1), 0);
@@ -1122,10 +1177,14 @@ async function executeImport() {
                     if (!subPartId) {
                         const subOem = impExtractOemNumbers(sub.name);
                         const subDim = impExtractDimensions(sub.name);
+                        const subMat = impDetectMaterial(sub.name) || it.material || '';
+                        const subCompat = impSuggestCompatGroup(sub.name, subDim, subOem);
                         const { data: np, error: npErr } = await db.from('parts_catalog').insert([{
                             part_name: sub.name.trim(),
                             dimensions: subDim,
                             oem_numbers: subOem,
+                            material: subMat,
+                            compat_group: subCompat,
                             is_bundle: false,
                             category: 'Allgemein',
                             tags: []
@@ -1152,24 +1211,27 @@ async function executeImport() {
                 continue;
             }
 
-            // --- MODUS 1: STANDARD INS LAGER (ALS TÜTE / KIT) ---
             let partId = it.matchPartId;
             if (!partId) {
                 const { data: newPart, error: pErr } = await db.from('parts_catalog').insert([{
                     part_name: it.name.trim(),
                     dimensions: it.dimensions || '',
                     oem_numbers: it.oemNumbers || '',
+                    material: String(it.material || '').trim(),
+                    compat_group: String(it.compatGroup || '').trim(),
                     is_bundle: it.isBundle === true,
                     category: 'Allgemein',
                     tags: it.isBundle ? ['Bundle'] : []
                 }]).select().single();
                 if (pErr) throw pErr;
                 partId = newPart.id;
-            } else if (it.oemNumbers || it.dimensions) {
+            } else {
                 const existing = getPart(partId);
                 if (existing) {
                     const upd = {};
                     if (it.dimensions && !existing.dimensions) upd.dimensions = it.dimensions;
+                    if (it.material && !existing.material) upd.material = String(it.material).trim();
+                    if (it.compatGroup && !existing.compatGroup) upd.compat_group = String(it.compatGroup).trim();
                     if (it.oemNumbers) {
                         const merged = new Set([
                             ...String(existing.oemNumbers || '').split(',').map((s) => s.trim()).filter(Boolean),

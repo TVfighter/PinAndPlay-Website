@@ -85,6 +85,7 @@
 
         <!-- WEITERE TÜTEN DERSELBEN 5-STELLIGEN NUMMER -->
         <div id="bag-siblings-box" class="report-comment hidden" style="border-left:4px solid var(--border-l);"></div>
+        <div id="bag-compat-box" class="report-comment hidden" style="border-left:4px solid #38bdf8;"></div>
     </div>
 
     <!-- ======================================================================
@@ -237,6 +238,17 @@
                         <input type="checkbox" id="pm-bundle" style="width:16px; height:16px; margin:0; accent-color:var(--gold);">
                         📦 Komplett-Kit / Bundle
                     </label>
+                </div>
+
+                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+                    <div style="flex:1; min-width:160px;">
+                        <label for="pm-material"><strong>Material (Optional)</strong></label>
+                        <input type="text" id="pm-material" list="materials-datalist" placeholder="z. B. Gummi, Silikon, Super-Bands..." style="margin-bottom:0;">
+                    </div>
+                    <div style="flex:1.2; min-width:180px;">
+                        <label for="pm-compat"><strong>Kompatibilitäts-Gruppe (Alternativen)</strong></label>
+                        <input type="text" id="pm-compat" list="compat-groups-datalist" placeholder="z. B. Ring 2 1/2&quot;, Gummihülse 23-6556" style="margin-bottom:0;">
+                    </div>
                 </div>
 
                 <!-- AUTO-NACHBESTELLUNG (STANDARDMÄSSIG DEAKTIVIERT) -->
@@ -603,7 +615,21 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <datalist id="materials-datalist">
+        <option value="Gummi"></option>
+        <option value="Silikon"></option>
+        <option value="Super-Bands"></option>
+        <option value="Polyurethan"></option>
+        <option value="Metall"></option>
+        <option value="Kunststoff"></option>
+        <option value="Pertinax"></option>
+        <option value="LED"></option>
+        <option value="Glas"></option>
+    </datalist>
+    <datalist id="compat-groups-datalist"></datalist>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
     <script src="/app.js"></script>
     <script>
@@ -768,11 +794,10 @@
 
             document.title = `Pin&Play - Tüte ${code}`;
             document.getElementById('bag-code-pill').innerText = code;
-            document.getElementById('bag-qual-pill').innerHTML = getQualityBadgeHtml(v.quality);
+            document.getElementById('bag-qual-pill').innerHTML = getQualityBadgeHtml(v.quality) + (part.material ? ` ${getMaterialBadgeHtml(part.material)}` : '');
             document.getElementById('bag-part-title').innerText = part.partName;
             document.getElementById('bag-ctx-banner').innerHTML = buildContextBannerHtml(true);
 
-            // Hinweis, wenn bessere Qualität im Lager liegt
             const warnEl = document.getElementById('bag-quality-warn');
             if (betterAvailable.length > 0) {
                 warnEl.className = 'quality-warn-banner';
@@ -793,7 +818,9 @@
                 <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
                     <div>
                         <strong>Shop:</strong> ${escHtml(shop.name)} (${escHtml(v.shopCode)})${v.shopSku ? ` • Art.-Nr. <code>${escHtml(v.shopSku)}</code>` : ''}<br>
+                        ${part.material ? `<strong>Material:</strong> ${escHtml(part.material)}<br>` : ''}
                         ${part.dimensions ? `<strong>Maße:</strong> ${escHtml(part.dimensions)}<br>` : ''}
+                        ${part.compatGroup ? `<strong>Gruppe:</strong> ${escHtml(part.compatGroup)}<br>` : ''}
                         ${part.storageLocation ? `<strong>Lagerort:</strong> 📍 ${escHtml(part.storageLocation)}<br>` : ''}
                         <strong>Preis:</strong> ${v.price !== null ? formatEuro(v.price) : 'nicht hinterlegt'}
                     </div>
@@ -838,6 +865,41 @@
                         </div>`).join('');
             } else {
                 sibBox.classList.add('hidden');
+            }
+
+            const compatBox = document.getElementById('bag-compat-box');
+            const compatAlts = getCompatibleParts(part.id);
+            if (compatAlts.length > 0) {
+                compatBox.classList.remove('hidden');
+                const heading = v.stockQty <= 0 && compatAlts.some((a) => getPartTotalStock(a.id) > 0)
+                    ? `🔄 Baugleiche Alternativen im Lager verfügbar (${escHtml(part.compatGroup)})`
+                    : `🔄 Kompatible Alternativen (${escHtml(part.compatGroup)})`;
+                compatBox.innerHTML = `<div style="font-size:13px; font-weight:800; color:#7dd3fc; margin-bottom:6px;">${heading}</div>`
+                    + compatAlts.map((alt) => {
+                        const altVars = partsVariantsDB.filter((x) => x.partId === alt.id);
+                        const altStock = getPartTotalStock(alt.id);
+                        const varBtns = altVars.map((av) => `
+                            <button type="button" class="btn-switch" style="padding:3px 8px; font-size:11px; ${av.stockQty <= 0 ? 'opacity:0.45;' : ''}" onclick="openBagViewByVariantId(${av.id})">
+                                ${escHtml(getBagCode(alt.pnpCode, av.shopCode))} (${av.stockQty}×)
+                            </button>`).join('');
+                        return `
+                            <div class="bag-variant-row">
+                                <div style="flex:1; min-width:170px;">
+                                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                        <span class="pnp-code-badge" style="font-size:11px;">${escHtml(alt.pnpCode)}</span>
+                                        <strong>${escHtml(alt.partName)}</strong>
+                                        ${getMaterialBadgeHtml(alt.material)}
+                                    </div>
+                                    <div style="font-size:11px; color:var(--muted); margin-top:2px;">
+                                        Gesamt: <strong style="color:${altStock > 0 ? '#7ee787' : '#ff7b72'};">${altStock}×</strong>
+                                        ${alt.storageLocation ? ` • 📍 ${escHtml(alt.storageLocation)}` : ''}
+                                    </div>
+                                </div>
+                                <div style="display:flex; gap:5px; flex-wrap:wrap;">${varBtns}</div>
+                            </div>`;
+                    }).join('');
+            } else {
+                compatBox.classList.add('hidden');
             }
         }
 
@@ -1459,13 +1521,30 @@
 
         // --- INVENTAR (MASTER-TEILE + ALLE SHOP-TÜTEN) ---
 
+        function filterByCompatGroup(grp) {
+            const inp = document.getElementById('parts-search');
+            if (!inp) return;
+            inp.value = grp;
+            onPartsSearchInput();
+            inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function fillCompatGroupsDatalist() {
+            const dl = document.getElementById('compat-groups-datalist');
+            if (!dl) return;
+            const groups = Array.from(new Set(
+                partsCatalogDB.map((c) => String(c.compatGroup || '').trim()).filter(Boolean)
+            )).sort((a, b) => a.localeCompare(b, 'de'));
+            dl.innerHTML = groups.map((g) => `<option value="${escHtml(g)}"></option>`).join('');
+        }
+
         function renderInventory(box, q, canReq, canM) {
             const list = partsCatalogDB.filter((c) => {
                 for (const t of invTagFilters) if (!(c.tags || []).includes(t)) return false;
                 if (!q) return true;
                 const vars = partsVariantsDB.filter((v) => v.partId === c.id);
                 const hay = [
-                    c.pnpCode, c.partName, c.dimensions, c.oemNumbers, c.storageLocation, c.notes, (c.tags || []).join(' '),
+                    c.pnpCode, c.partName, c.dimensions, c.material, c.compatGroup, c.oemNumbers, c.storageLocation, c.notes, (c.tags || []).join(' '),
                     vars.map((v) => `${getBagCode(c.pnpCode, v.shopCode)} ${v.shopCode} ${v.shopSku} ${getShop(v.shopCode).name}`).join(' ')
                 ].join(' ').toLowerCase();
                 return q.split(/\s+/).every((tok) => hay.includes(tok));
@@ -1482,9 +1561,13 @@
             box.innerHTML = list.map((c) => {
                 const vars = partsVariantsDB.filter((v) => v.partId === c.id);
                 const totalStock = getPartTotalStock(c.id);
+                const compatCount = getCompatibleParts(c.id).length;
                 const tags = (c.tags || []).map((t) => `<span class="tag-chip" onclick="toggleInvTag('${escJsArg(t)}')"># ${escHtml(t)}</span>`).join(' ');
                 const autoBadge = c.autoReorderEnabled
                     ? `<span class="perm-tag-pill" style="border-color:var(--gold); color:var(--gold-l);" title="Automatische Nachbestellung aktiv">🔄 ≤${c.reorderThreshold} → +${c.reorderQty}</span>`
+                    : '';
+                const compatBadge = c.compatGroup
+                    ? `<button type="button" class="compat-pill" onclick="filterByCompatGroup('${escJsArg(c.compatGroup)}')" title="Alle baugleichen Alternativen anzeigen">🔄 ${escHtml(c.compatGroup)}${compatCount > 0 ? ` (+${compatCount})` : ''}</button>`
                     : '';
 
                 const bagsHtml = vars.length > 0
@@ -1523,7 +1606,9 @@
                             <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
                                 <span class="pnp-code-badge">${escHtml(c.pnpCode)}</span>
                                 <strong style="font-size:16px; color:var(--gold-l);">${escHtml(c.partName)}</strong>
+                                ${getMaterialBadgeHtml(c.material)}
                                 ${c.dimensions ? `<span class="perm-tag-pill">📏 ${escHtml(c.dimensions)}</span>` : ''}
+                                ${compatBadge}
                                 ${c.isBundle ? '<span class="badge-loaner">📦 Kit/Bundle</span>' : ''}
                                 ${c.oemNumbers ? `<span class="oem-pill">OEM: ${escHtml(c.oemNumbers)}</span>` : ''}
                                 ${c.storageLocation ? `<span class="badge-location">📍 ${escHtml(c.storageLocation)}</span>` : ''}
@@ -1750,12 +1835,13 @@
         async function openPartModal(id = null) {
             editPartId = id; modalTags = new Set();
             document.getElementById('pm-tag-input').value = '';
+            fillCompatGroupsDatalist();
             const initWrap = document.getElementById('pm-initial-bag-wrap');
             initWrap.classList.toggle('hidden', id !== null);
 
             if (id === null) {
                 document.getElementById('pm-title').innerText = 'Neues Teil';
-                ['pm-name', 'pm-dim', 'pm-loc', 'pm-oem', 'pm-notes', 'pm-init-price'].forEach((k) => document.getElementById(k).value = '');
+                ['pm-name', 'pm-dim', 'pm-loc', 'pm-oem', 'pm-material', 'pm-compat', 'pm-notes', 'pm-init-price'].forEach((k) => document.getElementById(k).value = '');
                 document.getElementById('pm-bundle').checked = false;
                 document.getElementById('pm-init-stock').value = '0';
                 document.getElementById('pm-init-qual').value = '0';
@@ -1773,6 +1859,8 @@
                 document.getElementById('pm-dim').value = c.dimensions || '';
                 document.getElementById('pm-loc').value = c.storageLocation || '';
                 document.getElementById('pm-oem').value = c.oemNumbers || '';
+                document.getElementById('pm-material').value = c.material || '';
+                document.getElementById('pm-compat').value = c.compatGroup || '';
                 document.getElementById('pm-bundle').checked = c.isBundle === true;
                 document.getElementById('pm-notes').value = c.notes || '';
                 document.getElementById('pm-auto-on').checked = c.autoReorderEnabled === true;
@@ -1821,6 +1909,8 @@
                 dimensions: document.getElementById('pm-dim').value.trim(),
                 storage_location: document.getElementById('pm-loc').value.trim(),
                 oem_numbers: document.getElementById('pm-oem').value.trim(),
+                material: document.getElementById('pm-material').value.trim(),
+                compat_group: document.getElementById('pm-compat').value.trim(),
                 is_bundle: document.getElementById('pm-bundle').checked,
                 auto_reorder_enabled: autoOn,
                 reorder_threshold: autoOn ? thresh : 0,
