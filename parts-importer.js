@@ -1,18 +1,19 @@
 /* ============================================================================
- * Pin&Play Lager v2 — Multi-Format Bestellungs-Importer (.pdf, .eml, HTML, Text)
+ * Pin&Play Lager v2.2 — Multi-Format & Multi-Rechnungs-Importer
+ * Unterstützt: mehrere .pdf / .eml gleichzeitig, PayPal-HTML, Klartext, CSV.
  * Läuft 100 % lokal im Browser (PDF.js on-demand, kein externer Upload).
  * ============================================================================ */
 
 let pdfJsLoadPromise = null;
+let importQueue = [];
+let activeImportIdx = 0;
 let parsedImportItems = [];
-let importNettoApplied = false;
-let lastImportSourceMeta = null;
 
 const SHOP_DETECT_RULES = [
     { code: 'PW', patterns: [/thepinwitch/i, /pinwitch/i, /karin@thepinwitch/i] },
     { code: 'PP', patterns: [/pinball-parts\.shop/i, /hengstebeck/i, /fuball\s*parts/i, /pinball\s+parts/i] },
     { code: 'PC', patterns: [/pinball\.center/i, /pinballcenter/i, /pinball\s+center/i, /noflix/i] },
-    { code: 'PU', patterns: [/pu-parts/i, /pinball\s+universe/i, /pu\s+parts/i] },
+    { code: 'PU', patterns: [/pu-parts/i, /pinball\s+universe/i, /pu\s+parts/i, /daimlerstra(?:ß|ss)e\s*41/i] },
     { code: 'FP', patterns: [/freddys?-pinball/i, /freddy'?s\s+pinball/i] },
     { code: 'MB', patterns: [/multiball\.de/i, /\bmultiball\b/i] },
     { code: 'KM', patterns: [/kms-handel/i, /kms\s+handels/i] }
@@ -35,7 +36,13 @@ const BUNDLE_KIT_KEYWORDS = [
 
 const SHIPPING_LINE_RE = /^(?:versandkosten|versand|porto|dhl\b|dpd\b|ups\b|paketversand|mindermengenzuschlag|lieferkosten)/i;
 
-// --- HILFSFUNKTIONEN FÜR ZAHLEN, DATEN, OEM & MASSE ---
+function getActiveImport() {
+    if (!importQueue.length) return null;
+    if (activeImportIdx < 0 || activeImportIdx >= importQueue.length) activeImportIdx = 0;
+    return importQueue[activeImportIdx];
+}
+
+// --- HILFSFUNKTIONEN FÜR ZAHLEN, DATEN, OEM, MASSE & MATERIAL ---
 
 function impParseEuro(raw) {
     if (raw === null || raw === undefined) return null;
@@ -86,8 +93,8 @@ function impDetectShop(text) {
 function impDetectDate(text, headerDateIso = '') {
     const s = String(text || '');
     const labeled = [
-        /(?:bestell|rechnungs|transaktions|auftrags)datum\s*[:\-]?\s*(\d{1,2}\.\d{1,2}\.\d{4})/i,
-        /\bdatum\s*[:\-]?\s*(\d{1,2}\.\d{1,2}\.\d{4})/i
+        /(?:bestell|rechnungs|transaktions|auftrags|beleg)[\s-]*datum\s*[:|\-]?\s*(\d{1,2}\.\d{1,2}\.\d{4})/i,
+        /\bdatum\s*[:|\-]?\s*(\d{1,2}\.\d{1,2}\.\d{4})/i
     ];
     for (const re of labeled) {
         const m = s.match(re);
@@ -104,9 +111,9 @@ function impDetectDate(text, headerDateIso = '') {
 function impDetectOrderNumber(text) {
     const s = String(text || '');
     const patterns = [
-        /rechnung(?:s)?[\s.-]*nr\.?\s*[:#-]?\s*([A-Z0-9-]{3,24})/i,
-        /bestell(?:ungs)?[\s.-]*(?:nr\.?|nummer)\s*[:#-]?\s*([A-Z0-9-]{3,24})/i,
-        /auftrags[\s.-]*(?:nr\.?|nummer)\s*[:#-]?\s*([A-Z0-9-]{3,24})/i
+        /rechnung(?:s)?[\s.-]*nr\.?\s*[:|#\-]*\s*([A-Z0-9][A-Z0-9\-/]{2,24})/i,
+        /bestell(?:ungs)?[\s.-]*(?:nr\.?|nummer)\s*[:|#\-]*\s*([A-Z0-9][A-Z0-9\-/]{2,24})/i,
+        /auftrag(?:s)?[\s.-]*(?:nr\.?|nummer)\s*[:|#\-]*\s*([A-Z0-9][A-Z0-9\-/]{2,24})/i
     ];
     for (const re of patterns) {
         const m = s.match(re);
@@ -119,18 +126,16 @@ function impExtractOemNumbers(name, sku = '') {
     const found = new Set();
     const sources = [String(sku || ''), String(name || '')];
     const patterns = [
-        /\b[A-Z]{1,2}-\d{3,5}(?:-[A-Z0-9]{1,3})?\b/g,       // A-15405, B-7414, C-115-1
-        /\b\d{2,3}-\d{4,5}(?:-[A-Z0-9]{1,4})?\b/g,          // 01-5493, 03-8319-16, 31-1676-11, 265-5029-02
-        /\b\d{4}-\d{5}-\d{2}\b/g,                           // 5825-09372-00
+        /\b[A-Z]{1,2}-\d{3,5}(?:-[A-Z0-9]{1,3})?\b/g,
+        /\b\d{2,3}-\d{4,5}(?:-[A-Z0-9]{1,4})?\b/g,
+        /\b\d{4}-\d{5}-\d{2}\b/g,
         /\b(?:BT\d{3}[A-Z0-9-]*|KBPC\d{4}|TIP\d{2,3}[A-Z]?|78\d{2}[A-Z]{0,2}|IRL\d{3,4}[A-Z]?)\b/gi
     ];
-
     sources.forEach((src) => {
         patterns.forEach((re) => {
             const matches = src.match(re) || [];
             matches.forEach((tok) => {
                 const up = tok.trim().toUpperCase();
-                // Keine Datumsangaben wie 02-1992 oder 04-1993 als OEM aufnehmen
                 if (/^\d{2}-(19|20)\d{2}$/.test(up)) return;
                 if (up.length >= 4) found.add(up);
             });
@@ -143,11 +148,11 @@ function impExtractDimensions(name) {
     const s = String(name || '');
     const hits = new Set();
     const patterns = [
-        /\b\d+\s+\d+\/\d+\s*(?:zoll|")/gi,                  // 1 1/4 Zoll, 2 1/2"
-        /\b\d+(?:[.,]\d+)?\s*(?:mm|cm|zoll|")\b/gi,         // 54mm, 2.36mm, 0.093", 4"
-        /\b\d+\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*mm)?\b/gi,     // 6 x 1.171
-        /\b\d+\s*pin\b/gi,                                  // 9 Pin
-        /#\d{1,2}\b/g                                       // #6
+        /\b\d+\s+\d+\/\d+\s*(?:zoll|")/gi,
+        /\b\d+(?:[.,]\d+)?\s*(?:mm|cm|zoll|")\b/gi,
+        /\b\d+\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*mm)?\b/gi,
+        /\b\d+\s*pin\b/gi,
+        /#\d{1,2}\b/g
     ];
     patterns.forEach((re) => {
         const m = s.match(re) || [];
@@ -156,10 +161,49 @@ function impExtractDimensions(name) {
     return Array.from(hits).slice(0, 3).join(', ');
 }
 
+function impDetectMaterial(name, sku = '') {
+    const hay = `${name || ''} ${sku || ''}`;
+    if (/super[\s-]*bands?/i.test(hay)) return 'Super-Bands';
+    if (/silikon|silicone|\bsr[bwtr]\d|\bssrb\b/i.test(hay)) return 'Silikon';
+    if (/polyurethan|\bpu[\s-]*gummi/i.test(hay)) return 'Polyurethan';
+    if (/pertinax/i.test(hay)) return 'Pertinax';
+    if (/gummi|rubber/i.test(hay)) return 'Gummi';
+    return '';
+}
+
+function impSuggestCompatGroup(name, dimensions = '', oemNumbers = '') {
+    const s = String(name || '');
+    const low = s.toLowerCase();
+    const dimClean = String(dimensions || '').replace(/zoll/gi, '"').replace(/\s+/g, ' ').trim();
+
+    if (/gummihülse|gummihuelse|post\s*sleeve/i.test(low)) {
+        return /23-6556/i.test(`${s} ${oemNumbers}`) ? 'Gummihülse 23-6556' : 'Gummihülse';
+    }
+    if (/abschussstange|shooter\s*tip/i.test(low)) return 'Gummi Abschussstange';
+    if (/flippergummi|flipper\s*rubber/i.test(low) && !/\b\d{2,4}\b.*set/i.test(low)) return 'Flippergummi';
+
+    if (/(?:gummi|silikon|rubber|ring|super[\s-]*band)/i.test(low)) {
+        const normName = s.replace(/\$/g, '').replace(/\\prime\\prime/g, '"').replace(/21\/2/g, '2 1/2');
+        const szM = normName.match(/\b(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:zoll|")/i);
+        if (szM) return `Ring ${szM[1].replace(/\s+/g, ' ')}"`;
+        if (dimClean && /"|mm/i.test(dimClean)) return `Ring ${dimClean.split(',')[0].trim()}`;
+    }
+
+    if (/star\s*post/i.test(low)) return 'Star Post';
+    if (/mini\s*post/i.test(low)) return dimClean ? `Mini Post ${dimClean.split(',')[0].trim()}` : 'Mini Post';
+    return '';
+}
+
+function impMaterialsCompatible(matA, matB) {
+    const a = String(matA || '').trim().toLowerCase();
+    const b = String(matB || '').trim().toLowerCase();
+    if (!a || !b) return true;
+    return a === b;
+}
+
 function impDetectFlipperId(name, sku = '') {
     const hay = `${name || ''} ${sku || ''}`;
     const low = hay.toLowerCase();
-    // Längste Flippernamen zuerst prüfen, damit "Indiana Jones ..." vor kurzen Namen greift
     const ordered = [...pinballs].sort((a, b) => b.name.length - a.name.length);
     for (const p of ordered) {
         const cleanName = p.name.trim().toLowerCase();
@@ -167,16 +211,12 @@ function impDetectFlipperId(name, sku = '') {
         const noThe = cleanName.replace(/^the\s+/, '');
         if (noThe.length >= 5 && low.includes(noThe)) return p.id;
     }
-    // Exaktes Wort-Match für eindeutige Kürzel (z. B. "Sideboard Decals FT" oder "07-ft")
     for (const p of ordered) {
         const sh = String(p.short || '').trim();
         if (sh.length >= 2 && sh.length <= 6) {
             const esc = sh.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             if (new RegExp(`(?:^|[\\s\\-_(/])${esc}(?:$|[\\s\\-_)/])`, 'i').test(hay)) {
-                // Kurze 2-Buchstaben-Kürzel nur akzeptieren, wenn eindeutig Flipper-Kontext im Namen
-                if (sh.length >= 3 || FLIPPER_DIRECT_KEYWORDS.some((re) => re.test(hay))) {
-                    return p.id;
-                }
+                if (sh.length >= 3 || FLIPPER_DIRECT_KEYWORDS.some((re) => re.test(hay))) return p.id;
             }
         }
     }
@@ -184,13 +224,11 @@ function impDetectFlipperId(name, sku = '') {
 }
 
 function impMatchExistingPart(it, shopCode) {
-    // 1. Exakte Shop-SKU innerhalb desselben Shops (eindeutig pro Shop-Artikel)
     if (it.sku) {
         const skuLow = it.sku.toLowerCase();
         const byShopSku = partsVariantsDB.find((v) => v.shopCode === shopCode && v.shopSku.toLowerCase() === skuLow);
         if (byShopSku) return byShopSku.partId;
     }
-    // 2. Shop-übergreifendes OEM-Matching NUR bei kompatiblem Material (Gummi != Silikon)
     const itemOems = String(it.oemNumbers || '')
         .split(',').map((s) => s.trim().toUpperCase()).filter((s) => s.length >= 4);
     if (itemOems.length > 0) {
@@ -206,7 +244,6 @@ function impMatchExistingPart(it, shopCode) {
             if (c && impMaterialsCompatible(it.material, c.material)) return c.id;
         }
     }
-    // 3. Exakter Name + kompatibles Material
     const nameLow = String(it.name || '').trim().toLowerCase();
     const byName = partsCatalogDB.find((c) => c.partName.trim().toLowerCase() === nameLow && impMaterialsCompatible(it.material, c.material));
     return byName ? byName.id : null;
@@ -385,47 +422,6 @@ function parseMimePartRecursive(rawPart, out) {
         return;
     }
 
-function impDetectMaterial(name, sku = '') {
-    const hay = `${name || ''} ${sku || ''}`;
-    if (/super[\s-]*bands?/i.test(hay)) return 'Super-Bands';
-    if (/silikon|silicone|sr[bwtr]\d|ssrb/i.test(hay)) return 'Silikon';
-    if (/polyurethan|pu[\s-]*gummi/i.test(hay)) return 'Polyurethan';
-    if (/pertinax/i.test(hay)) return 'Pertinax';
-    if (/gummi|rubber/i.test(hay)) return 'Gummi';
-    return '';
-}
-
-function impSuggestCompatGroup(name, dimensions = '', oemNumbers = '') {
-    const s = String(name || '');
-    const low = s.toLowerCase();
-    const dimClean = String(dimensions || '').replace(/zoll/gi, '"').replace(/\s+/g, ' ').trim();
-
-    if (/gummihülse|gummihuelse|post\s*sleeve/i.test(low)) {
-        return /23-6556/i.test(`${s} ${oemNumbers}`) ? 'Gummihülse 23-6556' : 'Gummihülse';
-    }
-    if (/abschussstange|shooter\s*tip/i.test(low)) return 'Gummi Abschussstange';
-    if (/flippergummi|flipper\s*rubber/i.test(low) && !/\d{2,4}.*set/i.test(low)) return 'Flippergummi';
-
-    if (/(?:gummi|silikon|rubber|ring|super[\s-]*band)/i.test(low)) {
-        // Auch PDF-Bruchformate wie "2 1/2"", "21/2"", "4"", "3/16"" abfangen
-        const normName = s.replace(/\$/g, '').replace(/\prime\prime/g, '"').replace(/21\/2/g, '2 1/2');
-        const szM = normName.match(/(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:zoll|")/i);
-        if (szM) return `Ring ${szM[1].replace(/\s+/g, ' ')}"`;
-        if (dimClean && /"|mm/i.test(dimClean)) return `Ring ${dimClean.split(',')[0].trim()}`;
-    }
-
-    if (/star\s*post/i.test(low)) return 'Star Post';
-    if (/mini\s*post/i.test(low)) return dimClean ? `Mini Post ${dimClean.split(',')[0].trim()}` : 'Mini Post';
-    return '';
-}
-
-function impMaterialsCompatible(matA, matB) {
-    const a = String(matA || '').trim().toLowerCase();
-    const b = String(matB || '').trim().toLowerCase();
-    if (!a || !b) return true;
-    return a === b;
-}
-
     if (/application\/pdf/i.test(ct) || /\.pdf\b/i.test(disp) || /\.pdf\b/i.test(ct)) {
         if (cte.includes('base64')) {
             try { out.pdfs.push(base64ToUint8Array(body)); } catch (e) {}
@@ -483,7 +479,6 @@ function parsePayPalHtmlDocument(htmlStr) {
     let merchant = '', txDate = '', orderNo = '';
 
     rows.forEach((tr) => {
-        // Nur Blatt-Zeilen (keine Wrapper-Tabellenzeilen mit verschachtelten <tr>)
         if (tr.querySelector('tr')) return;
         const cells = Array.from(tr.children).filter((el) => el.tagName === 'TD' || el.tagName === 'TH');
         if (cells.length < 2) return;
@@ -500,16 +495,13 @@ function parsePayPalHtmlDocument(htmlStr) {
         if (/^rabatt$/i.test(c0)) { discount = Math.abs(impParseEuro(c1) || 0); return; }
         if (/^gesamtbetrag$/i.test(c0)) { total = impParseEuro(c1); return; }
 
-        // Artikelzeile erkennen: "Name ... Menge: 5 ... Produkt-ID: 24-8776" | "5,50 €"
         const qtyM = c0.match(/Menge\s*:\s*(\d+)/i);
         const priceVal = impParseEuro(c1);
         if (qtyM && priceVal !== null) {
             const skuM = c0.match(/(?:Produkt-ID|Artikelnummer|Art\.?-?Nr\.?)\s*:\s*([^\n\r]+)/i);
             const titleSpan = cells[0].querySelector('[aria-label]');
             let name = titleSpan ? titleSpan.getAttribute('aria-label') : '';
-            if (!name) {
-                name = c0.split(/\r?\n/)[0].replace(/Menge\s*:.*$/i, '').trim();
-            }
+            if (!name) name = c0.split(/\r?\n/)[0].replace(/Menge\s*:.*$/i, '').trim();
             rawItems.push({
                 qty: parseInt(qtyM[1], 10) || 1,
                 sku: skuM ? skuM[1].trim() : '',
@@ -521,14 +513,11 @@ function parsePayPalHtmlDocument(htmlStr) {
 
     if (!rawItems.length) return null;
 
-    // Gegen Zwischensumme prüfen, ob PayPal hier Einzelpreise oder Zeilensummen angibt
     let pricesAreTotals = false;
     if (subtotal !== null && subtotal > 0) {
         const sumAsUnit = rawItems.reduce((acc, r) => acc + r.qty * r.rawPrice, 0);
         const sumAsLine = rawItems.reduce((acc, r) => acc + r.rawPrice, 0);
-        if (Math.abs(sumAsLine - subtotal) < Math.abs(sumAsUnit - subtotal) - 0.05) {
-            pricesAreTotals = true;
-        }
+        if (Math.abs(sumAsLine - subtotal) < Math.abs(sumAsUnit - subtotal) - 0.05) pricesAreTotals = true;
     }
 
     const items = rawItems.map((r) => ({
@@ -547,7 +536,7 @@ function parsePayPalHtmlDocument(htmlStr) {
         discount,
         total,
         isNetto: false,
-        plainText
+        rawText: plainText
     };
 }
 
@@ -561,86 +550,129 @@ function parseInvoiceAndPlaintext(rawText, extraMeta = {}) {
     let total = null;
     let nettoHint = false;
 
-    // Netto vs. Brutto automatisch erkennen
     if (/enthaltene\s+mwst|inkl\.?\s*(?:\d+\s*%\s*)?mwst|brutto\s*preis/i.test(text)) {
         nettoHint = false;
-    } else if (/alle\s+preise\s+netto|nettopreise|einzelpreis\s+netto/i.test(text)) {
+    } else if (/alle\s+preise\s+netto|nettopreise|einzelpreis\s+netto|e-?preis\s+netto/i.test(text)) {
         nettoHint = true;
     }
 
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
 
-        // 0. Summen / Versand / Rabatt erkennen
+        // 0. Summen / Versand / Rabatt
         if (/versandkostenfrei/i.test(line)) { shipping = 0; continue; }
-        const discM = line.match(/(?:rabatt|skonto|gutschein|nachlass)[^0-9-]*-?\s*([0-9.,]+)\s*€/i);
+        const discM = line.match(/(?:rabatt|skonto|gutschein|nachlass)[^0-9-]*-?\s*([0-9.,]+)\s*(?:€|EUR)/i);
         if (discM) { discount = Math.abs(impParseEuro(discM[1]) || 0); continue; }
-        const totM = line.match(/(?:rechnungsbetrag|gesamtkosten|gesamtsumme|gesamtbetrag|endbetrag)\s*(?:brutto)?\s*[:|]?\s*([0-9.,]+)\s*€/i);
+        const totM = line.match(/(?:rechnungsbetrag|gesamtkosten|gesamtsumme|gesamtbetrag|endbetrag)\s*(?:brutto)?\s*[:|]?\s*([0-9.,]+)\s*(?:€|EUR)/i);
         if (totM && !/netto/i.test(line)) { total = impParseEuro(totM[1]); continue; }
 
-        // 1. Pinball Center Format: "3 x [15210] Schlagturmhalter ... - (3 x 6,49 € = 19,47 €)"
+        // 1. Pinball Center: "3 x [15210] Schlagturmhalter ... - (3 x 6,49 € = 19,47 €)"
         const pcM = line.match(/^(\d+)\s*[x×]\s*\[([^\]]+)\]\s*(.+?)\s*(?:-\s*)?\(\s*\d+\s*[x×]\s*([0-9.,]+)\s*€\s*=\s*([0-9.,]+)\s*€\s*\)$/i);
         if (pcM) {
             const name = pcM[3].replace(/\s*-\s*$/, '').trim();
             const price = impParseEuro(pcM[4]);
-            if (SHIPPING_LINE_RE.test(name)) shipping += impParseEuro(pcM[5]) || price || 0;
+            if (SHIPPING_LINE_RE.test(name)) shipping = impRound2(shipping + (impParseEuro(pcM[5]) || price || 0));
             else rawItems.push({ qty: parseInt(pcM[1], 10) || 1, sku: pcM[2].trim(), name, price });
             continue;
         }
 
-        // 2. PDF-Tabellenzeile (wie Pinball Parts Rechnung.pdf: "Pos | Art-Nr | Bezeichnung | Anz | 19% | 1,20 € | 12,00 €")
-        const posM = line.match(/^(\d{1,3})\s*(?:\||\t)\s*(.+)$/);
-        if (posM) {
-            const prices = [...line.matchAll(/([0-9]+(?:\.[0-9]{3})*,[0-9]{2})\s*€/g)].map((m) => impParseEuro(m[1]));
-            if (prices.length >= 2) {
+        // 2. PDF-Tabellenzeile (Pinball Parts, PU-Parts, Freddy's etc.: pipe-/tab-getrennt mit >= 2 Euro-Beträgen)
+        if (line.includes('|') || line.includes('\t')) {
+            const prices = [...line.matchAll(/([0-9]+(?:\.[0-9]{3})*,[0-9]{2})\s*(?:€|EUR)/gi)].map((m) => impParseEuro(m[1]));
+            if (prices.length >= 2 && !/^(?:gesamt|summe|zwischensumme|netto|brutto|mwst|ust|pos\.?\s*\|)/i.test(line)) {
                 const lineTotal = prices[prices.length - 1];
                 let unitPrice = prices[prices.length - 2];
 
-                // Vor dem MwSt-/Preis-Block auftrennen (fängt auch vertauschtes "0,95 € 19%" ab)
                 const beforePrices = line
-                    .replace(/([0-9]+(?:\.[0-9]{3})*,[0-9]{2})\s*€/g, '')
-                    .replace(/\b(?:19|7|0)\s*%/g, '')
+                    .replace(/([0-9]+(?:\.[0-9]{3})*,[0-9]{2})\s*(?:€|EUR)/gi, '')
+                    .replace(/\b(?:19|7|0)(?:[.,]0+)?\s*%/g, '')
                     .replace(/\|\s*\|/g, '|')
                     .trim();
 
-                const cols = beforePrices.split(/\s*\|\s*/).map((s) => s.trim()).filter(Boolean);
-                // cols[0] = Pos, letzter rein numerischer Wert = Menge
+                const cols = beforePrices.split(/\s*(?:\||\t)\s*/).map((s) => s.trim()).filter(Boolean);
                 let qty = 1;
-                if (cols.length >= 2 && /^\d+$/.test(cols[cols.length - 1])) {
-                    qty = parseInt(cols.pop(), 10) || 1;
+                let qtyExtracted = false;
+
+                // Prüfe erst Pos-Nummer vorne (z. B. "1 | 01-5493 | Name | 10" oder "1 | 10 Stk. | ...")
+                if (cols.length >= 3 && /^\d{1,3}\.?$/.test(cols[0])) {
+                    const posCandidate = parseInt(cols[0], 10);
+                    // Wenn hinten eine eigene Menge (z. B. "10" oder "10 Stk.") steht -> vorne ist Pos
+                    const lastM = cols[cols.length - 1].match(/^(\d+)(?:\s*(?:stk\.?|stück|x|st\.?|set|pack|m))?$/i);
+                    const secondM = cols[1].match(/^(\d+)(?:\s*(?:stk\.?|stück|x|st\.?|set|pack|m))$/i);
+                    if (lastM) {
+                        cols.shift(); // Pos weg
+                        qty = parseInt(lastM[1], 10) || 1;
+                        cols.pop();
+                        qtyExtracted = true;
+                    } else if (secondM) {
+                        cols.shift(); // Pos weg
+                        qty = parseInt(secondM[1], 10) || 1;
+                        cols.shift();
+                        qtyExtracted = true;
+                    } else if (posCandidate > 0 && unitPrice > 0 && Math.abs(posCandidate * unitPrice - lineTotal) <= 0.05) {
+                        // Vorne war gar keine Pos, sondern direkt die Menge!
+                        qty = posCandidate;
+                        cols.shift();
+                        qtyExtracted = true;
+                    } else {
+                        cols.shift(); // Pos weg
+                    }
                 }
-                cols.shift(); // Pos entfernen
+
+                // Falls Menge noch nicht gefunden, nach Spalte wie "10 Stk." oder rein numerischer Spalte suchen
+                if (!qtyExtracted) {
+                    const unitIdx = cols.findIndex((c) => /^(\d+)\s*(?:stk\.?|stück|st\.?|x|set|pack|m)$/i.test(c));
+                    if (unitIdx !== -1) {
+                        qty = parseInt(cols[unitIdx].match(/^(\d+)/)[1], 10) || 1;
+                        cols.splice(unitIdx, 1);
+                        qtyExtracted = true;
+                    } else if (cols.length >= 2 && /^\d+$/.test(cols[cols.length - 1])) {
+                        qty = parseInt(cols.pop(), 10) || 1;
+                        qtyExtracted = true;
+                    } else if (cols.length >= 2 && /^\d+$/.test(cols[0])) {
+                        qty = parseInt(cols.shift(), 10) || 1;
+                        qtyExtracted = true;
+                    }
+                }
+
+                // Standalone-Einheiten wie "Stk." entfernen
+                while (cols.length > 1 && /^(?:stk\.?|stück|st\.?|set|pack|m)$/i.test(cols[0])) cols.shift();
+                while (cols.length > 1 && /^(?:stk\.?|stück|st\.?|set|pack|m)$/i.test(cols[cols.length - 1])) cols.pop();
 
                 let sku = '', name = '';
-                if (cols.length >= 2 && !/\s{2,}/.test(cols[0]) && cols[0].length <= 24) {
+                if (cols.length >= 2 && !/\s{2,}/.test(cols[0]) && cols[0].length <= 26 && /[0-9]/.test(cols[0])) {
                     sku = cols.shift();
                     name = cols.join(' ');
                 } else {
                     name = cols.join(' ');
                 }
 
-                // Plausibilitätsprüfung: unitPrice * qty ≈ lineTotal
+                // Wenn Menge noch 1 war, aber lineTotal ein ganzzahliges Vielfaches von unitPrice ist, korrigieren
+                if (!qtyExtracted && unitPrice > 0 && lineTotal > unitPrice) {
+                    const est = Math.round(lineTotal / unitPrice);
+                    if (est >= 2 && Math.abs(est * unitPrice - lineTotal) <= 0.05) qty = est;
+                }
                 if (qty > 0 && lineTotal !== null && unitPrice !== null && Math.abs(unitPrice * qty - lineTotal) > 0.05) {
                     unitPrice = impRound2(lineTotal / qty);
                 }
 
                 if (SHIPPING_LINE_RE.test(name)) {
                     shipping = impRound2(shipping + (lineTotal || unitPrice || 0));
-                } else if (name) {
+                } else if (name && !/^(?:zwischensumme|gesamtkosten|rechnungsbetrag|mwst)/i.test(name)) {
                     rawItems.push({ qty, sku, name, price: unitPrice });
                 }
                 continue;
             }
         }
 
-        // 3. Eigenständige Versandkostenzeile (außerhalb der Tabelle)
-        const shipM = line.match(/(?:zzgl\.?\s*)?(?:versandkosten|versand|porto|mindermengenzuschlag)[^0-9]*([0-9.,]+)\s*€/i);
+        // 3. Eigenständige Versandkostenzeile
+        const shipM = line.match(/(?:zzgl\.?\s*)?(?:versandkosten|versand|porto|mindermengenzuschlag)[^0-9]*([0-9.,]+)\s*(?:€|EUR)/i);
         if (shipM && !/gesamt|summe/i.test(line)) {
             shipping = impParseEuro(shipM[1]) || shipping;
             continue;
         }
 
-        // 4. Kopierter PayPal-Klartext (Mehrzeiler: Name \n Menge: 5 \n Produkt-ID: ... \n 5,50 €)
+        // 4. Kopierter PayPal-Klartext (Mehrzeiler)
         if (i + 1 < lines.length && /^Menge\s*:\s*(\d+)/i.test(lines[i + 1])) {
             const qty = parseInt(lines[i + 1].match(/^Menge\s*:\s*(\d+)/i)[1], 10) || 1;
             let sku = '', price = null, advance = 1;
@@ -657,24 +689,34 @@ function parseInvoiceAndPlaintext(rawText, extraMeta = {}) {
             continue;
         }
 
-        // 5. Generisch: "Menge x Bezeichnung ... Einzelpreis €"
-        const genM = line.match(/^(\d+)\s*[x×]\s+(.+?)(?:\s+([0-9]+[.,][0-9]{2})\s*€)?$/i);
+        // 5. Generisch: "Menge x Bezeichnung ... Preis €"
+        const genM = line.match(/^(\d+)\s*[x×]\s+(.+?)(?:\s+([0-9]+[.,][0-9]{2})\s*(?:€|EUR))?$/i);
         if (genM && !/^---+/.test(line)) {
             const name = genM[2].replace(/\s*-\s*$/, '').trim();
             const price = genM[3] ? impParseEuro(genM[3]) : null;
-            if (SHIPPING_LINE_RE.test(name)) shipping += price || 0;
+            if (SHIPPING_LINE_RE.test(name)) shipping = impRound2(shipping + (price || 0));
             else rawItems.push({ qty: parseInt(genM[1], 10) || 1, sku: '', name, price });
             continue;
         }
 
-        // 6. Tab / Semikolon CSV
-        const sep = line.split(/\t|;/).map((s) => s.trim());
-        if (sep.length >= 2 && /^\d+$/.test(sep[0]) && !/^pos/i.test(sep[0])) {
-            const name = sep.length >= 4 ? sep[2] : sep[1];
-            const price = impParseEuro(sep[sep.length - 1]);
-            if (SHIPPING_LINE_RE.test(name)) shipping += price || 0;
-            else rawItems.push({ qty: parseInt(sep[0], 10) || 1, sku: sep.length >= 4 ? sep[1] : '', name, price });
+        // 6. Semikolon-CSV
+        if (line.includes(';')) {
+            const sep = line.split(';').map((s) => s.trim());
+            if (sep.length >= 2 && /^\d+$/.test(sep[0])) {
+                const name = sep.length >= 4 ? sep[2] : sep[1];
+                const price = impParseEuro(sep[sep.length - 1]);
+                if (SHIPPING_LINE_RE.test(name)) shipping = impRound2(shipping + (price || 0));
+                else rawItems.push({ qty: parseInt(sep[0], 10) || 1, sku: sep.length >= 4 ? sep[1] : '', name, price });
+            }
         }
+    }
+
+    // Mathematische Netto-Gegenprüfung falls Rechnungsbetrag bekannt
+    if (!nettoHint && total !== null && rawItems.length > 0) {
+        const sub = rawItems.reduce((acc, r) => acc + (r.price || 0) * r.qty, 0);
+        const asBrutto = Math.abs((sub + shipping - discount) - total);
+        const asNetto = Math.abs(((sub + shipping - discount) * 1.19) - total);
+        if (asNetto < 0.25 && asBrutto > 1.0) nettoHint = true;
     }
 
     return {
@@ -685,15 +727,154 @@ function parseInvoiceAndPlaintext(rawText, extraMeta = {}) {
         shipping: impRound2(shipping),
         discount: impRound2(discount),
         total,
-        isNetto: nettoHint
+        isNetto: nettoHint,
+        rawText: text
     };
 }
 
 // ============================================================================
-// DATEI-HANDLING (.pdf, .eml, .html, .txt)
+// MULTI-RECHNUNGS-QUEUE & DATEI-HANDLING (.pdf, .eml, .html, .txt)
 // ============================================================================
 
+function buildInvoiceEntry(res, label) {
+    const shopCode = res.shopCode || 'XX';
+    const items = (res.items || []).map((r) => impBuildItemObj(r, shopCode));
+    const entry = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        label: label || 'Bestellung',
+        rawText: res.rawText || '',
+        shopCode,
+        orderDate: res.orderDate || impFormatDateInput(new Date()),
+        orderNumber: res.orderNumber || '',
+        shipping: impRound2(res.shipping || 0),
+        discount: impRound2(res.discount || 0),
+        total: (res.total !== null && res.total !== undefined && !isNaN(res.total)) ? impRound2(res.total) : null,
+        isNetto: false,
+        items
+    };
+    if (res.isNetto) {
+        entry.isNetto = true;
+        entry.items.forEach((it) => { if (it.price !== null) it.price = impRound2(it.price * 1.19); });
+    }
+    return entry;
+}
+
+function addEntryToImportQueue(entry) {
+    // Gleiche Shop + Bestellnr. innerhalb derselben Queue zusammenführen (z. B. EML + PDF derselben Bestellung)
+    if (entry.orderNumber) {
+        const dupIdx = importQueue.findIndex(
+            (q) => q.shopCode === entry.shopCode && q.orderNumber.toLowerCase() === entry.orderNumber.toLowerCase()
+        );
+        if (dupIdx !== -1) {
+            if (entry.items.length > importQueue[dupIdx].items.length) {
+                importQueue[dupIdx] = entry;
+            }
+            return dupIdx;
+        }
+    }
+    importQueue.push(entry);
+    return importQueue.length - 1;
+}
+
+function syncActiveImportMetaFromDom() {
+    const cur = getActiveImport();
+    if (!cur) return;
+    cur.shopCode = document.getElementById('imp-shop')?.value || cur.shopCode;
+    cur.orderDate = document.getElementById('imp-date')?.value || cur.orderDate;
+    cur.orderNumber = (document.getElementById('imp-order-no')?.value || '').trim();
+    cur.shipping = Math.max(0, parseFloat(document.getElementById('imp-shipping')?.value || '0') || 0);
+    cur.discount = Math.max(0, parseFloat(document.getElementById('imp-discount')?.value || '0') || 0);
+    const manRaw = (document.getElementById('imp-total')?.value || '').trim();
+    cur.total = manRaw !== '' ? impRound2(parseFloat(manRaw)) : null;
+}
+
+function loadActiveImportIntoDom() {
+    const cur = getActiveImport();
+    if (!cur) {
+        parsedImportItems = [];
+        document.getElementById('imp-preview-wrap').classList.add('hidden');
+        return;
+    }
+    parsedImportItems = cur.items;
+    fillShopSelect(document.getElementById('imp-shop'), cur.shopCode || 'XX', true);
+    document.getElementById('imp-date').value = cur.orderDate || impFormatDateInput(new Date());
+    document.getElementById('imp-order-no').value = cur.orderNumber || '';
+    document.getElementById('imp-shipping').value = String(cur.shipping || 0);
+    document.getElementById('imp-discount').value = String(cur.discount || 0);
+    document.getElementById('imp-total').value = (cur.total !== null && cur.total !== undefined) ? String(cur.total) : '';
+    document.getElementById('imp-is-netto').checked = cur.isNetto === true;
+    document.getElementById('imp-raw').value = cur.rawText || '';
+
+    document.getElementById('imp-preview-wrap').classList.remove('hidden');
+    renderImportQueueBar();
+    refreshImportWarnings();
+    renderImportPreview();
+}
+
+function switchImportInvoice(idx) {
+    syncActiveImportMetaFromDom();
+    if (idx >= 0 && idx < importQueue.length) {
+        activeImportIdx = idx;
+        loadActiveImportIntoDom();
+    }
+}
+
+function removeImportInvoice(idx, event) {
+    if (event) event.stopPropagation();
+    syncActiveImportMetaFromDom();
+    importQueue.splice(idx, 1);
+    if (activeImportIdx >= importQueue.length) activeImportIdx = Math.max(0, importQueue.length - 1);
+    loadActiveImportIntoDom();
+}
+
+function clearImportQueue() {
+    importQueue = [];
+    activeImportIdx = 0;
+    parsedImportItems = [];
+    document.getElementById('imp-raw').value = '';
+    document.getElementById('imp-file-status').classList.add('hidden');
+    document.getElementById('imp-preview-wrap').classList.add('hidden');
+}
+
+function renderImportQueueBar() {
+    let bar = document.getElementById('imp-queue-bar');
+    const warnBox = document.getElementById('imp-warnings-box');
+    if (!bar && warnBox) {
+        bar = document.createElement('div');
+        bar.id = 'imp-queue-bar';
+        warnBox.parentNode.insertBefore(bar, warnBox);
+    }
+    if (!bar) return;
+
+    if (importQueue.length <= 1) {
+        bar.className = 'hidden';
+        bar.innerHTML = '';
+        return;
+    }
+
+    bar.className = '';
+    bar.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:10px; padding:8px 10px; background:rgba(212,175,55,0.08); border:1px solid var(--gold-b); border-radius:6px;';
+
+    const tabsHtml = importQueue.map((inv, idx) => {
+        const active = idx === activeImportIdx;
+        const selCnt = inv.items.filter((x) => x.selected).length;
+        const tag = `${inv.shopCode}${inv.orderNumber ? ` #${inv.orderNumber}` : ''}`;
+        return `
+            <button type="button" class="subtab-btn ${active ? 'active' : ''}" style="display:inline-flex; align-items:center; gap:6px;" onclick="switchImportInvoice(${idx})">
+                <span>📄 ${idx + 1}. ${escHtml(tag)} (${selCnt})</span>
+                <span onclick="removeImportInvoice(${idx}, event)" style="color:#ff7b72; font-weight:900; padding:0 2px;" title="Rechnung entfernen">×</span>
+            </button>`;
+    }).join('');
+
+    bar.innerHTML = `<strong style="font-size:12px; color:var(--gold-l); margin-right:4px;">${importQueue.length} Rechnungen:</strong>`
+        + tabsHtml
+        + `<button type="button" class="btn-switch" style="margin-left:auto; padding:4px 9px; font-size:11px;" onclick="clearImportQueue()">Alle leeren</button>`;
+}
+
 function openImportModal() {
+    importQueue = [];
+    activeImportIdx = 0;
+    parsedImportItems = [];
     fillShopSelect(document.getElementById('imp-shop'), 'PC', true);
     document.getElementById('imp-no-qty').checked = false;
     document.getElementById('imp-is-netto').checked = false;
@@ -701,9 +882,12 @@ function openImportModal() {
     document.getElementById('imp-file-input').value = '';
     document.getElementById('imp-file-status').classList.add('hidden');
     document.getElementById('imp-preview-wrap').classList.add('hidden');
-    parsedImportItems = [];
-    importNettoApplied = false;
-    lastImportSourceMeta = null;
+
+    const dateInp = document.getElementById('imp-date');
+    if (dateInp && !dateInp.dataset.boundSync) {
+        dateInp.dataset.boundSync = '1';
+        dateInp.addEventListener('change', () => syncActiveImportMetaFromDom());
+    }
     document.getElementById('modal-import').classList.remove('hidden');
 }
 
@@ -714,99 +898,104 @@ function closeImportModal() {
 function handleImportFileDrop(event) {
     event.preventDefault();
     document.getElementById('imp-dropzone')?.classList.remove('drag-over');
-    if (event.dataTransfer?.files?.length) {
-        handleImportFileInput(event.dataTransfer.files);
+    if (event.dataTransfer?.files?.length) handleImportFileInput(event.dataTransfer.files);
+}
+
+async function parseSingleFileToResult(file) {
+    const lower = file.name.toLowerCase();
+    const fallbackMeta = { shopCode: null, orderDate: '', orderNumber: '', headerDateIso: '' };
+
+    if (lower.endsWith('.pdf') || file.type === 'application/pdf') {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const pdfText = await extractPdfTextFromBytes(bytes);
+        return parseInvoiceAndPlaintext(pdfText, fallbackMeta);
     }
+
+    if (lower.endsWith('.eml') || file.type === 'message/rfc822') {
+        const emlRaw = await file.text();
+        const eml = parseEmlRaw(emlRaw);
+        fallbackMeta.shopCode = impDetectShop(`${eml.subject}\n${eml.from}`);
+        fallbackMeta.headerDateIso = eml.headerDateIso;
+
+        let best = null;
+        for (const pdfBytes of eml.pdfs) {
+            const pdfText = await extractPdfTextFromBytes(pdfBytes);
+            const res = parseInvoiceAndPlaintext(pdfText, fallbackMeta);
+            if (!best || res.items.length > best.items.length) best = res;
+        }
+        for (const html of eml.htmlParts) {
+            const ppRes = parsePayPalHtmlDocument(html);
+            if (ppRes && ppRes.items.length) {
+                if (!best || ppRes.items.length > best.items.length) best = ppRes;
+            } else {
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const txt = (doc.body ? (doc.body.innerText || doc.body.textContent || '') : '').replace(/\u00A0/g, ' ');
+                const res = parseInvoiceAndPlaintext(txt, fallbackMeta);
+                if (!best || res.items.length > best.items.length) best = res;
+            }
+        }
+        for (const txt of eml.textParts) {
+            const res = parseInvoiceAndPlaintext(txt, fallbackMeta);
+            if (!best || res.items.length > best.items.length) best = res;
+        }
+        if (best) {
+            if (!best.shopCode && fallbackMeta.shopCode) best.shopCode = fallbackMeta.shopCode;
+            if (!best.orderDate && fallbackMeta.headerDateIso) best.orderDate = fallbackMeta.headerDateIso;
+        }
+        return best;
+    }
+
+    if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+        const html = await file.text();
+        const ppRes = parsePayPalHtmlDocument(html);
+        if (ppRes && ppRes.items.length) return ppRes;
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        return parseInvoiceAndPlaintext(doc.body ? (doc.body.innerText || doc.body.textContent || '') : '', fallbackMeta);
+    }
+
+    return parseInvoiceAndPlaintext(await file.text(), fallbackMeta);
 }
 
 async function handleImportFileInput(fileList) {
     const files = Array.from(fileList || []);
     if (!files.length) return;
 
+    syncActiveImportMetaFromDom();
     const statusEl = document.getElementById('imp-file-status');
     statusEl.classList.remove('hidden');
     statusEl.style.color = 'var(--gold-l)';
-    statusEl.innerText = `⏳ Lese ${files.map((f) => f.name).join(', ')}...`;
+    statusEl.innerText = `⏳ Lese ${files.length} Datei${files.length === 1 ? '' : 'en'}...`;
+
+    let addedCount = 0;
+    let totalItems = 0;
+    const failedFiles = [];
+    let lastAddedIdx = activeImportIdx;
 
     try {
-        let bestParsed = null;
-        const collectedTexts = [];
-        let fallbackMeta = { shopCode: null, orderDate: '', orderNumber: '', headerDateIso: '' };
-
         for (const file of files) {
-            const lower = file.name.toLowerCase();
-            if (lower.endsWith('.pdf') || file.type === 'application/pdf') {
-                const bytes = new Uint8Array(await file.arrayBuffer());
-                const pdfText = await extractPdfTextFromBytes(bytes);
-                collectedTexts.push(pdfText);
-                const res = parseInvoiceAndPlaintext(pdfText, fallbackMeta);
-                if (!bestParsed || res.items.length > bestParsed.items.length) bestParsed = res;
-            } else if (lower.endsWith('.eml') || file.type === 'message/rfc822') {
-                const emlRaw = await file.text();
-                const eml = parseEmlRaw(emlRaw);
-                const hdrBlob = `${eml.subject}\n${eml.from}`;
-                fallbackMeta.shopCode = fallbackMeta.shopCode || impDetectShop(hdrBlob);
-                fallbackMeta.headerDateIso = fallbackMeta.headerDateIso || eml.headerDateIso;
-
-                // 1. Eingebettete PDF-Anhänge haben höchste Genauigkeit
-                for (const pdfBytes of eml.pdfs) {
-                    const pdfText = await extractPdfTextFromBytes(pdfBytes);
-                    collectedTexts.push(pdfText);
-                    const res = parseInvoiceAndPlaintext(pdfText, fallbackMeta);
-                    if (!bestParsed || res.items.length > bestParsed.items.length) bestParsed = res;
-                }
-                // 2. HTML-Teil (z. B. PayPal-Beleg oder Shop-HTML-Mail)
-                for (const html of eml.htmlParts) {
-                    const ppRes = parsePayPalHtmlDocument(html);
-                    if (ppRes && ppRes.items.length) {
-                        collectedTexts.push(ppRes.plainText);
-                        if (!bestParsed || ppRes.items.length > bestParsed.items.length) bestParsed = ppRes;
-                    } else {
-                        const doc = new DOMParser().parseFromString(html, 'text/html');
-                        const txt = (doc.body ? (doc.body.innerText || doc.body.textContent || '') : '').replace(/\u00A0/g, ' ');
-                        collectedTexts.push(txt);
-                        const res = parseInvoiceAndPlaintext(txt, fallbackMeta);
-                        if (!bestParsed || res.items.length > bestParsed.items.length) bestParsed = res;
-                    }
-                }
-                // 3. Klartext-Teil
-                for (const txt of eml.textParts) {
-                    collectedTexts.push(txt);
-                    const res = parseInvoiceAndPlaintext(txt, fallbackMeta);
-                    if (!bestParsed || res.items.length > bestParsed.items.length) bestParsed = res;
-                }
-            } else if (lower.endsWith('.html') || lower.endsWith('.htm')) {
-                const html = await file.text();
-                const ppRes = parsePayPalHtmlDocument(html);
-                if (ppRes && ppRes.items.length) {
-                    collectedTexts.push(ppRes.plainText);
-                    bestParsed = ppRes;
-                } else {
-                    const doc = new DOMParser().parseFromString(html, 'text/html');
-                    const txt = (doc.body ? (doc.body.innerText || doc.body.textContent || '') : '');
-                    collectedTexts.push(txt);
-                    bestParsed = parseInvoiceAndPlaintext(txt, fallbackMeta);
-                }
+            const res = await parseSingleFileToResult(file);
+            if (res && res.items && res.items.length > 0) {
+                const entry = buildInvoiceEntry(res, file.name);
+                lastAddedIdx = addEntryToImportQueue(entry);
+                addedCount++;
+                totalItems += entry.items.length;
             } else {
-                const txt = await file.text();
-                collectedTexts.push(txt);
-                const res = parseInvoiceAndPlaintext(txt, fallbackMeta);
-                if (!bestParsed || res.items.length > bestParsed.items.length) bestParsed = res;
+                failedFiles.push(file.name);
+                if (res && res.rawText && importQueue.length === 0) {
+                    document.getElementById('imp-raw').value = res.rawText;
+                }
             }
         }
 
-        const combinedText = collectedTexts.join('\n\n').trim();
-        document.getElementById('imp-raw').value = combinedText;
-
-        if (bestParsed && bestParsed.items.length > 0) {
-            if (!bestParsed.shopCode && fallbackMeta.shopCode) bestParsed.shopCode = fallbackMeta.shopCode;
-            if (!bestParsed.orderDate && fallbackMeta.headerDateIso) bestParsed.orderDate = fallbackMeta.headerDateIso;
-            applyParsedImportResult(bestParsed);
-            statusEl.style.color = '#7ee787';
-            statusEl.innerText = `✓ ${files.map((f) => f.name).join(', ')} eingelesen (${bestParsed.items.length} Positionen erkannt).`;
+        if (addedCount > 0) {
+            activeImportIdx = lastAddedIdx;
+            loadActiveImportIntoDom();
+            statusEl.style.color = failedFiles.length ? 'var(--yellow-h)' : '#7ee787';
+            statusEl.innerText = `✓ ${addedCount} Rechnung${addedCount === 1 ? '' : 'en'} erkannt (${totalItems} Positionen)`
+                + (failedFiles.length ? ` • ⚠️ Ohne Artikelzeilen: ${failedFiles.join(', ')}` : '.');
         } else {
             statusEl.style.color = '#ff7b72';
-            statusEl.innerText = `⚠️ Datei eingelesen, aber keine Artikelzeilen automatisch erkannt — Text oben ggf. anpassen.`;
+            statusEl.innerText = `⚠️ Keine Artikelzeilen erkannt in: ${failedFiles.join(', ')} (Text unten ggf. prüfen).`;
         }
     } catch (err) {
         statusEl.style.color = '#ff7b72';
@@ -838,38 +1027,19 @@ function parseImportText() {
     }
 
     if (!res) res = parseInvoiceAndPlaintext(raw);
-
     if (!res || !res.items.length) {
         showActionToast('Keine Artikelzeilen erkannt. Format prüfen.', 'error');
         return;
     }
-    applyParsedImportResult(res);
-}
 
-function applyParsedImportResult(res) {
-    const shopCode = res.shopCode || document.getElementById('imp-shop').value || 'XX';
-    fillShopSelect(document.getElementById('imp-shop'), shopCode, true);
-
-    document.getElementById('imp-date').value = res.orderDate || impFormatDateInput(new Date());
-    document.getElementById('imp-order-no').value = res.orderNumber || '';
-    document.getElementById('imp-shipping').value = String(res.shipping || 0);
-    document.getElementById('imp-discount').value = String(res.discount || 0);
-    document.getElementById('imp-total').value = (res.total !== null && res.total !== undefined) ? String(res.total) : '';
-
-    importNettoApplied = false;
-    document.getElementById('imp-is-netto').checked = false;
-
-    parsedImportItems = res.items.map((r) => impBuildItemObj(r, shopCode));
-
-    if (res.isNetto) {
-        document.getElementById('imp-is-netto').checked = true;
-        toggleImportNettoPrices();
+    const entry = buildInvoiceEntry(res, 'Eingefügter Text');
+    if (importQueue.length <= 1) {
+        importQueue = [entry];
+        activeImportIdx = 0;
+    } else {
+        importQueue[activeImportIdx] = entry;
     }
-
-    lastImportSourceMeta = res;
-    document.getElementById('imp-preview-wrap').classList.remove('hidden');
-    refreshImportWarnings();
-    renderImportPreview();
+    loadActiveImportIntoDom();
 }
 
 // ============================================================================
@@ -877,69 +1047,82 @@ function applyParsedImportResult(res) {
 // ============================================================================
 
 function rematchImportCatalog() {
-    const shopCode = document.getElementById('imp-shop').value || 'XX';
-    parsedImportItems.forEach((it) => {
-        if (!it.matchPartId) it.matchPartId = impMatchExistingPart(it, shopCode);
+    syncActiveImportMetaFromDom();
+    const cur = getActiveImport();
+    if (!cur) return;
+    cur.items.forEach((it) => {
+        if (!it.matchPartId) it.matchPartId = impMatchExistingPart(it, cur.shopCode);
     });
+    renderImportQueueBar();
     refreshImportWarnings();
     renderImportPreview();
 }
 
 function onImportModeChanged() {
-    if (parsedImportItems.length > 0) renderImportPreview();
+    if (importQueue.length > 0) renderImportPreview();
 }
 
 function toggleImportNettoPrices() {
+    const cur = getActiveImport(); if (!cur) return;
     const wantBruttoConv = document.getElementById('imp-is-netto').checked;
-    if (wantBruttoConv === importNettoApplied) return;
+    if (wantBruttoConv === cur.isNetto) return;
     const factor = wantBruttoConv ? 1.19 : (1 / 1.19);
-    parsedImportItems.forEach((it) => {
-        if (it.price !== null) it.price = impRound2(it.price * factor);
-    });
-    importNettoApplied = wantBruttoConv;
+    cur.items.forEach((it) => { if (it.price !== null) it.price = impRound2(it.price * factor); });
+    cur.isNetto = wantBruttoConv;
     renderImportPreview();
 }
 
 function refreshImportWarnings() {
+    syncActiveImportMetaFromDom();
+    renderImportQueueBar();
     const box = document.getElementById('imp-warnings-box');
-    const shopCode = document.getElementById('imp-shop').value || '';
-    const shop = getShop(shopCode);
-    const orderNo = (document.getElementById('imp-order-no').value || '').trim();
+    const cur = getActiveImport();
+    if (!cur || !box) return;
+
+    const shop = getShop(cur.shopCode);
     const warnings = [];
 
-    if (orderNo) {
+    if (cur.orderNumber) {
         const dup = partsBatchesDB.find((b) =>
-            (b.orderNumber && b.orderNumber.toLowerCase() === orderNo.toLowerCase())
-            || (b.notes && b.notes.toLowerCase().includes(orderNo.toLowerCase()))
+            (b.orderNumber && b.orderNumber.toLowerCase() === cur.orderNumber.toLowerCase())
+            || (b.notes && b.notes.toLowerCase().includes(cur.orderNumber.toLowerCase()))
         );
         if (dup) {
-            warnings.push(`<div class="quality-danger-banner"><strong>⚠️ Duplikat-Warnung:</strong> Bestell-/Rechnungsnummer <code>${escHtml(orderNo)}</code> existiert bereits (Bestellung #${dup.id}, ${escHtml(dup.shopName)}).</div>`);
+            warnings.push(`<div class="quality-danger-banner"><strong>⚠️ Duplikat-Warnung:</strong> Bestell-/Rechnungsnummer <code>${escHtml(cur.orderNumber)}</code> existiert bereits (Bestellung #${dup.id}, ${escHtml(dup.shopName)}).</div>`);
         }
     }
 
-    const openOrdered = partsOrdersDB.filter((o) => o.status === 'bestellt' && (o.shopCode === shopCode || o.shopName === shop.name));
+    const openOrdered = partsOrdersDB.filter((o) => o.status === 'bestellt' && (o.shopCode === cur.shopCode || o.shopName === shop.name));
     if (openOrdered.length > 0) {
-        warnings.push(`<div class="quality-warn-banner"><strong>ℹ️ Hinweis:</strong> Für <strong>${escHtml(shop.name)}</strong> stehen aktuell bereits <strong>${openOrdered.length} Position(en)</strong> unter <em>Bestellt</em> — prüfe, ob du diese Bestellung dort stattdessen abhaken möchtest, um doppelte Ausgaben zu vermeiden.</div>`);
+        warnings.push(`<div class="quality-warn-banner"><strong>ℹ️ Hinweis:</strong> Für <strong>${escHtml(shop.name)}</strong> stehen bereits <strong>${openOrdered.length} Position(en)</strong> unter <em>Bestellt</em>.</div>`);
     }
 
     box.innerHTML = warnings.join('');
 }
 
 function renderImportSummary() {
-    const chosen = parsedImportItems.filter((it) => it.selected);
+    syncActiveImportMetaFromDom();
+    const cur = getActiveImport();
+    if (!cur) return;
+
+    const chosen = cur.items.filter((it) => it.selected);
     const itemsSum = impRound2(chosen.reduce((acc, it) => acc + (it.price !== null ? it.price * it.qty : 0), 0));
-    const ship = Math.max(0, parseFloat(document.getElementById('imp-shipping').value || '0') || 0);
-    const disc = Math.max(0, parseFloat(document.getElementById('imp-discount').value || '0') || 0);
-    const calc = impRound2(itemsSum + ship - disc);
-    const manRaw = document.getElementById('imp-total').value.trim();
-    const man = manRaw !== '' ? parseFloat(manRaw) : null;
-    const diff = (man !== null && !isNaN(man)) ? impRound2(man - calc) : 0;
+    const calc = impRound2(itemsSum + cur.shipping - cur.discount);
+    const diff = cur.total !== null ? impRound2(cur.total - calc) : 0;
 
     document.getElementById('imp-meta-summary').innerHTML = `
-        <strong>${chosen.length} / ${parsedImportItems.length}</strong> Artikel
+        <strong>${chosen.length} / ${cur.items.length}</strong> Artikel
         • Artikelwert: <strong>${formatEuro(itemsSum)}</strong>
         • Berechnet: <strong style="color:var(--gold-l);">${formatEuro(calc)}</strong>
         ${Math.abs(diff) >= 0.05 ? ` <span style="color:var(--yellow-h);">(Diff. zu Rechnungsbetrag: ${diff > 0 ? '+' : ''}${formatEuro(diff)})</span>` : ''}`;
+
+    const runBtn = document.getElementById('imp-run-btn');
+    if (runBtn && !runBtn.disabled) {
+        const totalSelectedAll = importQueue.reduce((acc, q) => acc + q.items.filter((x) => x.selected && x.name.trim()).length, 0);
+        runBtn.innerText = importQueue.length > 1
+            ? `✓ Alle ${importQueue.length} Rechnungen importieren (${totalSelectedAll} Positionen)`
+            : `✓ Import durchführen (${chosen.length} Positionen)`;
+    }
 }
 
 function unpackImportPack(idx) {
@@ -976,8 +1159,13 @@ function removeSplitSubItem(idx, subIdx) {
 
 function renderImportPreview() {
     if (typeof fillCompatGroupsDatalist === 'function') fillCompatGroupsDatalist();
+    const cur = getActiveImport();
+    if (!cur) return;
+    parsedImportItems = cur.items;
+
     const noQty = document.getElementById('imp-no-qty').checked;
     document.getElementById('imp-mode-extra').classList.toggle('hidden', noQty);
+    renderImportQueueBar();
     renderImportSummary();
 
     const existingOpts = '<option value="">+ Neues 5-stelliges Teil</option>'
@@ -1015,7 +1203,7 @@ function renderImportPreview() {
             extraBox = `
                 <div class="import-bundle-box">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                        <span style="font-size:12px; color:#79c0ff; font-weight:700;">📂 In Einzelteile aufteilen (leer lassen = als „Noch einzusortieren“ im Lager-Topf buchen):</span>
+                        <span style="font-size:12px; color:#79c0ff; font-weight:700;">📂 In Einzelteile aufteilen (leer = als „Noch einzusortieren“ im Lager-Topf):</span>
                         <button type="button" class="btn-switch" style="padding:3px 8px; font-size:11px;" onclick="addSplitSubItem(${idx})">+ Einzelteil</button>
                     </div>
                     ${subRows}
@@ -1073,7 +1261,7 @@ function renderImportPreview() {
 }
 
 // ============================================================================
-// IMPORT AUSFÜHREN (IN SUPABASE SPEICHERN)
+// IMPORT AUSFÜHREN (ALLE RECHNUNGEN IN DER QUEUE, CHRONOLOGISCH, MIT CROSS-MATCHING)
 // ============================================================================
 
 async function upsertVariantForImport(partId, shopCode, sku, price, addQty, quality) {
@@ -1087,6 +1275,13 @@ async function upsertVariantForImport(partId, shopCode, sku, price, addQty, qual
         if (price !== null && price !== undefined) upd.price = price;
         const { error } = await db.from('parts_variants').update(upd).eq('id', exVar.id);
         if (error) throw error;
+
+        const loc = partsVariantsDB.find((v) => v.id === Number(exVar.id));
+        if (loc) {
+            loc.stockQty = nextStock;
+            if (sku) loc.shopSku = sku;
+            if (price !== null && price !== undefined) loc.price = price;
+        }
         return exVar.id;
     }
 
@@ -1096,176 +1291,205 @@ async function upsertVariantForImport(partId, shopCode, sku, price, addQty, qual
         stock_qty: Math.max(0, addQty), quality
     }]).select().single();
     if (error) throw error;
+
+    partsVariantsDB.push({
+        id: Number(created.id), partId: Number(partId), shopCode,
+        shopSku: sku || '', shopUrl: '', price: created.price !== null ? Number(created.price) : null,
+        stockQty: Number(created.stock_qty || 0), quality: Number(created.quality || 0),
+        outOfStock: false, notes: ''
+    });
     return created.id;
 }
 
-async function executeImport() {
-    const chosen = parsedImportItems.filter((it) => it.selected && it.name.trim());
-    if (!chosen.length) { showActionToast('Keine Artikel ausgewählt.', 'error'); return; }
+async function importSingleInvoiceEntry(inv, opts) {
+    const chosen = inv.items.filter((it) => it.selected && it.name.trim());
+    if (!chosen.length) return 0;
 
-    const shopCode = document.getElementById('imp-shop').value || 'XX';
+    const shopCode = inv.shopCode || 'XX';
     const shop = getShop(shopCode);
-    const noQty = document.getElementById('imp-no-qty').checked;
-    const addStock = !noQty && document.getElementById('imp-add-stock').checked;
-    const logBatch = !noQty && document.getElementById('imp-log-batch').checked;
+    const orderIso = inv.orderDate ? `${inv.orderDate}T12:00:00.000Z` : new Date().toISOString();
 
-    const dateVal = document.getElementById('imp-date').value;
-    const orderIso = dateVal ? `${dateVal}T12:00:00.000Z` : new Date().toISOString();
-    const orderNumber = (document.getElementById('imp-order-no').value || '').trim();
-    const shipping = Math.max(0, parseFloat(document.getElementById('imp-shipping').value || '0') || 0);
-    const discount = Math.max(0, parseFloat(document.getElementById('imp-discount').value || '0') || 0);
-    const manTotRaw = document.getElementById('imp-total').value.trim();
-    const finalTotal = manTotRaw !== '' ? impRound2(parseFloat(manTotRaw)) : null;
-    const creator = currentUserAccount?.display_name || 'Techniker';
+    let batchId = null;
+    if (opts.logBatch) {
+        const { data: b, error: bErr } = await db.from('parts_order_batches').insert([{
+            shop_name: shop.name,
+            shipping_cost: inv.shipping || 0,
+            discount_amount: inv.discount || 0,
+            final_batch_total: inv.total,
+            order_number: inv.orderNumber || '',
+            order_date: orderIso,
+            notes: inv.orderNumber ? `Import ${shop.code} #${inv.orderNumber}` : `Import (${shop.code})`,
+            created_by: opts.creator
+        }]).select().single();
+        if (bErr) throw bErr;
+        batchId = b.id;
+    }
 
-    const btn = document.getElementById('imp-run-btn');
-    btn.disabled = true; btn.classList.add('btn-busy'); btn.innerText = '⏳ Importiere...';
+    for (const it of chosen) {
+        const mode = opts.noQty ? 'lager' : it.destMode;
+        const lineTotal = it.price !== null ? impRound2(it.price * it.qty) : null;
 
-    try {
-        let batchId = null;
-        if (logBatch) {
-            const { data: b, error: bErr } = await db.from('parts_order_batches').insert([{
-                shop_name: shop.name,
-                shipping_cost: shipping,
-                discount_amount: discount,
-                final_batch_total: finalTotal,
-                order_number: orderNumber,
-                order_date: orderIso,
-                notes: orderNumber ? `Import ${shop.code} #${orderNumber}` : `Import (${shop.code})`,
-                created_by: creator
-            }]).select().single();
-            if (bErr) throw bErr;
-            batchId = b.id;
-        }
-
-        for (const it of chosen) {
-            const mode = noQty ? 'lager' : it.destMode;
-            const lineTotal = it.price !== null ? impRound2(it.price * it.qty) : null;
-
-            if (mode === 'direct') {
-                if (logBatch) {
-                    const { error } = await db.from('parts_orders').insert([{
-                        part_id: it.matchPartId || null,
-                        variant_id: null,
-                        flipper_id: it.flipperId || null,
-                        report_id: null,
-                        part_name: it.name.trim(),
-                        quantity: it.qty,
-                        unit_price: it.price,
-                        final_line_total: lineTotal,
-                        shop_code: shopCode,
-                        shop_name: shop.name,
-                        status: 'geliefert',
-                        batch_id: batchId,
-                        ordered_at: orderIso,
-                        delivered_at: orderIso,
-                        notes: it.flipperId ? 'Direkt verbaut (Import)' : 'Importiert',
-                        created_by: creator
-                    }]);
-                    if (error) throw error;
-                }
-                continue;
-            }
-
-            if (mode === 'split') {
-                const validSubs = (it.splitParts || []).filter((s) => s.matchPartId || (s.name && s.name.trim()));
-                const totalSubQty = validSubs.reduce((acc, s) => acc + Math.max(1, s.qty || 1), 0);
-                const approxUnit = (lineTotal !== null && totalSubQty > 0) ? impRound2(lineTotal / totalSubQty) : null;
-
-                for (const sub of validSubs) {
-                    let subPartId = sub.matchPartId;
-                    if (!subPartId) {
-                        const subOem = impExtractOemNumbers(sub.name);
-                        const subDim = impExtractDimensions(sub.name);
-                        const subMat = impDetectMaterial(sub.name) || it.material || '';
-                        const subCompat = impSuggestCompatGroup(sub.name, subDim, subOem);
-                        const { data: np, error: npErr } = await db.from('parts_catalog').insert([{
-                            part_name: sub.name.trim(),
-                            dimensions: subDim,
-                            oem_numbers: subOem,
-                            material: subMat,
-                            compat_group: subCompat,
-                            is_bundle: false,
-                            category: 'Allgemein',
-                            tags: []
-                        }]).select().single();
-                        if (npErr) throw npErr;
-                        subPartId = np.id;
-                    }
-                    await upsertVariantForImport(subPartId, shopCode, '', approxUnit, addStock ? sub.qty : 0, it.quality);
-                }
-
-                if (logBatch) {
-                    const noteTxt = validSubs.length > 0
-                        ? `Aufgeteilt in ${validSubs.length} Einzelteile`
-                        : 'Sortiment / Bundle — noch einzusortieren';
-                    const { error } = await db.from('parts_orders').insert([{
-                        part_id: null, variant_id: null, flipper_id: null, report_id: null,
-                        part_name: it.name.trim(), quantity: it.qty, unit_price: it.price,
-                        final_line_total: lineTotal, shop_code: shopCode, shop_name: shop.name,
-                        status: 'geliefert', batch_id: batchId, ordered_at: orderIso, delivered_at: orderIso,
-                        notes: noteTxt, created_by: creator
-                    }]);
-                    if (error) throw error;
-                }
-                continue;
-            }
-
-            let partId = it.matchPartId;
-            if (!partId) {
-                const { data: newPart, error: pErr } = await db.from('parts_catalog').insert([{
-                    part_name: it.name.trim(),
-                    dimensions: it.dimensions || '',
-                    oem_numbers: it.oemNumbers || '',
-                    material: String(it.material || '').trim(),
-                    compat_group: String(it.compatGroup || '').trim(),
-                    is_bundle: it.isBundle === true,
-                    category: 'Allgemein',
-                    tags: it.isBundle ? ['Bundle'] : []
-                }]).select().single();
-                if (pErr) throw pErr;
-                partId = newPart.id;
-            } else {
-                const existing = getPart(partId);
-                if (existing) {
-                    const upd = {};
-                    if (it.dimensions && !existing.dimensions) upd.dimensions = it.dimensions;
-                    if (it.material && !existing.material) upd.material = String(it.material).trim();
-                    if (it.compatGroup && !existing.compatGroup) upd.compat_group = String(it.compatGroup).trim();
-                    if (it.oemNumbers) {
-                        const merged = new Set([
-                            ...String(existing.oemNumbers || '').split(',').map((s) => s.trim()).filter(Boolean),
-                            ...String(it.oemNumbers).split(',').map((s) => s.trim()).filter(Boolean)
-                        ]);
-                        upd.oem_numbers = Array.from(merged).join(', ');
-                    }
-                    if (Object.keys(upd).length > 0) await db.from('parts_catalog').update(upd).eq('id', partId);
-                }
-            }
-
-            const variantId = await upsertVariantForImport(partId, shopCode, it.sku, it.price, addStock ? it.qty : 0, it.quality);
-
-            if (logBatch) {
+        if (mode === 'direct') {
+            if (opts.logBatch) {
                 const { error } = await db.from('parts_orders').insert([{
-                    part_id: partId, variant_id: variantId, flipper_id: null, report_id: null,
-                    part_name: it.name.trim(), quantity: it.qty, unit_price: it.price,
-                    final_line_total: lineTotal, shop_code: shopCode, shop_name: shop.name,
-                    status: 'geliefert', batch_id: batchId, ordered_at: orderIso, delivered_at: orderIso,
-                    notes: orderNumber ? `Bestellung #${orderNumber}` : 'Importiert',
-                    created_by: creator
+                    part_id: it.matchPartId || null, variant_id: null, flipper_id: it.flipperId || null, report_id: null,
+                    part_name: it.name.trim(), quantity: it.qty, unit_price: it.price, final_line_total: lineTotal,
+                    shop_code: shopCode, shop_name: shop.name, status: 'geliefert', batch_id: batchId,
+                    ordered_at: orderIso, delivered_at: orderIso,
+                    notes: it.flipperId ? 'Direkt verbaut (Import)' : 'Importiert', created_by: opts.creator
                 }]);
                 if (error) throw error;
             }
+            continue;
+        }
+
+        if (mode === 'split') {
+            const validSubs = (it.splitParts || []).filter((s) => s.matchPartId || (s.name && s.name.trim()));
+            const totalSubQty = validSubs.reduce((acc, s) => acc + Math.max(1, s.qty || 1), 0);
+            const approxUnit = (lineTotal !== null && totalSubQty > 0) ? impRound2(lineTotal / totalSubQty) : null;
+
+            for (const sub of validSubs) {
+                let subPartId = sub.matchPartId;
+                if (!subPartId) {
+                    const subOem = impExtractOemNumbers(sub.name);
+                    const subDim = impExtractDimensions(sub.name);
+                    const subMat = impDetectMaterial(sub.name) || it.material || '';
+                    const subCompat = impSuggestCompatGroup(sub.name, subDim, subOem);
+                    const { data: np, error: npErr } = await db.from('parts_catalog').insert([{
+                        part_name: sub.name.trim(), dimensions: subDim, oem_numbers: subOem,
+                        material: subMat, compat_group: subCompat, is_bundle: false,
+                        category: 'Allgemein', tags: []
+                    }]).select().single();
+                    if (npErr) throw npErr;
+                    subPartId = np.id;
+                    partsCatalogDB.push({
+                        id: np.id, pnpCode: np.pnp_code, partName: np.part_name,
+                        dimensions: subDim, oemNumbers: subOem, material: subMat,
+                        compatGroup: subCompat, isBundle: false, storageLocation: '',
+                        autoReorderEnabled: false, reorderThreshold: 0, reorderQty: 0,
+                        tags: [], shopName: '', shopUrl: '', partNumber: '', price: null, stockQty: 0, notes: ''
+                    });
+                }
+                await upsertVariantForImport(subPartId, shopCode, '', approxUnit, opts.addStock ? sub.qty : 0, it.quality);
+            }
+
+            if (opts.logBatch) {
+                const noteTxt = validSubs.length > 0
+                    ? `Aufgeteilt in ${validSubs.length} Einzelteile`
+                    : 'Sortiment / Bundle — noch einzusortieren';
+                const { error } = await db.from('parts_orders').insert([{
+                    part_id: null, variant_id: null, flipper_id: null, report_id: null,
+                    part_name: it.name.trim(), quantity: it.qty, unit_price: it.price, final_line_total: lineTotal,
+                    shop_code: shopCode, shop_name: shop.name, status: 'geliefert', batch_id: batchId,
+                    ordered_at: orderIso, delivered_at: orderIso, notes: noteTxt, created_by: opts.creator
+                }]);
+                if (error) throw error;
+            }
+            continue;
+        }
+
+        // Cross-Rechnungs-Matching gegen soeben neu angelegte Teile
+        let partId = it.matchPartId || impMatchExistingPart(it, shopCode);
+        if (!partId) {
+            const { data: newPart, error: pErr } = await db.from('parts_catalog').insert([{
+                part_name: it.name.trim(),
+                dimensions: it.dimensions || '',
+                oem_numbers: it.oemNumbers || '',
+                material: String(it.material || '').trim(),
+                compat_group: String(it.compatGroup || '').trim(),
+                is_bundle: it.isBundle === true,
+                category: 'Allgemein',
+                tags: it.isBundle ? ['Bundle'] : []
+            }]).select().single();
+            if (pErr) throw pErr;
+            partId = newPart.id;
+            partsCatalogDB.push({
+                id: newPart.id, pnpCode: newPart.pnp_code, partName: newPart.part_name,
+                dimensions: newPart.dimensions || '', oemNumbers: newPart.oem_numbers || '',
+                material: newPart.material || '', compatGroup: newPart.compat_group || '',
+                isBundle: newPart.is_bundle === true, storageLocation: '',
+                autoReorderEnabled: false, reorderThreshold: 0, reorderQty: 0,
+                tags: newPart.tags || [], shopName: '', shopUrl: '', partNumber: '', price: null, stockQty: 0, notes: ''
+            });
+        } else {
+            const existing = getPart(partId);
+            if (existing) {
+                const upd = {};
+                if (it.dimensions && !existing.dimensions) { upd.dimensions = it.dimensions; existing.dimensions = it.dimensions; }
+                if (it.material && !existing.material) { upd.material = String(it.material).trim(); existing.material = upd.material; }
+                if (it.compatGroup && !existing.compatGroup) { upd.compat_group = String(it.compatGroup).trim(); existing.compatGroup = upd.compat_group; }
+                if (it.oemNumbers) {
+                    const merged = new Set([
+                        ...String(existing.oemNumbers || '').split(',').map((s) => s.trim()).filter(Boolean),
+                        ...String(it.oemNumbers).split(',').map((s) => s.trim()).filter(Boolean)
+                    ]);
+                    const nextOem = Array.from(merged).join(', ');
+                    if (nextOem !== existing.oemNumbers) { upd.oem_numbers = nextOem; existing.oemNumbers = nextOem; }
+                }
+                if (Object.keys(upd).length > 0) await db.from('parts_catalog').update(upd).eq('id', partId);
+            }
+        }
+
+        const variantId = await upsertVariantForImport(partId, shopCode, it.sku, it.price, opts.addStock ? it.qty : 0, it.quality);
+
+        if (opts.logBatch) {
+            const { error } = await db.from('parts_orders').insert([{
+                part_id: partId, variant_id: variantId, flipper_id: null, report_id: null,
+                part_name: it.name.trim(), quantity: it.qty, unit_price: it.price, final_line_total: lineTotal,
+                shop_code: shopCode, shop_name: shop.name, status: 'geliefert', batch_id: batchId,
+                ordered_at: orderIso, delivered_at: orderIso,
+                notes: inv.orderNumber ? `Bestellung #${inv.orderNumber}` : 'Importiert', created_by: opts.creator
+            }]);
+            if (error) throw error;
+        }
+    }
+
+    return chosen.length;
+}
+
+async function executeImport() {
+    syncActiveImportMetaFromDom();
+    const validInvoices = importQueue.filter((q) => q.items.some((it) => it.selected && it.name.trim()));
+    if (!validInvoices.length) { showActionToast('Keine Artikel ausgewählt.', 'error'); return; }
+
+    const noQty = document.getElementById('imp-no-qty').checked;
+    const opts = {
+        noQty,
+        addStock: !noQty && document.getElementById('imp-add-stock').checked,
+        logBatch: !noQty && document.getElementById('imp-log-batch').checked,
+        creator: currentUserAccount?.display_name || 'Techniker'
+    };
+
+    // Chronologisch sortieren (älteste Rechnung zuerst)
+    const orderedInvoices = [...validInvoices].sort((a, b) => String(a.orderDate || '').localeCompare(String(b.orderDate || '')));
+
+    const btn = document.getElementById('imp-run-btn');
+    btn.disabled = true; btn.classList.add('btn-busy');
+
+    let totalImported = 0;
+    try {
+        for (let i = 0; i < orderedInvoices.length; i++) {
+            btn.innerText = orderedInvoices.length > 1
+                ? `⏳ Importiere Rechnung ${i + 1} / ${orderedInvoices.length}...`
+                : '⏳ Importiere...';
+            totalImported += await importSingleInvoiceEntry(orderedInvoices[i], opts);
         }
 
         closeImportModal();
-        showActionToast(`✓ ${chosen.length} Position(en) erfolgreich importiert.`, 'success');
+        showActionToast(
+            orderedInvoices.length > 1
+                ? `✓ ${orderedInvoices.length} Rechnungen (${totalImported} Positionen) importiert.`
+                : `✓ ${totalImported} Position(en) erfolgreich importiert.`,
+            'success',
+            4500
+        );
         await loadAllDatabaseData();
         renderSharedHeader();
         renderMainView();
     } catch (err) {
         showActionToast('Import-Fehler: ' + err.message, 'error', 5500);
     } finally {
-        btn.disabled = false; btn.classList.remove('btn-busy'); btn.innerText = '✓ Import durchführen';
+        btn.disabled = false; btn.classList.remove('btn-busy');
+        renderImportSummary();
     }
 }
